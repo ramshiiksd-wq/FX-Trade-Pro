@@ -24,11 +24,12 @@ enum NewStrategy: String, CaseIterable, Identifiable {
     case trendEMA = "ns_ema50100"       // EMA 50/100 trend cross                                                              (tag 0)
     case rsiFade = "ns_rsifade"         // High win-rate RSI fade: RSI(14) < 15 BUY / > 85 SELL, small target, wide stop       (tag U)
     case pullScalp = "ns_pullscalp"     // Pullback scalp: EMA21 pullback / Bollinger snap-back / EMA9 pullback                 (tag T, reused: EMA Trend was removed in 3.2.39)
+    case asiaSweep = "ns_asiasweep"   // Asia Sweep: the early-Asia range (gold open -> 04:00 Dubai) swept and reclaimed, 04:00-11:00 Dubai  (tag 2, reused: Structure 30M was removed in 3.2.39)
     case momThrust = "ns_thrust"        // Momentum thrust: RSI 60/40 cross / 10-candle burst > 2 ATR                           (tag I, reused: RSI cross was removed in 3.2.39)
     // 3.2.39: RSI cross (I) and EMA Trend (T) removed: not listed, not polled, never traded (cases kept for old saved data).
     static var allCases: [NewStrategy] { [.volumeSpike, .momentum, .simpleBreakout, .ema9] + picks }
     /// 4.0.0: the Backtest Picks, best first. Each fires on a closed candle and enters at once (no confirmation candle), like the backtest.
-    static let picks: [NewStrategy] = [.trendMove, .hlLh, .insideBar, .trendEMA, .orderBlock, .stretch, .momThrust, .pullScalp, .engulfing, .rsiFade, .srBounce]
+    static let picks: [NewStrategy] = [.trendMove, .hlLh, .asiaSweep, .insideBar, .trendEMA, .orderBlock, .stretch, .momThrust, .pullScalp, .engulfing, .rsiFade, .srBounce]
 
     /// 4.0.0: versions of one pick (picker on its card, saved per pick). Changing it starts a fresh setup memory; re-run the backtest.
     var variants: [String] {
@@ -89,6 +90,7 @@ enum NewStrategy: String, CaseIterable, Identifiable {
         case .rsiFade: return "RSI Fade (high win rate)"
         case .pullScalp: return "Pullback Scalp"
         case .momThrust: return "Momentum Thrust"
+        case .asiaSweep: return "Asia Sweep (04:00-11:00 Dubai)"
         }
     }
 
@@ -112,6 +114,7 @@ enum NewStrategy: String, CaseIterable, Identifiable {
         case .rsiFade: return "U"
         case .pullScalp: return "T"
         case .momThrust: return "I"
+        case .asiaSweep: return "2"
         }
     }
 
@@ -133,6 +136,7 @@ enum NewStrategy: String, CaseIterable, Identifiable {
         case .trendEMA: return "EMA 50 crosses EMA 100 (up = BUY, down = SELL). Stop 2.5 ATR, target 3R."
         case .rsiFade: return "RSI(14) below 15 = BUY, above 85 = SELL (fade the extreme). Target 1 ATR, stop 2 ATR: wins often, but one loss eats two wins."
         case .pullScalp: return "EMA21 pullback: EMA21 > EMA50, a candle dips to EMA21 and closes green above it = BUY. Bollinger: a close back inside the 2.5-sigma band, target the middle band. EMA9 pullback: EMA9 > EMA21, dip to EMA9, green close. Mirrors = SELL."
+        case .asiaSweep: return "Range = high and low from the gold open (about 02:00-03:00 Dubai) to 04:00 Dubai. From 04:00 to 11:00 a candle wicks ABOVE the range high and closes back below it as a red candle = SELL; wicks BELOW the range low and closes back above it as a green candle = BUY. First sweep of each side per day only. Stop beyond the wick + 0.1 ATR, target 3R."
         case .momThrust: return "RSI 60/40: RSI(14) crosses above 60 with price above EMA50 = BUY (below 40 under EMA50 = SELL). Burst: the last 10 candles moved more than 2 ATR, candle in the direction, with the EMA50 side."
         }
     }
@@ -150,6 +154,7 @@ enum NewStrategy: String, CaseIterable, Identifiable {
         case .srBounce: return "D · Loses. Unseen data 15M: PF 0.94; every 1M/5M S/R scalp lost after the spread."
         case .rsiFade: return "C · Mixed. 15M unseen: 77% wins, PF 1.62 but only 43 trades (picking period PF 1.07). 1M / 5M versions lost."
         case .pullScalp: return "C · Coin-flip. EMA21 pullback 15M unseen PF 1.05; Bollinger lost on every timeframe; EMA9 pullback 1H PF 1.08. All 1M / 5M versions lost."
+        case .asiaSweep: return "A · Strong on 30M (04:00-11:00 test). Unseen data: PF 1.30 closing at 11:00 (245 trades, 37% wins), 1.39 holding (240); all 4 settings made money. 15M lost (PF 0.84-0.90), 5M flat: use 30M."
         case .momThrust: return "C · Mixed. RSI 60/40 30M unseen PF 1.13, 15M 1.11; burst 1H 1.04, 5M 1.11. Weak in the picking period."
         default: return ""
         }
@@ -169,6 +174,7 @@ enum NewStrategy: String, CaseIterable, Identifiable {
         case .rsiFade: return "Stop 2 ATR · target 1 ATR · default 15M"
         case .pullScalp: return "EMA21: stop 1.5 ATR, target 1.5 ATR · Bollinger: stop 1.5 ATR, target middle band · EMA9: stop 1.5 ATR, 2R · default 15M"
         case .momThrust: return "Stop 2 ATR · target 2.5R · default 30M"
+        case .asiaSweep: return "Stop beyond the wick + 0.1 ATR (0.3-5 ATR) · target 3R · default 30M · 04:00-11:00 Dubai, close at 11:00"
         default: return ""
         }
     }
@@ -207,6 +213,7 @@ enum NewStrategy: String, CaseIterable, Identifiable {
         case .rsiFade:       return NewStrategyParams(p1: 14, p2: 15, slATR: 2.0, rr: 0.5, cooldownBars: 1, sessionOnly: false, defaultTF: 15, instant: true)
         case .pullScalp:     return NewStrategyParams(p1: 0, p2: 0, slATR: 1.5, rr: 1.0, cooldownBars: 1, sessionOnly: false, defaultTF: 15, instant: true)
         case .momThrust:     return NewStrategyParams(p1: 0, p2: 0, slATR: 2.0, rr: 2.5, cooldownBars: 1, sessionOnly: false, defaultTF: 30, instant: true)
+        case .asiaSweep:     return NewStrategyParams(p1: 0, p2: 0, slATR: 0.1, rr: 3.0, cooldownBars: 1, sessionOnly: false, defaultTF: 30, instant: true)
         }
     }
 }
@@ -478,6 +485,12 @@ enum NewStrategies {
                 if b > 60 && a <= 60 && last.close > e50[n - 1] { side = 1 } else if b < 40 && a >= 40 && last.close < e50[n - 1] { side = -1 }
                 reason = String(format: "RSI(14) %.0f -> %.0f with the EMA50 side", a, b)
             }
+        case .asiaSweep:
+            guard let sw = asiaSweepSignal(bars, tf: tf, atr: atr, buffer: p.slATR) else { break }
+            side = sw.side
+            riskOverride = min(max(sw.risk, 0.3 * atr), 5 * atr)
+            reason = String(format: "%@ the early-Asia range %@ %.2f, closed back inside", sw.side > 0 ? "swept below" : "swept above",
+                            sw.side > 0 ? "low" : "high", sw.side > 0 ? sw.lo : sw.hi)
         case .rsiFade:
             let r = rsiSeries(c, max(2, Int(p.p1)))[n - 1]
             guard r.isFinite else { return nil }
@@ -569,6 +582,44 @@ enum NewStrategies {
         return nil
     }
 
+    /// 4.4.0 Asia Sweep (exactly as the 04:00-11:00 Dubai research, tests/picks/ref.py mirrors it). XM server time = New York + 7 h.
+    /// Range = candles of the same server day that open before 04:00 Dubai (and before 12:00 server, so the late-evening candles of that
+    /// server day never count). The LAST candle must open at 04:00 Dubai or later and close before 11:00 Dubai; it wicks beyond the
+    /// range and closes back inside with a candle in the direction, and no earlier candle of that day (from 04:00) did the same on that side.
+    static func asiaSweepSignal(_ bars: [GoldCandle], tf: Int, atr: Double, buffer: Double) -> (side: Int, risk: Double, lo: Double, hi: Double)? {
+        guard tf <= 60, bars.count > 2, let last = bars.last else { return nil }
+        let ny = TimeZone(identifier: "America/New_York") ?? TimeZone(secondsFromGMT: -5 * 3600)!
+        func serverLocal(_ t: TimeInterval) -> Double { t + Double(ny.secondsFromGMT(for: Date(timeIntervalSince1970: t))) + 7 * 3600 }
+        func dubaiMin(_ t: TimeInterval) -> Int { Int(((t + 4 * 3600).truncatingRemainder(dividingBy: 86400) + 86400).truncatingRemainder(dividingBy: 86400) / 60) }
+        let t0 = last.time.timeIntervalSince1970
+        let open0 = dubaiMin(t0)
+        guard open0 >= 240, open0 + tf < 660 else { return nil }
+        let day = (serverLocal(t0) / 86400).rounded(.down)
+        var hi = -Double.infinity, lo = Double.infinity
+        var sameDay: [Int] = []
+        for j in 0..<bars.count {
+            let t = bars[j].time.timeIntervalSince1970
+            let sl = serverLocal(t)
+            guard (sl / 86400).rounded(.down) == day else { continue }
+            let srvHour = Int(sl.truncatingRemainder(dividingBy: 86400) / 3600)
+            let dm = dubaiMin(t)
+            if dm < 240 && srvHour < 12 { hi = max(hi, bars[j].high); lo = min(lo, bars[j].low) }
+            else if dm >= 240 { sameDay.append(j) }
+        }
+        guard hi.isFinite, lo.isFinite, hi > lo else { return nil }
+        func sellAt(_ b: GoldCandle) -> Bool { b.high > hi && b.close < hi && b.close < b.open }
+        func buyAt(_ b: GoldCandle) -> Bool { b.low < lo && b.close > lo && b.close > b.open }
+        let n = bars.count
+        let earlier = sameDay.filter { $0 < n - 1 }
+        if buyAt(last) && !earlier.contains(where: { buyAt(bars[$0]) }) {
+            return (1, last.close - last.low + buffer * atr, lo, hi)
+        }
+        if sellAt(last) && !earlier.contains(where: { sellAt(bars[$0]) }) {
+            return (-1, last.high - last.close + buffer * atr, lo, hi)
+        }
+        return nil
+    }
+
     static func cooldownBlocked(barOpen: TimeInterval, last: TimeInterval, tf: Int, params p: NewStrategyParams) -> Bool {
         guard last > 0 else { return false }
         return (barOpen - last) / (Double(tf) * 60) < Double(max(1, p.cooldownBars)) - 0.001
@@ -588,7 +639,7 @@ enum NewStrategies {
         case .momentum: t.kind = "roc"; t.p1 = p.p1; t.p2 = p.p2
         case .simpleBreakout: t.kind = "hold"; t.level = sig.level
         case .emaTrend, .ema9: t.kind = "ema"; t.p1 = p.p1; t.p2 = p.p2
-        case .trendMove, .hlLh, .insideBar, .engulfing, .orderBlock, .stretch, .srBounce, .trendEMA, .rsiFade, .pullScalp, .momThrust:
+        case .trendMove, .hlLh, .insideBar, .engulfing, .orderBlock, .stretch, .srBounce, .trendEMA, .rsiFade, .pullScalp, .momThrust, .asiaSweep:
             t.kind = p.instant ? "instant" : "follow"     // 4.0.0 picks: the signal candle is the entry (as in the backtest)
         }
         return t

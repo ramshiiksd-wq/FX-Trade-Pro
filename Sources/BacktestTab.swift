@@ -651,6 +651,23 @@ struct NewStrategyCards: View {
                 Button { engine.setBacktestGates(NewStrategy.picks.map { BTMethod.of($0) }, false) } label: { Label("Picks gate OFF", systemImage: "shield.slash").font(.caption.bold()) }
                     .buttonStyle(.bordered).tint(.orange)
             }
+            // 4.4.0: morning preset from the 04:00-11:00 Dubai backtest
+            VStack(alignment: .leading, spacing: 4) {
+                Text("MORNING PRESET (04:00-11:00 DUBAI)").font(.caption.bold()).foregroundColor(.yellow)
+                Text("Sets 04:00-11:00 hours and the tested timeframe on the 6 setups that did best in that window: $30-$50 Trend Move 1H, Inside Bar 30M (close at 11:00), Higher-Low / Lower-High 5M (close at 11:00), Momentum Thrust RSI 60/40 5M, Pullback Scalp EMA21 5M (close at 11:00), Asia Sweep 30M (close at 11:00). It does NOT switch them ON: you choose which to trade. Every other method keeps its own hours.")
+                    .font(.caption2).foregroundColor(.gray)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 10) {
+                    Button { engine.applyMorningPreset() } label: { Label("Apply morning preset", systemImage: "sunrise").font(.caption.bold()) }
+                        .buttonStyle(.bordered).tint(.yellow)
+                    Button { engine.clearAllTradeHours() } label: { Label("All day for all", systemImage: "clock").font(.caption.bold()) }
+                        .buttonStyle(.bordered).tint(.gray)
+                }
+                Text("\(engine.tradeHoursLimitedCount) method(s) with limited hours").font(.caption2.monospacedDigit()).foregroundColor(.white.opacity(0.8))
+            }
+            .padding(8)
+            .background(Color.yellow.opacity(0.06))
+            .cornerRadius(8)
             ForEach(NewStrategy.picks) { s in card(s) }
             Text("SIMPLE STRATEGIES").font(.caption.bold()).foregroundColor(.gray).padding(.top, 6)
             Text("Four simple strategies, each with its own switch (all start OFF), timeframe and order tag. Each reads closed gold candles of its timeframe (about 10 minutes late), sends an alert, and opens one order only when Power, MT5 and Auto Trade are ON, the position limit allows it and, if you switch it on, its backtest is green.")

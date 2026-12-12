@@ -35,6 +35,7 @@ struct LevelScalperCard: View {
                  : "Stop: buy-stop a little below the nearest unbroken high, sell-stop a little above the nearest unbroken low (bets price runs through).")
                 .font(.caption2).foregroundColor(.gray)
                 .fixedSize(horizontal: false, vertical: true)
+            TradingHoursRow(engine: engine, tag: "P")     // 4.4.0: no pending orders outside the hours (bridge v3.53)
             Text("Level timeframe").font(.caption2.bold()).foregroundColor(.gray)
             Picker("Level timeframe", selection: Binding(get: { engine.scalperTFClamped }, set: { v in engine.scalperSet { engine.scalperTF = v } })) {
                 ForEach(RealtimeGoldEngine.scalperTFs, id: \.self) { Text(RealtimeGoldEngine.scalperTFLabel($0)).tag($0) }

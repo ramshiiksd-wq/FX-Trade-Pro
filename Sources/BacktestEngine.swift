@@ -14,6 +14,7 @@ enum BTMethod: String, CaseIterable, Identifiable {
     case silverBullet, unicorn, turtleSoup, amd, wyckoff, qm, smc
     case rsiCross, volumeSpike, momentum, simpleBreakout, emaTrend, ema9
     case trendMove, hlLh, insideBar, engulfing, orderBlock, stretch, srBounce, trendEMA, rsiFade, pullScalp, momThrust   // 4.0.0 Backtest Picks
+    case asiaSweep                                                 // 4.4.0 Asia Sweep (tag 2)
     case levelBounce, aiWatcher
     case ssD1H1, ssM30, ssD1M15, ssPSAR, ssST                     // 3.2.38: structure / trend strategies (tags 1-5)
     case goldRSniper, goldRBreakout                                // 3.2.39: the EA's Gold strategy R (tag R), app-side port for Analyze / Backtest
@@ -21,7 +22,7 @@ enum BTMethod: String, CaseIterable, Identifiable {
     // 3.2.39: only the kept strategies are backtested / gated / listed (removed cases stay for old saved data).
     static var allCases: [BTMethod] {
         [.scalp, .smallTrend, .breakout, .volumeSpike, .momentum, .simpleBreakout, .ema9,
-         .trendMove, .hlLh, .insideBar, .engulfing, .orderBlock, .stretch, .srBounce, .trendEMA, .rsiFade, .pullScalp, .momThrust,
+         .trendMove, .hlLh, .asiaSweep, .insideBar, .engulfing, .orderBlock, .stretch, .srBounce, .trendEMA, .rsiFade, .pullScalp, .momThrust,
          .aiWatcher, .ssD1H1, .ssD1M15, .ssPSAR, .ssST, .goldRSniper, .goldRBreakout, .watchFade, .watchTokyo, .watchStretch]
     }
 
@@ -132,6 +133,7 @@ enum BTMethod: String, CaseIterable, Identifiable {
         case .rsiFade: return .rsiFade
         case .pullScalp: return .pullScalp
         case .momThrust: return .momThrust
+        case .asiaSweep: return .asiaSweep
         default: return nil
         }
     }
@@ -1122,8 +1124,9 @@ enum BacktestEngine {
             }
             var rows: [BTRow] = []
             for m in g.methods {
-                var row = BTRow(method: m.rawValue, tf: g.tf, byLookback: stats(trades[m] ?? [], endTime: endT))
-                row.medianSL = BacktestEngine.medianSL(trades[m] ?? [])
+                let kept = TradeHours.filter(trades[m] ?? [], tag: m.tag)     // 4.4.0: only the trades its trading hours would have taken
+                var row = BTRow(method: m.rawValue, tf: g.tf, byLookback: stats(kept, endTime: endT))
+                row.medianSL = BacktestEngine.medianSL(kept)
                 if (m == .breakout && !BreakoutDonchian.allowedTimeframes.contains(g.tf)) || (m == .smallTrend && !SmallTrend.allowedTimeframes.contains(g.tf)) {
                     row.note = "not a live timeframe"
                 }
@@ -1138,5 +1141,75 @@ enum BacktestEngine {
         }
         let order = Dictionary(uniqueKeysWithValues: BTMethod.allCases.enumerated().map { ($1.rawValue, $0) })
         return results.flatMap { $0 }.sorted { (order[$0.method] ?? 0, $0.tf) < (order[$1.method] ?? 0, $1.tf) }
+    }
+}
+
+/// 4.4.0: trading hours per method (order tag), in Dubai time (UTC+4 all year). Saved per tag; "All day" = no limit.
+/// The app refuses its own orders outside the hours, the EA (bridge v3.53) refuses every order of that tag outside them, keeps the
+/// Level Scalper's pending orders away, and with "close at end" closes that tag's trades once the window is over.
+/// The in-app backtest keeps only the trades that opened inside the hours (TradeHours.filter), so the gate judges the hours you trade.
+enum TradeHours {
+    static let morningStart = 240, morningEnd = 660          // 04:00-11:00 Dubai
+    static func modeKey(_ tag: String) -> String { "hours_mode_" + tag }     // 0 all day, 1 04:00-11:00, 2 custom
+    static func startKey(_ tag: String) -> String { "hours_start_" + tag }   // minutes after midnight, Dubai
+    static func endKey(_ tag: String) -> String { "hours_end_" + tag }
+    static func closeKey(_ tag: String) -> String { "hours_close_" + tag }
+    /// Asia Sweep (tag 2) is built for 04:00-11:00 with the close at 11:00, so that is its default; every other method: all day.
+    static func defaultMode(_ tag: String) -> Int { tag == "2" ? 1 : 0 }
+    static func mode(_ tag: String) -> Int {
+        let d = UserDefaults.standard
+        guard !tag.isEmpty, tag != "?" else { return 0 }
+        return d.object(forKey: modeKey(tag)) == nil ? defaultMode(tag) : min(max(d.integer(forKey: modeKey(tag)), 0), 2)
+    }
+    static func closeAtEnd(_ tag: String) -> Bool {
+        let d = UserDefaults.standard
+        return d.object(forKey: closeKey(tag)) == nil ? (tag == "2") : d.bool(forKey: closeKey(tag))
+    }
+    static func customStart(_ tag: String) -> Int {
+        let d = UserDefaults.standard
+        return d.object(forKey: startKey(tag)) == nil ? morningStart : min(max(d.integer(forKey: startKey(tag)), 0), 1410)
+    }
+    static func customEnd(_ tag: String) -> Int {
+        let d = UserDefaults.standard
+        return d.object(forKey: endKey(tag)) == nil ? morningEnd : min(max(d.integer(forKey: endKey(tag)), 0), 1410)
+    }
+    /// nil = all day.
+    static func window(_ tag: String) -> (start: Int, end: Int, close: Bool)? {
+        switch mode(tag) {
+        case 1: return (morningStart, morningEnd, closeAtEnd(tag))
+        case 2:
+            let s = customStart(tag), e = customEnd(tag)
+            return s == e ? nil : (s, e, closeAtEnd(tag))
+        default: return nil
+        }
+    }
+    static func dubaiMinutes(_ t: TimeInterval) -> Int {
+        let x = (t + 4 * 3600).truncatingRemainder(dividingBy: 86400)
+        return Int((x < 0 ? x + 86400 : x) / 60)
+    }
+    static func inWindow(_ m: Int, start s: Int, end e: Int) -> Bool {
+        if s == e { return true }
+        return s < e ? (m >= s && m < e) : (m >= s || m < e)
+    }
+    static func allowed(_ tag: String, at t: TimeInterval) -> Bool {
+        guard let w = window(tag) else { return true }
+        return inWindow(dubaiMinutes(t), start: w.start, end: w.end)
+    }
+    static func filter(_ trades: [BTTrade], tag: String) -> [BTTrade] {
+        guard window(tag) != nil else { return trades }
+        return trades.filter { allowed(tag, at: $0.entryTime) }
+    }
+    static func fmt(_ m: Int) -> String { String(format: "%02d:%02d", m / 60, m % 60) }
+    static func label(_ tag: String) -> String {
+        guard let w = window(tag) else { return "All day" }
+        return fmt(w.start) + "-" + fmt(w.end) + (w.close ? " (close at end)" : "")
+    }
+    /// AI_CONFIG "tradeHours": "<tag>:<start>-<end>:<close>|..." for the tags that are not all day.
+    static func payload(_ tags: [String]) -> String {
+        var seen = Set<String>(), parts: [String] = []
+        for t in tags where seen.insert(t).inserted {
+            if let w = window(t) { parts.append("\(t):\(w.start)-\(w.end):\(w.close ? 1 : 0)") }
+        }
+        return parts.joined(separator: "|")
     }
 }

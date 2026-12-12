@@ -3,7 +3,7 @@
 //|                                  Copyright 2026, XAUGoldPro App  |
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, XAUGoldPro"
-#property version   "3.52"
+#property version   "3.53"
 #property strict
 
 #include <Trade\Trade.mqh>
@@ -273,6 +273,10 @@ double   g_pvPnl[];                       // last paper results (oldest first, m
 ulong    g_scKnown[];                     // open scalper position tickets seen (fill / close alerts)
 ulong    g_bridgeLastMs = 0;              // v3.49: the 12 s bridge work now runs inside a 250 ms timer
 void     ScalpTick();
+void     HrCloseTick();
+void     HrLoad();
+void     HrApplyConfigFromJson(string json);
+bool     HrAllowed(string tag, string &why);
 void     ScInitFromInputs();
 void     ScApplyConfigFromJson(string json);
 string   ScConfigText();
@@ -573,7 +577,7 @@ int OnInit()
    g_bridgeLastMs = GetTickCount64();
    LoadGoldGates();
    LoadPairsState();
-   Print("XAUGoldPro Bridge v3.52 gold-only started | Account type: ", AccountTypeText(),
+   Print("XAUGoldPro Bridge v3.53 gold-only started | Account type: ", AccountTypeText(),
          " | Signature required: ", (InpRequireSignature ? "YES" : "NO"),
          " | GOLD24-7 signal feed: ", (SigAllowed() ? "ON" : "OFF"), " | price stream: ", (StreamAllowed() ? "ON" : "OFF"),
          " | ntfy published (24 h): ", PubCount24(TimeGMT()), " | publishing paused until: ", (g_pubPauseTo > TimeGMT() ? PubDubai(g_pubPauseTo) : "no"),
@@ -595,6 +599,7 @@ int OnInit()
    Print("Level Bounce (tag G): ", LbConfigText());
    Print("Small Trend / Level Bounce extras: ", StConfigText());
    ScInitFromInputs();                  // v3.49 Level Scalper (tag P): inputs, then the last settings saved from the app
+   HrLoad();                            // v3.53 trading hours per method, as last sent by the app
    ScPaperLoad();
    Print("Level Scalper (tag P): ", ScConfigText());
    BtInit();                            // v3.42 daily backtest gates + last results
@@ -615,6 +620,7 @@ void OnTimer()
 {
    // v3.49: the timer ticks every 250 ms. The Level Scalper (trail + pending orders) runs every tick, the bridge work every InpPollSeconds.
    ScalpTick();
+   HrCloseTick();                       // v3.53 close at the end of a method's trading hours (self-throttled to 2 s)
    ulong nowMs = GetTickCount64();
    int pollSec = (InpPollSeconds > 0 ? InpPollSeconds : 12);
    if(nowMs - g_bridgeLastMs < (ulong)pollSec * 1000) return;
@@ -1004,6 +1010,13 @@ bool HandleOrder(string json, string action)
    g_ordLimitRunaway = (StringFind(json, "\"limitRunaway\":") >= 0) ? MathMax(0.0, MathMin(50.0, ExtractJsonDouble(json, "limitRunaway"))) : 0.0;
    g_ordLimitCancelOpp = (StringFind(json, "\"limitCancelOpp\":") >= 0 && ExtractJsonDouble(json, "limitCancelOpp") > 0.5);
    LimitCancelOpposite(CleanTag(ExtractJsonString(json, "tag")), isBuy);   // before any later reject (max positions etc.)
+   // v3.53 trading hours of this method (app card "Trading hours"); covers app orders, EA Watcher (A), Gold R (R), Level Bounce (G)
+   string hrWhy = "";
+   if(!HrAllowed(CleanTag(ExtractJsonString(json, "tag")), hrWhy))
+   {
+      OrderReject(CleanTag(ExtractJsonString(json, "tag")) + " " + action + ": " + hrWhy);
+      return false;
+   }
 
    // Level sanity (same rule as the app): SL and TP on the correct side of entry
    if(entry <= 0 || appSL <= 0 || appTP <= 0 ||
@@ -1526,7 +1539,8 @@ string CleanTag(string tag)
 bool IsPickTag(string tag)
 {
    // I and T: reused by the picks Momentum Thrust / Pullback Scalp (the old RSI cross / EMA Trend were removed in app 3.2.39)
-   return (tag == "0" || tag == "6" || tag == "7" || tag == "8" || tag == "9" || tag == "O" || tag == "Z" || tag == "Y" || tag == "U" || tag == "I" || tag == "T");
+   // 2: Asia Sweep (app 4.4.0) reuses the tag of the removed Structure 30M (app 3.2.39)
+   return (tag == "0" || tag == "2" || tag == "6" || tag == "7" || tag == "8" || tag == "9" || tag == "O" || tag == "Z" || tag == "Y" || tag == "U" || tag == "I" || tag == "T");
 }
 string OrderCommentForTag(string tag)
 {
@@ -4752,6 +4766,7 @@ void HandleAiConfig(string json)
    LbApplyConfigFromJson(json);         // v3.37 Level Bounce settings (applied even when the AI part is unchanged)
    StApplyConfigFromJson(json);         // v3.38 Small Trend limit / breakeven / trend filter + Level Bounce limit
    ScApplyConfigFromJson(json);         // v3.49 Level Scalper (tag P) settings from the app's card
+   HrApplyConfigFromJson(json);         // v3.53 trading hours per method (Dubai time)
    BtApplyConfigFromJson(json);         // v3.42 "only trade when backtest is green" gates for Level Bounce / EA Watcher
    SdApplyConfigFromJson(json);         // v3.45 combined same-direction cap (app setting 1-10)
    // v3.40: "AI + Gemini confirm" (unsigned like aiAlertsOnly). Absent = keep the current value. Applied before the
@@ -8287,6 +8302,7 @@ void ScalpTick()
    else if(g_scMaxSpread > 0 && spread > g_scMaxSpread) { allow = false; why = "spread $" + DoubleToString(spread, 2); }
    else if(AiGoldPauseNow()) { allow = false; why = "gold daily pause"; }
    else if(g_scNews && PairsInNewsBlackout()) { allow = false; why = "news window"; }
+   else { string hw = ""; if(!HrAllowed("P", hw)) { allow = false; why = hw; } }     // v3.53 trading hours (no pending orders outside them)
    // paper trades run on the same orders whenever the market conditions allow an order (independent of the self-check)
    if(allow) ScPaperStep(bid, ask, buyPx, sellPx, stopDist, trail);
    string gWhy = "";
@@ -8297,4 +8313,150 @@ void ScalpTick()
    lot = ClampLotForSymbol(sym, lot);
    ScSyncSide(sym, 1, buyPx, stopDist, lot, allow, why);
    ScSyncSide(sym, -1, sellPx, stopDist, lot, allow, why);
+}
+
+//+------------------------------------------------------------------+
+//| v3.53 TRADING HOURS per method (app 4.4.0)                        |
+//| The app sends "tradeHours":"<tag>:<startMin>-<endMin>:<close>|..." |
+//| in AI_CONFIG (Dubai time, minutes after midnight; only methods     |
+//| that are not "All day"). Every order of that tag outside its hours |
+//| is refused here (app methods, EA Watcher A, Gold R, Level Bounce), |
+//| the Level Scalper (P) keeps no pending orders outside its hours,   |
+//| and with <close> = 1 the EA closes that tag's positions and pending|
+//| orders once the time is outside the window (e.g. at 11:00).        |
+//| Dubai = UTC+4 all year (no daylight saving), from TimeGMT().       |
+//+------------------------------------------------------------------+
+string   g_hrTag[];
+int      g_hrStart[];
+int      g_hrEnd[];
+bool     g_hrClose[];
+int      g_hrN = 0;
+string   g_hrRaw = "";
+datetime g_hrLastClose[];
+ulong    g_hrLastTickMs = 0;
+string   HR_FILE = "XAUGoldPro_hours.txt";
+
+int HrDubaiMinutes()
+{
+   long t = (long)TimeGMT() + 4 * 3600;
+   return (int)((t % 86400) / 60);
+}
+
+bool HrInWindow(int m, int s, int e)
+{
+   if(s == e) return true;                       // 24 h
+   if(s < e) return (m >= s && m < e);
+   return (m >= s || m < e);                     // over midnight, e.g. 22:00-02:00
+}
+
+string HrFmt(int m) { return StringFormat("%02d:%02d", m / 60, m % 60); }
+
+int HrIndex(string tag)
+{
+   for(int i = 0; i < g_hrN; i++) if(g_hrTag[i] == tag) return i;
+   return -1;
+}
+
+// true = this tag may open a trade now. why = readable reason when false.
+bool HrAllowed(string tag, string &why)
+{
+   why = "";
+   int i = HrIndex(tag);
+   if(i < 0) return true;
+   int m = HrDubaiMinutes();
+   if(HrInWindow(m, g_hrStart[i], g_hrEnd[i])) return true;
+   why = "outside its trading hours " + HrFmt(g_hrStart[i]) + "-" + HrFmt(g_hrEnd[i]) + " Dubai (now " + HrFmt(m) + ")";
+   return false;
+}
+
+void HrParse(string raw, bool save)
+{
+   g_hrN = 0;
+   ArrayResize(g_hrTag, 0); ArrayResize(g_hrStart, 0); ArrayResize(g_hrEnd, 0); ArrayResize(g_hrClose, 0); ArrayResize(g_hrLastClose, 0);
+   string parts[];
+   int k = StringSplit(raw, '|', parts);
+   for(int j = 0; j < k; j++)
+   {
+      string f[];
+      if(StringSplit(parts[j], ':', f) < 2) continue;
+      string tag = CleanTag(f[0]);
+      if(tag == "") continue;
+      string se[];
+      if(StringSplit(f[1], '-', se) != 2) continue;
+      int s = (int)StringToInteger(se[0]), e = (int)StringToInteger(se[1]);
+      if(s < 0 || s > 1439 || e < 0 || e > 1440) continue;
+      if(e == 1440) e = 0;
+      int n = g_hrN + 1;
+      ArrayResize(g_hrTag, n); ArrayResize(g_hrStart, n); ArrayResize(g_hrEnd, n); ArrayResize(g_hrClose, n); ArrayResize(g_hrLastClose, n);
+      g_hrTag[g_hrN] = tag; g_hrStart[g_hrN] = s; g_hrEnd[g_hrN] = e;
+      g_hrClose[g_hrN] = (ArraySize(f) >= 3 && f[2] == "1");
+      g_hrLastClose[g_hrN] = 0;
+      g_hrN = n;
+   }
+   if(raw != g_hrRaw)
+   {
+      string txt = "";
+      for(int i = 0; i < g_hrN; i++)
+         txt += (txt == "" ? "" : ", ") + g_hrTag[i] + " " + HrFmt(g_hrStart[i]) + "-" + HrFmt(g_hrEnd[i]) + (g_hrClose[i] ? " (close at end)" : "");
+      Print("TRADING HOURS (Dubai): ", (g_hrN == 0 ? "all methods all day" : txt));
+   }
+   g_hrRaw = raw;
+   if(save)
+   {
+      int fh = FileOpen(HR_FILE, FILE_WRITE | FILE_TXT | FILE_ANSI);
+      if(fh != INVALID_HANDLE) { FileWriteString(fh, raw); FileClose(fh); }
+   }
+}
+
+void HrLoad()
+{
+   if(!FileIsExist(HR_FILE)) return;
+   int fh = FileOpen(HR_FILE, FILE_READ | FILE_TXT | FILE_ANSI);
+   if(fh == INVALID_HANDLE) return;
+   string raw = FileReadString(fh);
+   FileClose(fh);
+   HrParse(raw, false);
+}
+
+void HrApplyConfigFromJson(string json)
+{
+   if(StringFind(json, "\"tradeHours\":") < 0) return;     // older app: keep the current hours
+   HrParse(ExtractJsonString(json, "tradeHours"), true);
+}
+
+// Close the positions and delete the pending orders of every tag whose window has ended and that has "close at end" ON.
+void HrCloseTick()
+{
+   if(g_hrN == 0) return;
+   ulong nowMs = GetTickCount64();
+   if(nowMs - g_hrLastTickMs < 2000) return;
+   g_hrLastTickMs = nowMs;
+   int m = HrDubaiMinutes();
+   for(int i = 0; i < g_hrN; i++)
+   {
+      if(!g_hrClose[i] || HrInWindow(m, g_hrStart[i], g_hrEnd[i])) continue;
+      if(TimeGMT() - g_hrLastClose[i] < 15) continue;        // a failed close (market closed, requote) is retried every 15 s
+      string tag = g_hrTag[i];
+      bool tried = false;
+      for(int j = PositionsTotal() - 1; j >= 0; j--)
+      {
+         ulong t = PositionGetTicket(j);
+         if(t == 0 || !PositionLooksLikeTag(tag)) continue;
+         tried = true;
+         string sym = PositionGetString(POSITION_SYMBOL);
+         double pnl = PositionGetDouble(POSITION_PROFIT);
+         if(trade.PositionClose(t))
+            Print("TRADING HOURS: closed ", tag, " position #", t, " ", sym, " at the end of its hours ", HrFmt(g_hrEnd[i]), " Dubai (P/L ", DoubleToString(pnl, 2), ")");
+         else
+            Print("TRADING HOURS: close of ", tag, " position #", t, " failed: ", trade.ResultRetcodeDescription());
+      }
+      for(int j = OrdersTotal() - 1; j >= 0; j--)
+      {
+         ulong t = OrderGetTicket(j);
+         if(t == 0 || !OrderLooksLikeTag(tag)) continue;
+         tried = true;
+         if(trade.OrderDelete(t)) Print("TRADING HOURS: deleted ", tag, " pending order #", t, " at the end of its hours");
+      }
+      if(tried) g_hrLastClose[i] = TimeGMT();
+   }
 }

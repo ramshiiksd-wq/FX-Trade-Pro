@@ -21,13 +21,14 @@ enum AnalyzeStrategy: String, CaseIterable, Identifiable {
     case silverBullet, unicorn, turtleSoup, amd, wyckoff, qm, smc
     case rsiCross, volumeSpike, momentum, simpleBreakout, emaTrend, ema9     // 3.2.34: six simple strategies (I V M D T C)
     case trendMove, hlLh, insideBar, engulfing, orderBlock, stretch, srBounce, trendEMA, rsiFade, pullScalp, momThrust   // 4.0.0 Backtest Picks (6 7 8 9 O Z Y 0 U)
+    case asiaSweep                                                            // 4.4.0 Asia Sweep (tag 2)
     case ssD1H1, ssM30, ssD1M15, ssPSAR, ssST                                 // 3.2.38: structure / trend strategies (tags 1-5)
     case goldRSniper, goldRBreakout                                           // 3.2.39: the EA's Gold strategy R (tag R), app-side port
     case watchFade, watchTokyo, watchStretch                                  // 3.2.40: WATCH-ONLY setups (tags W1 W2 W3): shown here, never traded
     // 3.2.39: only the kept strategies are analyzed / listed (removed cases stay for old saved data).
     static var allCases: [AnalyzeStrategy] {
         [.scalp, .smallTrend, .breakout, .aiWatcher, .volumeSpike, .momentum, .simpleBreakout, .ema9,
-         .trendMove, .hlLh, .insideBar, .engulfing, .orderBlock, .stretch, .srBounce, .trendEMA, .rsiFade, .pullScalp, .momThrust,
+         .trendMove, .hlLh, .asiaSweep, .insideBar, .engulfing, .orderBlock, .stretch, .srBounce, .trendEMA, .rsiFade, .pullScalp, .momThrust,
          .ssD1H1, .ssD1M15, .ssPSAR, .ssST, .goldRSniper, .goldRBreakout, .watchFade, .watchTokyo, .watchStretch]
     }
 
@@ -68,6 +69,7 @@ enum AnalyzeStrategy: String, CaseIterable, Identifiable {
         case .rsiFade: return .rsiFade
         case .pullScalp: return .pullScalp
         case .momThrust: return .momThrust
+        case .asiaSweep: return .asiaSweep
         default: return nil
         }
     }
@@ -90,7 +92,7 @@ enum AnalyzeStrategy: String, CaseIterable, Identifiable {
         case .wyckoff: return "Wyckoff"
         case .qm: return "QM"
         case .smc: return "SMC"
-        case .rsiCross, .volumeSpike, .momentum, .simpleBreakout, .emaTrend, .ema9, .trendMove, .hlLh, .insideBar, .engulfing, .orderBlock, .stretch, .srBounce, .trendEMA, .rsiFade, .pullScalp, .momThrust: return newStrategy?.title ?? rawValue
+        case .rsiCross, .volumeSpike, .momentum, .simpleBreakout, .emaTrend, .ema9, .trendMove, .hlLh, .insideBar, .engulfing, .orderBlock, .stretch, .srBounce, .trendEMA, .rsiFade, .pullScalp, .momThrust, .asiaSweep: return newStrategy?.title ?? rawValue
         case .ssD1H1, .ssM30, .ssD1M15, .ssPSAR, .ssST: return structStrategy?.title ?? rawValue
         case .goldRSniper: return "Gold R · Sniper 4H"
         case .goldRBreakout: return "Gold R · Breakout 1H"
@@ -131,7 +133,7 @@ enum AnalyzeStrategy: String, CaseIterable, Identifiable {
         case .breakout: return BreakoutDonchian.allowedTimeframes
         case .aiWatcher: return [5, 15, 30, 60, 240]
         case .wyckoff, .qm: return [15]
-        case .rsiCross, .volumeSpike, .momentum, .simpleBreakout, .emaTrend, .ema9, .trendMove, .hlLh, .insideBar, .engulfing, .orderBlock, .stretch, .srBounce, .trendEMA, .rsiFade, .pullScalp, .momThrust:
+        case .rsiCross, .volumeSpike, .momentum, .simpleBreakout, .emaTrend, .ema9, .trendMove, .hlLh, .insideBar, .engulfing, .orderBlock, .stretch, .srBounce, .trendEMA, .rsiFade, .pullScalp, .momThrust, .asiaSweep:
             if let n = newStrategy {   // the timeframe you picked on its card (default from the backtest)
                 let v = UserDefaults.standard.integer(forKey: n.tfKey)
                 return [NewStrategies.timeframes.contains(v) ? v : n.defaults.defaultTF]

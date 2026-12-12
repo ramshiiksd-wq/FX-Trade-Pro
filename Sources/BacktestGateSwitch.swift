@@ -59,6 +59,12 @@ struct BacktestGateSwitch: View {
                      : "MARKET: enters at once at the current price.")
                     .font(.caption2).foregroundColor(.gray)
             }
+            // 4.4.0: trading hours of this method (the morning setups keep their own fixed times)
+            if method.watch == nil && method.tag != "?" {
+                TradingHoursRow(engine: engine, tag: method.tag,
+                                sharedNote: method.tag == "R" ? "Shared by Gold R Sniper and Gold R Breakout (one EA tag)." : "")
+                    .padding(.top, 2)
+            }
             // 3.2.42: "Small SL" switch (default OFF) where a <= $20 stop variant passed the research; otherwise the tested result.
             if let t = SmallSL.cardText(method) {
                 if SmallSL.available(method) {

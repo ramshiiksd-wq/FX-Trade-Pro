@@ -1,5 +1,25 @@
 # Changes (untested on a device: no Xcode/MT5 available when written)
 
+## 4.4.0 (56) / Bridge v3.53: trading hours per method, Asia Sweep, morning preset
+- **Trading hours on every method card** (next to "Only trade when backtest is green"): All day (default, as before) / 04:00-11:00 /
+  Custom (30-minute steps, over midnight allowed), Dubai time, plus **"Close trades at the end time"**.
+  - The app sends no order of that method outside its hours; the EA (v3.53) refuses every order of that tag outside them too
+    (app methods, EA Watcher A, Gold R, Level Bounce), and the Level Scalper keeps no pending orders outside its hours.
+  - Close at end: once the time is outside the window the EA closes that method's open trades and deletes its pending orders
+    (checked every 2 s, a failed close is retried every 15 s). Dubai = UTC+4 all year, from the MT5 GMT clock.
+  - The in-app backtest keeps only the trades that opened inside each method's hours, so the green / red gate judges the hours you
+    trade; it re-runs 4 s after a change. (EA Watcher's own EA replay is not filtered.) The morning setups keep their fixed times.
+  - Gold R Sniper and Gold R Breakout share one EA tag (R), so they share one hours setting.
+- **New pick: Asia Sweep (tag 2)**, from the 04:00-11:00 Dubai backtest (research/session-0411): range = high / low from the gold
+  open to 04:00 Dubai; from 04:00 to 11:00 a candle wicks beyond it and closes back inside (red at the high = SELL, green at the low =
+  BUY), first sweep per side per day, stop beyond the wick + 0.1 ATR, target 3R, default 30M, 04:00-11:00 with close at 11:00.
+  30M unseen data: PF 1.30 closing at 11:00 (245 trades) / 1.39 holding (240), all 4 years profitable; 15M lost. Tag 2 is reused
+  from Structure 30M (removed in 3.2.39); the EA's break-even works for it. Checked: the numpy reference reproduces the research
+  signals exactly (M15 86/86, M30 136/136) and the picks parity test now covers it.
+- **Morning preset** (Backtest Picks): one tap sets 04:00-11:00 and the tested timeframe on $30-$50 Trend Move 1H, Inside Bar 30M*,
+  Higher-Low / Lower-High 5M*, Momentum Thrust RSI 60/40 5M, Pullback Scalp EMA21 5M*, Asia Sweep 30M* (* = close at 11:00). It does
+  not switch anything ON. "All day for all" puts every method back to all day (Asia Sweep stays 04:00-11:00).
+
 ## 4.3.0 (55) / Bridge v3.52: early cancel for unfilled limit orders (each ON / OFF)
 - Connect tab, under Limit Entry, "Early cancel":
   - **Cancel if price runs away** (default OFF, $0.50-50, default $3): a BUY limit is deleted when the ask rises $X above it, a SELL

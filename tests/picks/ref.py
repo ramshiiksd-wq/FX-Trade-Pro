@@ -101,7 +101,37 @@ BASE = {
  'ns_inside': dict(p1=0, p2=0, sl=0.1, rr=2.0, trend=True), 'ns_engulf': dict(p1=0, p2=0, sl=0.1, rr=2.0, trend=True),
  'ns_ob': dict(p1=5, p2=1.5, sl=0.2, rr=3.0, trend=True), 'ns_stretch': dict(p1=3.0, p2=0, sl=1.5, rr=0),
  'ns_srbounce': dict(p1=10, p2=0, sl=0.25, rr=2.0), 'ns_ema50100': dict(p1=50, p2=100, sl=2.5, rr=3.0),
- 'ns_rsifade': dict(p1=14, p2=15, sl=2.0, rr=0.5), 'ns_pullscalp': dict(p1=0, p2=0, sl=1.5, rr=1.0), 'ns_thrust': dict(p1=0, p2=0, sl=2.0, rr=2.5)}
+ 'ns_rsifade': dict(p1=14, p2=15, sl=2.0, rr=0.5), 'ns_pullscalp': dict(p1=0, p2=0, sl=1.5, rr=1.0), 'ns_thrust': dict(p1=0, p2=0, sl=2.0, rr=2.5),
+ 'ns_asiasweep': dict(p1=0, p2=0, sl=0.1, rr=3.0)}
+_TC = {}
+def tinfo(x):                                # (server day, server hour, Dubai minute) of a candle open; XM server = New York + 7 h
+    r = _TC.get(x)
+    if r is None:
+        off = datetime.fromtimestamp(x, timezone.utc).astimezone(NY).utcoffset().total_seconds()
+        sl = x + off + 7 * 3600
+        r = (math.floor(sl / 86400), int((sl % 86400) // 3600), int(((x + 4 * 3600) % 86400) // 60))
+        _TC[x] = r
+    return r
+
+def asia_sweep(t, o, h, l, c, tf, atr, buf):  # NewStrategies.asiaSweepSignal
+    if tf > 60: return None
+    n = len(c)
+    day0, _, o0 = tinfo(float(t[-1]))
+    if not (o0 >= 240 and o0 + tf < 660): return None
+    hi, lo = -math.inf, math.inf; same = []
+    for j in range(n - 1, -1, -1):
+        d, sh, dm = tinfo(float(t[j]))
+        if d != day0: break
+        if dm < 240 and sh < 12: hi = max(hi, h[j]); lo = min(lo, l[j])
+        elif dm >= 240: same.append(j)
+    if not (fin(hi) and fin(lo) and hi > lo): return None
+    sell = lambda j: h[j] > hi and c[j] < hi and c[j] < o[j]
+    buy = lambda j: l[j] < lo and c[j] > lo and c[j] > o[j]
+    earlier = [j for j in same if j < n - 1]
+    if buy(n - 1) and not any(buy(j) for j in earlier): return 1, c[-1] - l[-1] + buf * atr
+    if sell(n - 1) and not any(sell(j) for j in earlier): return -1, h[-1] - c[-1] + buf * atr
+    return None
+
 def params(name, v):
     p = dict(BASE[name]); p.setdefault('trend', False); p['v'] = v
     if name == 'ns_ema50100': p['p1'], p['p2'] = [(50, 100), (50, 200), (20, 50), (9, 50), (9, 21)][v]
@@ -206,6 +236,9 @@ def evaluate(name, p, W, tf):
             if not (fin(a) and fin(b)): return None
             if b > 60 and a <= 60 and c[-1] > e50[-1]: side = 1
             elif b < 40 and a >= 40 and c[-1] < e50[-1]: side = -1
+    elif name == 'ns_asiasweep':
+        r = asia_sweep(t, o, h, l, c, tf, atr, p['sl'])
+        if r: side = r[0]; risk = min(max(r[1], 0.3 * atr), 5 * atr)
     elif name == 'ns_rsifade':
         r = rsi_series(c, max(2, int(p['p1'])))[-1]
         if not fin(r): return None

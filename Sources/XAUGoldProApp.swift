@@ -1613,6 +1613,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
             "scOn": masterPowerOn && scalperOn,
             "scTf": scalperTFClamped,
             "scMode": scalperMode == 1 ? 1 : 0,
+            "tradeHours": tradeHoursPayload,             // 4.4.0 (bridge v3.53): trading hours per method, Dubai minutes
             "scLot": min(max(scalperLot, 0), 5),
             "scMaxPos": min(max(scalperMaxPos, 1), 4),
             "scEntryR": min(max(scalperEntryR, 0), 1),
@@ -1692,6 +1693,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
         parts.append("AI|\(masterPowerOn && aiWatcherEnabled ? 1 : 0)|\(aiWatcherMinConf)|\(layers)|\(useLimitEntry ? "LIMIT" : "MARKET")|\(aiSetupsPayload)|\(scalpMode ? 1 : 0)|\(bounceMode ? 1 : 0)|\(layersMode ? 1 : 0)|\(sniperMode ? 1 : 0)|\(aiBreakevenEnabled ? 1 : 0)|\(aiMaxPositionsClamped)|\(goldTrading ? 1 : 0)|\(mt5Symbol)|\(String(format: "%.2f", mt5LotSize))|\(signalConsensusPct)|\(goldRBridgeOn ? 1 : 0)|\(goldStrategyModeForBridge())|\(goldStrategyTfForBridge())|\(aiTimeframeClamped)|\(aiAlertsOnly ? 1 : 0)")
         parts.append("LB|\(masterPowerOn && levelBounceMode ? 1 : 0)|\(levelBounceTFClamped)|\(levelBounceExitMode)|\(levelBounceSLClamped)|\(levelBounceTPClamped)|\(levelBounceBE ? 1 : 0)|\(levelBounceMaxPositions)|\(String(format: "%.2f", levelBounceLot))|\(levelBounceTrend ? 1 : 0)")
         parts.append("GC|\(aiGeminiConfirm ? 1 : 0)")
+        parts.append("HR|" + tradeHoursPayload)
         parts.append("SC|\(masterPowerOn && scalperOn ? 1 : 0)|\(scalperMode)|\(scalperTFClamped)|\(scalperLot)|\(scalperMaxPos)|\(scalperEntryR)|\(scalperStopR)|\(scalperTrailR)|\(scalperMinStop)|\(scalperMaxSpread)|\(scalperHoldMin)|\(scalperNews ? 1 : 0)|\(scalperGate ? 1 : 0)|\(scalperGateN)|\(scalperGatePF)|\(scalperAlerts ? 1 : 0)")
         parts.append("SD|\(maxSameDirClamped)")
         parts.append("BT|\(BacktestGate.gateOn(.levelBounce) ? 1 : 0)|\(BacktestGate.lookback(.levelBounce))|\(BacktestGate.gateOn(.aiWatcher) ? 1 : 0)|\(BacktestGate.lookback(.aiWatcher))|\(BTConfig.scheduleMinutes())")
@@ -2784,6 +2786,10 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
         // 3.2.39: removed strategies never send an order, even with an old saved switch
         if !isTest && removedStrategyTags.contains(strategyTag) { noteOrderAttempt("\(sideNote) \(tagNote) NOT sent: this strategy was removed in 3.2.39"); return false }
         if !isTest && !isAutoTradeEnabled { noteOrderAttempt("\(sideNote) \(tagNote) NOT sent: Auto Trade is OFF"); return false }
+        // 4.4.0: the method's own trading hours (Dubai), from its card
+        if !isTest && !TradeHours.allowed(strategyTag, at: Date().timeIntervalSince1970) {
+            noteOrderAttempt("\(sideNote) \(tagNote) NOT sent: outside its trading hours \(TradeHours.label(strategyTag)) Dubai"); return false
+        }
         let acctUsed = account ?? ((mt5AccountType == "BOTH") ? "DEMO" : mt5AccountType)
         let symUsed = symbolOverride ?? mt5Symbol
         // Gold Strategy auto + AI Watcher is the master gate for every gold symbol (GOLD, GOLDmicro, XAUUSD, suffixes).
@@ -5750,6 +5756,65 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     }
     var newStrategyAnyOn: Bool { NewStrategy.allCases.contains { newStrategyOn($0) } }
 
+    // MARK: 4.4.0 trading hours per method (TradeHours, BacktestEngine.swift)
+    /// Every order tag that can have trading hours: the listed methods (not the morning setups, which have fixed times) + the Level Scalper.
+    var tradeHoursTags: [String] {
+        var seen = Set<String>(), out = [String]()
+        for m in BTMethod.allCases where m.watch == nil && m.tag != "?" { if seen.insert(m.tag).inserted { out.append(m.tag) } }
+        if seen.insert("P").inserted { out.append("P") }
+        return out
+    }
+    var tradeHoursPayload: String { TradeHours.payload(tradeHoursTags) }
+    var tradeHoursLimitedCount: Int { tradeHoursTags.filter { TradeHours.window($0) != nil }.count }
+    private var hoursRunItem: DispatchWorkItem?
+    private func hoursChanged() {
+        objectWillChange.send()
+        scheduleBridgeConfigPush()
+        // the gate rows follow the new hours: one backtest re-run 4 s after the last change (taps in a row run it once)
+        hoursRunItem?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            guard let self = self else { return }
+            BacktestModel.shared.run(self, reason: "Trading hours changed")
+        }
+        hoursRunItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: item)
+    }
+    func setTradeHoursMode(_ tag: String, _ mode: Int) {
+        guard !tag.isEmpty, tag != "?" else { return }
+        UserDefaults.standard.set(min(max(mode, 0), 2), forKey: TradeHours.modeKey(tag)); hoursChanged()
+    }
+    func setTradeHoursCustom(_ tag: String, start: Int? = nil, end: Int? = nil) {
+        let d = UserDefaults.standard
+        if let s = start { d.set((min(max(s, 0), 1410) / 30) * 30, forKey: TradeHours.startKey(tag)) }
+        if let e = end { d.set((min(max(e, 0), 1410) / 30) * 30, forKey: TradeHours.endKey(tag)) }
+        hoursChanged()
+    }
+    func setTradeHoursClose(_ tag: String, _ on: Bool) {
+        UserDefaults.standard.set(on, forKey: TradeHours.closeKey(tag)); hoursChanged()
+    }
+    /// The 04:00-11:00 Dubai backtest (2026-12-13): the setups that did best in that window, with the timeframe and the
+    /// close-at-11:00 choice that tested best. Sets hours / timeframe / version only: each method is still switched ON by you.
+    static let morningPreset: [(pick: NewStrategy, tf: Int, variant: Int, close: Bool)] = [
+        (.trendMove, 60, 0, false), (.insideBar, 30, 0, true), (.hlLh, 5, 0, true),
+        (.momThrust, 5, 0, false), (.pullScalp, 5, 0, true), (.asiaSweep, 30, 0, true)
+    ]
+    func applyMorningPreset() {
+        let d = UserDefaults.standard
+        for x in Self.morningPreset {
+            d.set(1, forKey: TradeHours.modeKey(x.pick.tag))
+            d.set(x.close, forKey: TradeHours.closeKey(x.pick.tag))
+            setNewStrategyTF(x.pick, x.tf)
+            if !x.pick.variants.isEmpty { setNewStrategyVariant(x.pick, x.variant) }
+        }
+        hoursChanged()
+    }
+    /// Every method back to "All day" (Asia Sweep keeps 04:00-11:00: it only works in that window).
+    func clearAllTradeHours() {
+        let d = UserDefaults.standard
+        for t in tradeHoursTags where t != "2" { d.set(0, forKey: TradeHours.modeKey(t)) }
+        hoursChanged()
+    }
+
     /// 3.2.35: closed XM MT5 candles (ABARS from the EA, the same bars the Analyze chart and the backtest use) of one timeframe,
     /// last 300, or nil when they are missing or older than the latest closed candle (fail closed: no futures / fallback prices).
     func newStrategyBarsXM(tf: Int) -> [GoldCandle]? {
@@ -7731,7 +7796,7 @@ struct PersistentWebViewContainer: UIViewRepresentable {
 
 /// 3.2.39: order tags of removed strategies (Normal N, Bounce B, Sniper P, Layers L / F, Pro X, Level Bounce G,
 /// RSI cross I, EMA Trend T, Structure 30M 2). The app never sends them, whatever is saved.
-let removedStrategyTags: Set<String> = ["N", "B", "P", "L", "F", "X", "G", "2"]   // 4.0.0: I and T are reused by the Backtest Picks (Momentum Thrust, Pullback Scalp)
+let removedStrategyTags: Set<String> = ["N", "B", "P", "L", "F", "X", "G"]   // 4.0.0: I and T are reused by the Backtest Picks (Momentum Thrust, Pullback Scalp); 4.4.0: 2 = Asia Sweep
 
 struct RealtimeSignalsTab: View {
     @ObservedObject var engine: RealtimeGoldEngine
