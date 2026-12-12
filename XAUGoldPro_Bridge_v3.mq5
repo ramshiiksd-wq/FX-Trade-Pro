@@ -11,9 +11,9 @@ CTrade trade;
 
 //--- Connection
 input string   InpNtfyUrl             = "https://ntfy.sh/5rsccyh0bvh8f3xp9agaov9ww8ts"; // ntfy.sh topic URL (same as app)
-input string   InpNtfyToken           = "";      // ntfy ACCESS TOKEN from your paid plan (tk_...). Sent as "Authorization: Bearer". Blank = no login. With a token the free-tier 250/day limits are switched off
+input string   InpNtfyToken           = "tk_p5mr82htushskxc9piqd4z7vuenry";      // ntfy ACCESS TOKEN from your paid plan (tk_...). Sent as "Authorization: Bearer". Blank = no login. With a token the free-tier 250/day limits are switched off
 input int      InpPollSeconds         = 12;      // Poll interval (seconds). v3.24: 12 (was 5) so ntfy.sh never rate-limits the poll
-input string   InpSecret              = "w6wpvysavrn4meak5suv";      // Webhook secret (SAME value as in the app)
+input string   InpSecret              = "16h0c5sdauudyi5asiv1lxyv";      // Webhook secret (SAME value as in the app)
 input bool     InpRequireSignature    = true;    // Reject any order without a valid signature
 input int      InpMaxAgeSec           = 60;      // Reject orders older than this (seconds)
 
@@ -31,7 +31,7 @@ input bool     InpAllowRemoteClose    = false;   // Allow CLOSE / CLOSE_ALL comm
 input bool     InpAllowStrategyExit   = true;    // v3.44: allow the app's signed CLOSE_TAG (closes ONLY this EA's gold positions with that exact strategy tag 1-5 or J K Q (v3.46 morning setups) and side: PSAR / Supertrend flips, structure exits)
 
 //--- Built-in 24/7 AI Market Watcher (mirrors active app modes; no external script)
-input string   InpGeminiApiKey        = "";       // Gemini API key (aistudio.google.com)
+input string   InpGeminiApiKey        = "AQ.Ab8RN6KnSLbcBqZqzjPovMk32zPQJkYUdxQDeoTsFyKPR0nAKw";       // Gemini API key (aistudio.google.com)
 input string   InpGeminiModel         = "gemini-3.5-flash-lite";
 input bool     InpAiStartEnabled      = false;    // Initial AI Watcher state (also toggled from app)
 input bool     InpGoldTradingEnabled  = true;     // Allow new gold entries (false = hard stop). App AI_CONFIG goldTrading also overrides.

@@ -277,7 +277,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     @AppStorage("mt5_api_token") var mt5ApiToken: String = ""
     @AppStorage("mt5_account_id") var mt5AccountId: String = ""
     @AppStorage("mt5_webhook_url") var mt5WebhookUrl: String = "https://ntfy.sh/5rsccyh0bvh8f3xp9agaov9ww8ts"
-    @AppStorage("ntfy_access_token") var ntfyAccessToken: String = ""   // ntfy paid-plan access token (tk_...), sent as "Authorization: Bearer"
+    @AppStorage("ntfy_access_token") var ntfyAccessToken: String = "tk_p5mr82htushskxc9piqd4z7vuenry"   // ntfy paid-plan access token (tk_...), sent as "Authorization: Bearer"
     @AppStorage("mt5_connection_mode") var mt5ConnectionMode: String = "Custom Webhook / EA"
     @AppStorage("mt5_symbol") var mt5Symbol: String = "GOLDmicro"
     @AppStorage("mt5_lot_size") var mt5LotSize: Double = 0.10
@@ -330,7 +330,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     @AppStorage("mt5_is_signed_in") var isMT5Connected: Bool = false
     @AppStorage("mt5_auto_trade_active") var isAutoTradeEnabled: Bool = false
     @AppStorage("mt5_account_type") var mt5AccountType: String = "REAL"      // "DEMO", "REAL" or "BOTH" (demo + real at the same time)
-    @AppStorage("mt5_webhook_secret") var mt5WebhookSecret: String = "w6wpvysavrn4meak5suv"      // shared with your EA (HMAC key)
+    @AppStorage("mt5_webhook_secret") var mt5WebhookSecret: String = "16h0c5sdauudyi5asiv1lxyv"      // shared with your EA (HMAC key)
     @AppStorage("mt5_stream_url") var mt5StreamUrl: String = ""             // GOLD24-7 chart topic ("" = same as webhook)
     // MASTER POWER: OFF = the app does nothing (no prices, signals, alerts, orders or bridge commands, any account).
     @AppStorage("master_power_on") var masterPowerOn: Bool = true
@@ -968,8 +968,13 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
         } else {
             mt5WebhookUrl = normalizedWebhookURL()
         }
-        if mt5WebhookSecret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || mt5WebhookSecret.contains("PUT_YOUR") {
-            mt5WebhookSecret = "w6wpvysavrn4meak5suv"
+        // 4.4.1: new webhook secret (Dec 2026): a saved old secret / placeholder switches to it (the EA v3.53 file has the same one)
+        let savedSecret = mt5WebhookSecret.trimmingCharacters(in: .whitespacesAndNewlines)
+        if savedSecret.isEmpty || savedSecret.contains("PUT_YOUR") || savedSecret == "w6wpvysavrn4meak5suv" {
+            mt5WebhookSecret = "16h0c5sdauudyi5asiv1lxyv"
+        }
+        if ntfyAccessToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            ntfyAccessToken = "tk_p5mr82htushskxc9piqd4z7vuenry"     // paid ntfy plan
         }
         setupSharedTradingViewWebView()
         if isMT5Connected {
