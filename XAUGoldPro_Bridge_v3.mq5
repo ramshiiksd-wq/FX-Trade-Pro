@@ -3,7 +3,7 @@
 //|                                  Copyright 2026, XAUGoldPro App  |
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, XAUGoldPro"
-#property version   "3.49"
+#property version   "3.50"
 #property strict
 
 #include <Trade\Trade.mqh>
@@ -246,6 +246,9 @@ void     StManageBE();
 void     PkManageBE();
 bool     IsPickTag(string tag);
 void     HandleGeminiTest();
+bool     g_ordEntryRefBid = false;        // v3.50: per-order limit settings from the app (set in HandleOrder, read by TryLimitBatch)
+double   g_ordLimitOffset = 0.0;
+int      g_ordLimitExpiry = 0;            // minutes, 0 = LimitExpiryMinutes input
 // v3.49 Level Scalper (tag P) state (functions at the end of the file)
 bool     g_scOn = false;
 int      g_scTf = 30;
@@ -566,7 +569,7 @@ int OnInit()
    g_bridgeLastMs = GetTickCount64();
    LoadGoldGates();
    LoadPairsState();
-   Print("XAUGoldPro Bridge v3.49 gold-only started | Account type: ", AccountTypeText(),
+   Print("XAUGoldPro Bridge v3.50 gold-only started | Account type: ", AccountTypeText(),
          " | Signature required: ", (InpRequireSignature ? "YES" : "NO"),
          " | GOLD24-7 signal feed: ", (SigAllowed() ? "ON" : "OFF"), " | price stream: ", (StreamAllowed() ? "ON" : "OFF"),
          " | ntfy published (24 h): ", PubCount24(TimeGMT()), " | publishing paused until: ", (g_pubPauseTo > TimeGMT() ? PubDubai(g_pubPauseTo) : "no"),
@@ -988,6 +991,11 @@ bool HandleOrder(string json, string action)
    if(entryType == "LIMIT")       { useLimit = true;  modeSrc = "from app"; }
    else if(entryType == "MARKET") { useLimit = false; modeSrc = "from app"; }
    Print("Entry mode: ", (useLimit ? "LIMIT" : "MARKET"), " (", modeSrc, ")");
+   // v3.50 (app 4.1.2, unsigned like tag): the app's entry is a BID-level price -> a BUY limit goes at entry + the live spread (it fills on
+   // the ask); optional pullback ($ better than the signal price) and expiry (minutes) per order. Absent = the old behaviour / inputs.
+   g_ordEntryRefBid = (ExtractJsonString(json, "entryRef") == "BID");
+   g_ordLimitOffset = (StringFind(json, "\"limitOffset\":") >= 0) ? MathMax(0.0, MathMin(20.0, ExtractJsonDouble(json, "limitOffset"))) : 0.0;
+   g_ordLimitExpiry = (StringFind(json, "\"limitExpiryMin\":") >= 0) ? (int)MathMax(1.0, MathMin(1440.0, ExtractJsonDouble(json, "limitExpiryMin"))) : 0;
 
    // Level sanity (same rule as the app): SL and TP on the correct side of entry
    if(entry <= 0 || appSL <= 0 || appTP <= 0 ||
@@ -4266,7 +4274,13 @@ int TryLimitBatch(string sym, string action, bool isBuy, double entry, double ap
    double ask   = SymbolInfoDouble(sym, SYMBOL_ASK);
    double bid   = SymbolInfoDouble(sym, SYMBOL_BID);
    double point = SymbolInfoDouble(sym, SYMBOL_POINT);
-   double px    = NormalizePriceToTick(entry, tickSize, digits);
+   // v3.50 BUY-limit fix: the app's entry is a bid-level price. A buy limit fills on the ASK, so placing it at the bid-level entry needed
+   // the price to dip a whole spread below the signal before it could fill (BUY limits often expired unfilled). Now: entry + live spread.
+   double basePx = entry;
+   if(isBuy && g_ordEntryRefBid && ask > bid) basePx = entry + (ask - bid);
+   basePx += (isBuy ? -g_ordLimitOffset : g_ordLimitOffset);      // optional pullback: $ better than the signal price
+   double px    = NormalizePriceToTick(basePx, tickSize, digits);
+   int expMin   = (g_ordLimitExpiry > 0 ? g_ordLimitExpiry : LimitExpiryMinutes);
    reason = "";
 
    // Price already equal to / better than the app entry -> a market order fills at that price or better
@@ -4302,10 +4316,10 @@ int TryLimitBatch(string sym, string action, bool isBuy, double entry, double ap
    int em = (int)SymbolInfoInteger(sym, SYMBOL_EXPIRATION_MODE);
    ENUM_ORDER_TYPE_TIME tt = ORDER_TIME_GTC;
    datetime exp = 0;
-   if(LimitExpiryMinutes > 0 && (em & SYMBOL_EXPIRATION_SPECIFIED) == SYMBOL_EXPIRATION_SPECIFIED)
+   if(expMin > 0 && (em & SYMBOL_EXPIRATION_SPECIFIED) == SYMBOL_EXPIRATION_SPECIFIED)
    {
       tt  = ORDER_TIME_SPECIFIED;
-      exp = TimeTradeServer() + LimitExpiryMinutes * 60;
+      exp = TimeTradeServer() + expMin * 60;
    }
    if(tt == ORDER_TIME_GTC && (em & SYMBOL_EXPIRATION_GTC) != SYMBOL_EXPIRATION_GTC)
       tt = ORDER_TIME_DAY;                               // broker has no GTC for this symbol
@@ -4332,7 +4346,7 @@ int TryLimitBatch(string sym, string action, bool isBuy, double entry, double ap
       if(!ok && tt == ORDER_TIME_SPECIFIED)
       {
          Print("Limit expiry time rejected (", trade.ResultRetcode(), "). Retrying without broker expiry; the EA deletes it after ",
-               LimitExpiryMinutes, " min.");
+               expMin, " min.");
          tt  = ((em & SYMBOL_EXPIRATION_GTC) == SYMBOL_EXPIRATION_GTC) ? ORDER_TIME_GTC : ORDER_TIME_DAY;
          exp = 0;
          ok  = PlacePending(isBuy, lot, px, sym, sl, tp, tt, exp, cmt);
@@ -4350,10 +4364,11 @@ int TryLimitBatch(string sym, string action, bool isBuy, double entry, double ap
 
       ulong tk = trade.ResultOrder();
       LimitTrack(tk);
+      if(expMin > 0) GlobalVariableSet("XAUGoldPro_LEXP_" + IntegerToString((long)tk), (double)expMin);   // v3.50: this order's own expiry
       RememberPosTag(tk, TagFromComment(cmt));
       placed++;
       string expTxt = (tt == ORDER_TIME_SPECIFIED) ? TimeToString(exp, TIME_DATE | TIME_MINUTES) + " server time"
-                    : (LimitExpiryMinutes > 0 ? IntegerToString(LimitExpiryMinutes) + " min (EA deletes it)"
+                    : (expMin > 0 ? IntegerToString(expMin) + " min (EA deletes it)"
                     : (tt == ORDER_TIME_DAY ? "end of day" : "GTC"));
       info = action + " LIMIT " + DoubleToString(lot, 2) + " " + sym + " @ " + DoubleToString(px, digits) +
              " | SL: " + DoubleToString(sl, digits) + " | TP: " + DoubleToString(tp, digits);
@@ -4460,9 +4475,12 @@ void LimitTick()
       double otp   = OrderGetDouble(ORDER_TP);
       datetime setup = (datetime)OrderGetInteger(ORDER_TIME_SETUP);
       // own expiry (+10 s grace so a broker-side expiry is reported as such first)
-      if(LimitExpiryMinutes > 0 && setup > 0 && now >= setup + LimitExpiryMinutes * 60 + 10)
+      int expM = LimitExpiryMinutes;
+      string expKey = "XAUGoldPro_LEXP_" + IntegerToString((long)t);
+      if(GlobalVariableCheck(expKey)) expM = (int)GlobalVariableGet(expKey);     // v3.50: the expiry the app sent with this order
+      if(expM > 0 && setup > 0 && now >= setup + expM * 60 + 10)
       {
-         LimitDelete(t, true, "not filled within " + IntegerToString(LimitExpiryMinutes) + " min");
+         if(LimitDelete(t, true, "not filled within " + IntegerToString(expM) + " min")) GlobalVariableDel(expKey);
          continue;
       }
       // the app trade already hit its TP without our entry filling -> do not enter late

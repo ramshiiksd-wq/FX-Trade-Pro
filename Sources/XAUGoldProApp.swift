@@ -292,6 +292,9 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     // LIMIT ENTRY: ON = the bridge places a pending LIMIT at the signal entry with the app's SL/TP (may not fill,
     // expires after the bridge's LimitExpiryMinutes). OFF = market order (as before). Sent as "entryType" on every order.
     @AppStorage("mt5_limit_entry") var useLimitEntry: Bool = false
+    // 4.1.2 (bridge v3.50): limit settings sent with every LIMIT order (unsigned like tag / maxPositions)
+    @AppStorage("mt5_limit_offset") var limitOffsetUSD: Double = 0.0      // $ better than the signal price (0 = at the signal price)
+    @AppStorage("mt5_limit_expiry") var limitExpiryMin: Int = 15          // minutes before an unfilled limit is deleted
     @AppStorage("mt5_is_signed_in") var isMT5Connected: Bool = false
     @AppStorage("mt5_auto_trade_active") var isAutoTradeEnabled: Bool = false
     @AppStorage("mt5_account_type") var mt5AccountType: String = "REAL"      // "DEMO", "REAL" or "BOTH" (demo + real at the same time)
@@ -2894,6 +2897,13 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
             // Small Trend with its own limit switch ON: the EA places the pending order itself, so the signed order stays a MARKET order.
             let entryType = (useLimitEntry && !(strategyTag == "E" && smallTrendLimitEntry)) ? "LIMIT" : "MARKET"   // every strategy (N / S / B / L / P) goes through here
             body["entryType"] = entryType
+            if entryType == "LIMIT" {
+                // 4.1.2: the entry is a BID-level price (XM bid / mid). Bridge v3.50 places a BUY limit at entry + the live spread (it fills
+                // on the ask), so it fills when price comes back to the signal price, plus the optional pullback offset and the expiry.
+                body["entryRef"] = "BID"
+                body["limitOffset"] = (min(max(limitOffsetUSD, 0), 20) * 100).rounded() / 100
+                body["limitExpiryMin"] = min(max(limitExpiryMin, 1), 1440)
+            }
             let limitNote = entryType == "LIMIT" ? " LIMIT" : ""
             let ts = Int(now)
             body["ts"] = ts
@@ -8809,10 +8819,31 @@ struct MT5ConnectTab: View {
 
                             SettingToggleRow(label: "Limit Entry (exact app price)", isOn: $engine.useLimitEntry)
                             Text(engine.useLimitEntry
-                                 ? "ON: pending LIMIT order at the signal entry with the app's SL/TP, for every strategy. It may not fill and expires after the bridge's LimitExpiryMinutes. Needs bridge v3.13."
+                                 ? "ON: pending LIMIT order at the signal price (better by the pullback below) with the app's SL/TP, for every strategy. If price is already at or better than that, it fills at market. An unfilled limit is deleted after the expiry. Bridge v3.50 fixes BUY limits (they now sit at the signal price on the ask side)."
                                  : "OFF: market order (fills at XM's live price, as before).")
                                 .font(.caption2)
                                 .foregroundColor(engine.useLimitEntry ? .yellow : .gray)
+                            if engine.useLimitEntry {
+                                HStack(spacing: 8) {
+                                    Text("Pullback before entry").font(.caption).foregroundColor(.white)
+                                    Spacer(minLength: 4)
+                                    Text(engine.limitOffsetUSD <= 0 ? "at signal price" : String(format: "$%.2f better", engine.limitOffsetUSD))
+                                        .font(.caption.monospacedDigit()).foregroundColor(.yellow)
+                                    Stepper("", onIncrement: { engine.objectWillChange.send(); engine.limitOffsetUSD = min(20, ((engine.limitOffsetUSD + 0.10) * 100).rounded() / 100) },
+                                            onDecrement: { engine.objectWillChange.send(); engine.limitOffsetUSD = max(0, ((engine.limitOffsetUSD - 0.10) * 100).rounded() / 100) })
+                                        .labelsHidden().fixedSize()
+                                }
+                                HStack(spacing: 8) {
+                                    Text("Delete unfilled limit after").font(.caption).foregroundColor(.white)
+                                    Spacer(minLength: 4)
+                                    Text("\(engine.limitExpiryMin) min").font(.caption.monospacedDigit()).foregroundColor(.yellow)
+                                    Stepper("", onIncrement: { engine.objectWillChange.send(); engine.limitExpiryMin = min(1440, engine.limitExpiryMin + (engine.limitExpiryMin >= 60 ? 15 : 5)) },
+                                            onDecrement: { engine.objectWillChange.send(); engine.limitExpiryMin = max(5, engine.limitExpiryMin - (engine.limitExpiryMin > 60 ? 15 : 5)) })
+                                        .labelsHidden().fixedSize()
+                                }
+                                Text("A pullback makes the price better but fills less often. A limit never fills if price runs away without coming back: that is the trade-off.")
+                                    .font(.caption2).foregroundColor(.gray)
+                            }
 
                             if !engine.riskStatus.isEmpty {
                                 Text(engine.riskStatus)

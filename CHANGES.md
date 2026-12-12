@@ -1,5 +1,15 @@
 # Changes (untested on a device: no Xcode/MT5 available when written)
 
+## 4.1.2 (53) / Bridge v3.50: BUY limit orders fixed, limit pullback + expiry from the app
+- **Bug fixed (bridge):** with "Limit Entry" ON, the app sends the entry as a BID-level price (XM bid / mid), but the EA placed the BUY
+  limit exactly there. A buy limit fills on the ASK, a full spread ($0.40-0.55) higher, so every BUY limit needed price to dip a whole
+  spread below the signal within 15 minutes; after a momentum signal that rarely happens and the order expired unfilled. SELL limits were
+  fine. Bridge v3.50 places the BUY limit at entry + the live spread when the order says "entryRef":"BID" (app 4.1.2 always does).
+  If the price is already at or better than the signal price, it still fills at market (unchanged rule).
+- **App (Connect tab, under Limit Entry):** "Pullback before entry" ($ better than the signal price, 0-20, default 0) and "Delete unfilled
+  limit after" (5-1440 min, default 15). Sent unsigned with each LIMIT order (limitOffset / limitExpiryMin); the EA keeps each order's own
+  expiry (also after a restart). The bridge input LimitExpiryMinutes stays the default for older apps.
+
 ## 4.1.1 (52), app only (Bridge stays v3.49): backtest gate on / off for all methods at once, all tests green
 - Every method already had its own "Only trade when backtest is green" switch on its card (Scalping, Small Trend, Breakout, EA Watcher,
   the simple strategies, all Backtest Picks, Structure / PSAR / Supertrend, Gold R, the morning setups) and in the Backtest tab.
