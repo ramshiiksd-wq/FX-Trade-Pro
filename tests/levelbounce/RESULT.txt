@@ -1,0 +1,29 @@
+tf=0 trend=1 exit=0: ref=2630 mql=2630 missing=0 extra=0 side/level/risk_mismatch=0
+tf=0 trend=1 exit=1: ref=2645 mql=2645 missing=0 extra=0 side/level/risk_mismatch=0
+tf=0 trend=0 exit=0: ref=4105 mql=4105 missing=0 extra=0 side/level/risk_mismatch=0
+tf=0 trend=0 exit=1: ref=4137 mql=4137 missing=0 extra=0 side/level/risk_mismatch=0
+tf=5 trend=1 exit=0: ref=2215 mql=2215 missing=0 extra=0 side/level/risk_mismatch=0
+tf=5 trend=1 exit=1: ref=2226 mql=2226 missing=0 extra=0 side/level/risk_mismatch=0
+tf=5 trend=0 exit=0: ref=3537 mql=3537 missing=0 extra=0 side/level/risk_mismatch=0
+tf=5 trend=0 exit=1: ref=3570 mql=3570 missing=0 extra=0 side/level/risk_mismatch=0
+tf=15 trend=1 exit=0: ref=1017 mql=1017 missing=0 extra=0 side/level/risk_mismatch=0
+tf=15 trend=1 exit=1: ref=1024 mql=1024 missing=0 extra=0 side/level/risk_mismatch=0
+tf=15 trend=0 exit=0: ref=1882 mql=1882 missing=0 extra=0 side/level/risk_mismatch=0
+tf=15 trend=0 exit=1: ref=1891 mql=1891 missing=0 extra=0 side/level/risk_mismatch=0
+exit=0
+15M reference vs the original backtest scripts (sr_strategy.finish 2R / fixed_exit.cands): 1017/1017 structural and 1024/1024 fixed, 0 differences (5M differs there only because the original used a 15 min cooldown on 5M; Level Bounce uses 30 min).
+
+== v3.38 additions: Level Bounce limit entry (limit at the level, 4 bars, cancel at the original target; structural / fixed $4 SL $6 TP from the limit) ==
+limit G tf=0 trend=1 exit=0: rows ref=2630 core=2630 diffs=0 outcomes={'C': 175, 'F': 1694, 'X': 761}
+limit G tf=0 trend=1 exit=1: rows ref=2645 core=2645 diffs=0 outcomes={'C': 628, 'F': 1613, 'X': 404}
+limit G tf=0 trend=0 exit=0: rows ref=4105 core=4105 diffs=0 outcomes={'C': 302, 'F': 2673, 'X': 1130}
+limit G tf=0 trend=0 exit=1: rows ref=4137 core=4137 diffs=0 outcomes={'C': 981, 'F': 2536, 'X': 620}
+limit G tf=5 trend=1 exit=0: rows ref=2215 core=2215 diffs=0 outcomes={'C': 120, 'F': 1431, 'X': 664}
+limit G tf=5 trend=1 exit=1: rows ref=2226 core=2226 diffs=0 outcomes={'C': 442, 'F': 1385, 'X': 399}
+limit G tf=5 trend=0 exit=0: rows ref=3537 core=3537 diffs=0 outcomes={'C': 213, 'F': 2329, 'X': 995}
+limit G tf=5 trend=0 exit=1: rows ref=3570 core=3570 diffs=0 outcomes={'C': 685, 'F': 2265, 'X': 620}
+limit G tf=15 trend=1 exit=0: rows ref=1017 core=1017 diffs=0 outcomes={'C': 117, 'F': 606, 'X': 294}
+limit G tf=15 trend=1 exit=1: rows ref=1024 core=1024 diffs=0 outcomes={'C': 378, 'F': 549, 'X': 97}
+limit G tf=15 trend=0 exit=0: rows ref=1882 core=1882 diffs=0 outcomes={'C': 212, 'F': 1188, 'X': 482}
+limit G tf=15 trend=0 exit=1: rows ref=1891 core=1891 diffs=0 outcomes={'C': 676, 'F': 1063, 'X': 152}
+Existing signal rows above re-run at v3.38: 0 differences.

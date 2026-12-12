@@ -1,0 +1,9 @@
+5 bars 132671 ref signals 14922
+15 bars 44228 ref signals 4851
+30 bars 22116 ref signals 2416
+swift signals: 14922
+ref=14922 swift=14922 missing=0 extra=0 side_mismatch=0 atr_mismatch=0
+swift signals: 4851
+ref=4851 swift=4851 missing=0 extra=0 side_mismatch=0 atr_mismatch=0
+swift signals: 2416
+ref=2416 swift=2416 missing=0 extra=0 side_mismatch=0 atr_mismatch=0

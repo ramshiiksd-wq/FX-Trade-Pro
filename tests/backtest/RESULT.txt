@@ -1,0 +1,90 @@
+BACKTEST RESULT 3.2.34 (41) — XM M5 2025-07-03 .. 2026-11-25, defaults after confirmation work
+
+== 1. Old rules vs confirmed rules (90d / 30d, gate blocks) ==
+XM M5 bars 98982 2025-07-03 02:55 .. 2026-11-25 01:20 UTC, median spread $0.4
+normal         5M  old       90d:   89   9.0% PF 0.80 $   -56.0 DD $  178.0 | 30d:   37  10.8% PF 1.68 $    47.2 DD $   46.1 | gate blocks 30d 3/37 (blocked $-11, allowed $58) 90d 54/89 (blocked $-114, allowed $58)
+normal         5M  confirmed 90d:   42   4.8% PF 0.28 $   -79.2 DD $   79.3 | 30d:   18   5.6% PF 0.39 $   -23.4 DD $   23.4 | gate blocks 30d 18/18 (blocked $-23, allowed $0) 90d 36/42 (blocked $-79, allowed $0)
+normal         15M old       90d:   47  10.6% PF 1.01 $     1.5 DD $   89.3 | 30d:   15  20.0% PF 1.87 $    58.7 DD $   33.7 | gate blocks 30d 2/15 (blocked $-10, allowed $69) 90d 34/47 (blocked $-67, allowed $69)
+normal         15M confirmed 90d:   27  11.1% PF 0.98 $    -2.0 DD $   92.4 | 30d:    9  22.2% PF 6.45 $    76.4 DD $   14.0 | gate blocks 30d 8/9 (blocked $46, allowed $29) 90d 26/27 (blocked $-31, allowed $29)
+normal         30M old       90d:   28  10.7% PF 1.37 $    43.0 DD $   68.6 | 30d:   11   9.1% PF 2.36 $    41.8 DD $   30.8 | gate blocks 30d 1/11 (blocked $0, allowed $41) 90d 17/28 (blocked $1, allowed $41)
+normal         30M confirmed 90d:   14   0.0% PF 0.00 $  -112.9 DD $  112.9 | 30d:    5   0.0% PF 0.00 $   -55.1 DD $   55.1 | gate blocks 30d 5/5 (blocked $-55, allowed $0) 90d 14/14 (blocked $-112, allowed $0)
+scalp          5M  old       90d:   32  18.8% PF 1.33 $    75.6 DD $  121.3 | 30d:   10  20.0% PF 1.13 $     8.5 DD $   47.5 | gate blocks 30d 9/10 (blocked $8, allowed $0) 90d 16/32 (blocked $10, allowed $65)
+scalp          5M  confirmed 90d:   18  16.7% PF 1.91 $    75.7 DD $   65.9 | 30d:    7  14.3% PF 0.77 $   -13.8 DD $   42.2 | gate blocks 30d 7/7 (blocked $-13, allowed $0) 90d 15/18 (blocked $75, allowed $0)
+bounce         5M  old       90d:   15  40.0% PF 0.85 $    -4.9 DD $   13.7 | 30d:    4  50.0% PF 1.27 $     2.1 DD $    7.9 | gate blocks 30d 4/4 (blocked $2, allowed $0) 90d 15/15 (blocked $-4, allowed $0)
+bounce         5M  confirmed 90d:    7  28.6% PF 0.36 $   -17.2 DD $   17.2 | 30d:    3  33.3% PF 0.42 $    -6.9 DD $    6.9 | gate blocks 30d 3/3 (blocked $-6, allowed $0) 90d 7/7 (blocked $-17, allowed $0)
+bounce         15M old       90d:    4  25.0% PF 0.27 $   -12.0 DD $   12.0 | 30d:    4  25.0% PF 0.27 $   -12.0 DD $   12.0 | gate blocks 30d 4/4 (blocked $-11, allowed $0) 90d 4/4 (blocked $-11, allowed $0)
+bounce         15M confirmed 90d:    2  50.0% PF 0.53 $    -4.0 DD $    8.5 | 30d:    2  50.0% PF 0.53 $    -4.0 DD $    8.5 | gate blocks 30d 2/2 (blocked $-3, allowed $0) 90d 2/2 (blocked $-3, allowed $0)
+bounce         30M old       90d:    1   0.0% PF 0.00 $    -8.0 DD $    8.0 | 30d:    1   0.0% PF 0.00 $    -8.0 DD $    8.0 | gate blocks 30d 1/1 (blocked $-8, allowed $0) 90d 1/1 (blocked $-8, allowed $0)
+bounce         30M confirmed 90d:    0   0.0% PF 0.00 $     0.0 DD $    0.0 | 30d:    0   0.0% PF 0.00 $     0.0 DD $    0.0 | gate blocks 30d 0/0 (blocked $0, allowed $0) 90d 0/0 (blocked $0, allowed $0)
+sniper         5M  old       90d:   34  29.4% PF 1.19 $   119.7 DD $  268.0 | 30d:   12  41.7% PF 2.18 $   211.0 DD $  100.8 | gate blocks 30d 8/12 (blocked $106, allowed $104) 90d 18/34 (blocked $103, allowed $15)
+sniper         5M  confirmed 90d:   29  27.6% PF 1.20 $   100.7 DD $  239.0 | 30d:   11  36.4% PF 1.89 $   149.5 DD $   95.5 | gate blocks 30d 8/11 (blocked $111, allowed $38) 90d 21/29 (blocked $-25, allowed $125)
+smallTrend     5M  old       90d:   52  38.5% PF 1.34 $   170.9 DD $  196.7 | 30d:   18  50.0% PF 2.51 $   178.1 DD $   41.5 | gate blocks 30d 10/18 (blocked $44, allowed $133) 90d 22/52 (blocked $-16, allowed $187)
+smallTrend     5M  confirmed 90d:   28  42.9% PF 1.57 $   155.8 DD $   95.8 | 30d:   11  54.5% PF 2.42 $   124.2 DD $   52.0 | gate blocks 30d 8/11 (blocked $3, allowed $120) 90d 16/28 (blocked $82, allowed $73)
+smallTrend     15M old       90d:   28  50.0% PF 1.81 $   328.6 DD $  124.0 | 30d:    8  62.5% PF 2.89 $   162.9 DD $   54.3 | gate blocks 30d 8/8 (blocked $162, allowed $0) 90d 15/28 (blocked $282, allowed $46)
+smallTrend     15M confirmed 90d:   22  50.0% PF 2.02 $   296.4 DD $   82.0 | 30d:    8  62.5% PF 2.77 $   159.4 DD $   51.3 | gate blocks 30d 8/8 (blocked $159, allowed $0) 90d 22/22 (blocked $296, allowed $0)
+breakout       5M  old       90d:  225  31.6% PF 1.01 $    16.4 DD $  487.0 | 30d:   82  41.5% PF 1.45 $   331.5 DD $  136.6 | gate blocks 30d 51/82 (blocked $121, allowed $210) 90d 176/225 (blocked $-20, allowed $36)
+breakout       5M  confirmed 90d:  152  34.2% PF 1.09 $   130.9 DD $  326.2 | 30d:   56  39.3% PF 1.34 $   175.4 DD $  118.7 | gate blocks 30d 41/56 (blocked $-4, allowed $179) 90d 98/152 (blocked $32, allowed $98)
+breakout       15M old       90d:   88  31.8% PF 0.99 $   -14.5 DD $  496.8 | 30d:   35  48.6% PF 1.76 $   365.3 DD $   79.1 | gate blocks 30d 22/35 (blocked $152, allowed $212) 90d 69/88 (blocked $-181, allowed $167)
+breakout       15M confirmed 90d:   53  39.6% PF 1.31 $   250.6 DD $  288.3 | 30d:   24  50.0% PF 1.95 $   289.2 DD $   68.5 | gate blocks 30d 7/24 (blocked $94, allowed $194) 90d 22/53 (blocked $23, allowed $226)
+breakout       30M old       90d:   41  43.9% PF 1.35 $   327.3 DD $  243.7 | 30d:   15  60.0% PF 2.11 $   328.6 DD $  125.8 | gate blocks 30d 2/15 (blocked $36, allowed $291) 90d 15/41 (blocked $141, allowed $186)
+breakout       30M confirmed 90d:   32  34.4% PF 0.98 $   -13.0 DD $  437.7 | 30d:   14  50.0% PF 1.70 $   173.4 DD $  144.3 | gate blocks 30d 10/14 (blocked $50, allowed $122) 90d 28/32 (blocked $-135, allowed $122)
+silverBullet   5M  old       90d:   42  33.3% PF 1.45 $   110.1 DD $   72.6 | 30d:   15  26.7% PF 1.15 $    17.1 DD $   57.8 | gate blocks 30d 0/15 (blocked $0, allowed $17) 90d 15/42 (blocked $-15, allowed $125)
+silverBullet   5M  confirmed 90d:   27  18.5% PF 0.72 $   -49.6 DD $   94.5 | 30d:   10  10.0% PF 0.56 $   -25.8 DD $   41.6 | gate blocks 30d 1/10 (blocked $0, allowed $-25) 90d 17/27 (blocked $-41, allowed $-8)
+unicorn        5M  old       90d:   69  23.2% PF 1.12 $    41.2 DD $   71.7 | 30d:   22  22.7% PF 1.25 $    22.8 DD $   55.5 | gate blocks 30d 17/22 (blocked $48, allowed $-25) 90d 34/69 (blocked $54, allowed $-12)
+unicorn        5M  confirmed 90d:   32  25.0% PF 1.36 $    48.0 DD $   63.7 | 30d:    9  33.3% PF 3.95 $    52.0 DD $   17.6 | gate blocks 30d 9/9 (blocked $52, allowed $0) 90d 18/32 (blocked $81, allowed $-33)
+turtleSoup     5M  old       90d:   74  20.3% PF 0.55 $  -142.5 DD $  181.7 | 30d:   19  26.3% PF 1.24 $    12.7 DD $   16.7 | gate blocks 30d 10/19 (blocked $12, allowed $0) 90d 65/74 (blocked $-142, allowed $0)
+turtleSoup     5M  confirmed 90d:   30  40.0% PF 1.84 $    67.3 DD $   28.5 | 30d:   11  63.6% PF 6.03 $    80.2 DD $    7.9 | gate blocks 30d 3/11 (blocked $46, allowed $33) 90d 22/30 (blocked $33, allowed $33)
+amd            5M  old       90d:    3  33.3% PF 0.72 $   -13.7 DD $   49.1 | 30d:    0   0.0% PF 0.00 $     0.0 DD $    0.0 | gate blocks 30d 0/0 (blocked $0, allowed $0) 90d 3/3 (blocked $-13, allowed $0)
+amd            5M  confirmed 90d:    2   0.0% PF 0.00 $   -54.4 DD $   54.4 | 30d:    0   0.0% PF 0.00 $     0.0 DD $    0.0 | gate blocks 30d 0/0 (blocked $0, allowed $0) 90d 2/2 (blocked $-54, allowed $0)
+wyckoff        15M old       90d:    0   0.0% PF 0.00 $     0.0 DD $    0.0 | 30d:    0   0.0% PF 0.00 $     0.0 DD $    0.0 | gate blocks 30d 0/0 (blocked $0, allowed $0) 90d 0/0 (blocked $0, allowed $0)
+wyckoff        15M confirmed 90d:    0   0.0% PF 0.00 $     0.0 DD $    0.0 | 30d:    0   0.0% PF 0.00 $     0.0 DD $    0.0 | gate blocks 30d 0/0 (blocked $0, allowed $0) 90d 0/0 (blocked $0, allowed $0)
+qm             15M old       90d:    4  50.0% PF 4.34 $    82.4 DD $   24.6 | 30d:    2  50.0% PF 1.95 $    23.5 DD $   24.6 | gate blocks 30d 2/2 (blocked $23, allowed $0) 90d 4/4 (blocked $82, allowed $0)
+qm             15M confirmed 90d:    1 100.0% PF inf $    48.1 DD $    0.0 | 30d:    1 100.0% PF inf $    48.1 DD $    0.0 | gate blocks 30d 1/1 (blocked $48, allowed $0) 90d 1/1 (blocked $48, allowed $0)
+smc            5M  old       90d:  109  30.3% PF 1.44 $   185.1 DD $   56.3 | 30d:   29  37.9% PF 1.84 $   114.2 DD $   51.1 | gate blocks 30d 2/29 (blocked $23, allowed $90) 90d 43/109 (blocked $31, allowed $153)
+smc            5M  confirmed 90d:   58  29.3% PF 1.35 $    86.3 DD $   40.5 | 30d:   18  27.8% PF 1.25 $    25.9 DD $   40.5 | gate blocks 30d 3/18 (blocked $25, allowed $0) 90d 10/58 (blocked $76, allowed $10)
+rsiCross       1H  old       90d:   35  31.4% PF 1.00 $    -3.0 DD $  279.4 | 30d:   15  26.7% PF 0.91 $   -26.1 DD $  227.6 | gate blocks 30d 15/15 (blocked $-26, allowed $0) 90d 30/35 (blocked $66, allowed $-69)
+rsiCross       1H  confirmed 90d:   13  46.2% PF 2.00 $   165.8 DD $   79.1 | 30d:    6  33.3% PF 1.31 $    30.6 DD $   79.1 | gate blocks 30d 6/6 (blocked $30, allowed $0) 90d 13/13 (blocked $165, allowed $0)
+volumeSpike    1H  old       90d:   13  46.2% PF 2.63 $   492.8 DD $  100.6 | 30d:    5  60.0% PF 4.04 $   298.2 DD $   53.1 | gate blocks 30d 5/5 (blocked $298, allowed $0) 90d 13/13 (blocked $492, allowed $0)
+volumeSpike    1H  confirmed 90d:    8  37.5% PF 1.57 $   122.9 DD $  116.3 | 30d:    4  25.0% PF 0.99 $    -1.2 DD $   78.1 | gate blocks 30d 4/4 (blocked $-1, allowed $0) 90d 8/8 (blocked $122, allowed $0)
+momentum       1H  old       90d:   51  45.1% PF 1.22 $   279.8 DD $  359.8 | 30d:   22  50.0% PF 1.41 $   212.5 DD $  148.4 | gate blocks 30d 2/22 (blocked $35, allowed $176) 90d 12/51 (blocked $108, allowed $171)
+momentum       1H  confirmed 90d:   27  51.9% PF 1.58 $   329.5 DD $  260.7 | 30d:   12  58.3% PF 1.80 $   184.7 DD $  130.4 | gate blocks 30d 8/12 (blocked $170, allowed $13) 90d 23/27 (blocked $315, allowed $13)
+simpleBreakout 30M old       90d:   89  39.3% PF 1.23 $   242.8 DD $  196.7 | 30d:   31  48.4% PF 1.63 $   233.2 DD $   87.1 | gate blocks 30d 11/31 (blocked $132, allowed $100) 90d 34/89 (blocked $265, allowed $-22)
+simpleBreakout 30M confirmed 90d:   50  42.0% PF 1.33 $   184.5 DD $  201.3 | 30d:   22  45.5% PF 1.38 $    94.7 DD $   64.4 | gate blocks 30d 0/22 (blocked $0, allowed $94) 90d 12/50 (blocked $33, allowed $150)
+emaTrend       15M old       90d:   44  31.8% PF 1.29 $   192.6 DD $  184.9 | 30d:   10  30.0% PF 0.82 $   -32.3 DD $  115.0 | gate blocks 30d 5/10 (blocked $104, allowed $-137) 90d 6/44 (blocked $178, allowed $14)
+emaTrend       15M confirmed 90d:   23  34.8% PF 1.35 $   121.8 DD $  123.4 | 30d:    3  33.3% PF 0.93 $    -4.1 DD $   55.7 | gate blocks 30d 3/3 (blocked $-4, allowed $0) 90d 14/23 (blocked $181, allowed $-59)
+ema9           1H  old       90d:   17  29.4% PF 0.97 $   -16.0 DD $  167.1 | 30d:    7  28.6% PF 1.03 $     8.2 DD $  108.7 | gate blocks 30d 7/7 (blocked $8, allowed $0) 90d 17/17 (blocked $-15, allowed $0)
+ema9           1H  confirmed 90d:   12  25.0% PF 1.04 $    13.8 DD $  315.9 | 30d:    5  20.0% PF 0.68 $   -56.2 DD $  176.8 | gate blocks 30d 5/5 (blocked $-56, allowed $0) 90d 12/12 (blocked $13, allowed $0)
+
+== 2. Six new strategies: choose on first 2/3, check on last 1/3 ==
+RSI              1H old       choose:  129  31.0% PF 1.00 $    -3.5 DD $  495.2 | check:   75  32.0% PF 0.95 $   -79.8 DD $  289.5
+RSI              1H confirmed choose:   69  39.1% PF 1.32 $   470.8 DD $  267.5 | check:   39  35.9% PF 1.10 $    75.7 DD $  243.9
+Volume           1H old       choose:   62  33.9% PF 1.76 $  1254.7 DD $  338.7 | check:   24  41.7% PF 2.08 $   704.6 DD $  183.8
+Volume           1H confirmed choose:   44  38.6% PF 1.86 $   956.1 DD $  180.6 | check:   15  33.3% PF 1.39 $   172.4 DD $  150.0
+Momentum         1H old       choose:  188  42.6% PF 0.94 $  -325.5 DD $ 1102.0 | check:  115  41.7% PF 1.07 $   233.4 DD $  622.0
+Momentum         1H confirmed choose:  100  57.0% PF 1.97 $  2059.4 DD $  312.9 | check:   55  52.7% PF 1.52 $   649.8 DD $  260.7
+Simple Breakout  30M old       choose:  322  37.6% PF 1.21 $   870.8 DD $  331.6 | check:  172  39.0% PF 1.22 $   466.8 DD $  196.7
+Simple Breakout  30M confirmed choose:  169  42.0% PF 1.65 $  1173.2 DD $  271.6 | check:   88  36.4% PF 1.09 $    99.7 DD $  300.0
+Trend            15M old       choose:  131  25.2% PF 0.92 $  -178.6 DD $  714.3 | check:   74  33.8% PF 1.53 $   562.1 DD $  184.9
+Trend            15M confirmed choose:   72  33.3% PF 1.53 $   514.3 DD $  283.4 | check:   38  31.6% PF 1.23 $   139.6 DD $  129.1
+EMA 9 Cross      1H old       choose:   79  21.5% PF 0.81 $  -533.8 DD $  953.0 | check:   34  26.5% PF 0.93 $   -78.6 DD $  425.1
+EMA 9 Cross      1H confirmed choose:   62  38.7% PF 1.54 $  1058.3 DD $  607.1 | check:   24  29.2% PF 1.26 $   196.5 DD $  315.9
+
+== 3. Conflicts (opposite-direction signals within 6 candles, same timeframe) ==
+released rules (new six confirmed) · passed backtest gate only · last 30d: 185 signals, 0 later signals in conflict (skipped), 0 earlier partner signals, net of the skipped later ones $0
+released rules (new six confirmed) · passed backtest gate only · last 90d: 369 signals, 0 later signals in conflict (skipped), 0 earlier partner signals, net of the skipped later ones $0
+released rules (new six confirmed) · regardless of gate · last 30d: 366 signals, 10 later signals in conflict (skipped), 12 earlier partner signals, net of the skipped later ones $14
+released rules (new six confirmed) · regardless of gate · last 90d: 1060 signals, 53 later signals in conflict (skipped), 55 earlier partner signals, net of the skipped later ones $238
+all methods confirmed · passed backtest gate only · last 30d: 77 signals, 0 later signals in conflict (skipped), 0 earlier partner signals, net of the skipped later ones $0
+all methods confirmed · passed backtest gate only · last 90d: 203 signals, 0 later signals in conflict (skipped), 0 earlier partner signals, net of the skipped later ones $0
+all methods confirmed · regardless of gate · last 30d: 244 signals, 3 later signals in conflict (skipped), 6 earlier partner signals, net of the skipped later ones $77
+all methods confirmed · regardless of gate · last 90d: 651 signals, 11 later signals in conflict (skipped), 13 earlier partner signals, net of the skipped later ones $108
+
+== 4. Tests ==
+synthetic (normal stops): raw break candles 30, signals issued 4 at candles [81, 87, 94, 102]
+synthetic (far stops): raw break candles 30, signals issued 1
+real data (120 days, 6 strategies x 5 timeframes): 2291 confirmed signals issued one candle at a time
+CONFIRMATION TESTS: all passed
+BTHIST 14 days: 2761 bars in 16 messages (largest 3574 chars), 2761 decoded
+HISTORY: 0 differences (seed == CSV, XMB1 and BTHIST round trips exact)
+EQUIVALENCE: 0 differences
+REPLAY PARITY: 0 differences (431 trades)

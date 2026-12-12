@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Analyze chart</title>
+<!-- TradingView Lightweight Charts(TM) v5.3.0, Apache-2.0, bundled (no CDN). See LWC-LICENSE.txt and LWC-NOTICE.txt. -->
+<script src="lightweight-charts.standalone.production.js"></script>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; background: #131722; overflow: hidden;
+               -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  #chart { position: absolute; inset: 0 0 14px 0; }
+  #attr { position: absolute; left: 6px; right: 6px; bottom: 1px; font: 9px -apple-system, sans-serif; color: #5d606b; white-space: nowrap; overflow: hidden; }
+  #attr a { color: #787b86; text-decoration: none; }
+  #hdr { position: absolute; left: 8px; top: 6px; z-index: 5; pointer-events: none; font-family: -apple-system, sans-serif; }
+  #hdr .n { font-size: 12px; color: #d1d4dc; font-weight: 500; }
+  #hdr .n span { color: #787b86; font-weight: 400; }
+  #hdr .p { font-size: 20px; font-weight: 600; color: #d1d4dc; margin-top: 1px; font-variant-numeric: tabular-nums; }
+  #hdr .c { font-size: 12px; font-weight: 500; margin-left: 6px; font-variant-numeric: tabular-nums; }
+  #hdr .o { font-size: 10px; color: #787b86; margin-top: 1px; font-variant-numeric: tabular-nums; }
+  #empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+           font: 13px -apple-system, sans-serif; color: #787b86; }
+</style>
+</head>
+<body>
+<div id="chart"></div>
+<div id="hdr"><div class="n" id="hName">XAUUSD · GOLD (XM MT5)</div><div class="p"><span id="hPrice">--</span><span class="c" id="hChg"></span></div><div class="o" id="hOhlc"></div></div>
+<div id="empty">Loading candles…</div>
+<div id="attr">Charts by <a href="https://www.tradingview.com/">TradingView</a> Lightweight Charts™ · Copyright (c) 2025 TradingView, Inc.</div>
+<script>
+(function () {
+  'use strict';
+  const LWC = window.LightweightCharts;
+  const el = document.getElementById('chart');
+  const emptyEl = document.getElementById('empty');
+  const UP = '#26a69a', DOWN = '#ef5350';
+  const TOP_SAFE = 66;        // below the header overlay (name, price, OHLC)
+  const AXIS_TAG_ROOM = 44;   // price-line axis tags ("Entry" / "TP" / "SL") overlap the pane's right edge
+  const LONG_RGB = '38,166,154', SHORT_RGB = '239,83,80';
+
+  function post(msg) {
+    try { window.webkit.messageHandlers.ac.postMessage(msg); } catch (e) { /* browser preview */ }
+  }
+
+  const chart = LWC.createChart(el, {
+    autoSize: true,
+    layout: { background: { type: 'solid', color: '#131722' }, textColor: '#B2B5BE', fontSize: 11,
+              fontFamily: '-apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, sans-serif', attributionLogo: true },
+    grid: { vertLines: { color: 'rgba(42,46,57,0.55)' }, horzLines: { color: 'rgba(42,46,57,0.55)' } },
+    crosshair: { mode: LWC.CrosshairMode.Normal,
+                 vertLine: { color: '#758696', width: 1, style: LWC.LineStyle.Dashed, labelBackgroundColor: '#2a2e39' },
+                 horzLine: { color: '#758696', width: 1, style: LWC.LineStyle.Dashed, labelBackgroundColor: '#2a2e39' } },
+    rightPriceScale: { borderColor: '#2a2e39', scaleMargins: { top: 0.17, bottom: 0.08 } },
+    timeScale: { borderColor: '#2a2e39', timeVisible: true, secondsVisible: false, rightOffset: 3, barSpacing: 7,
+                 minBarSpacing: 1.5, fixLeftEdge: false },
+    handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
+    handleScale: { axisPressedMouseMove: true, mouseWheel: true, pinch: true },
+    kineticScroll: { touch: true, mouse: false },
+    localization: { priceFormatter: p => p.toFixed(2) }
+  });
+
+  const candles = chart.addSeries(LWC.CandlestickSeries, {
+    upColor: UP, downColor: DOWN, borderUpColor: UP, borderDownColor: DOWN, wickUpColor: UP, wickDownColor: DOWN,
+    priceLineVisible: true, priceLineStyle: LWC.LineStyle.Dotted, lastValueVisible: false,   // own 'Live' axis tag (see AxisTagsPrimitive)
+    priceFormat: { type: 'price', precision: 2, minMove: 0.01 }
+  });
+  let volume = null;
+
+  // ---- state ----
+  let bars = [];          // {time (shifted to Dubai), open, high, low, close}
+  let times = [];         // shifted times, ascending
+  let tz = 14400;         // seconds added to UTC so the axis shows Dubai time
+  let boxes = [];         // see setBoxes
+  let focusId = null;
+  let editing = false;
+  let edit = null;        // {sl, tp} while dragging the focused box
+  let hitRects = [];      // [{id, x0, x1, y0, y1}] in media px, newest draw
+  let priceLines = [];
+  let requestDraw = null;
+  let tfSec = 900;        // candle length in seconds (countdown)
+  let prevClose = 0;      // previous day's close (17:00 New York session), from Swift
+  let title = 'XAUUSD · GOLD (XM MT5)';
+  let shownOnce = false;  // the first load and every timeframe change fit the view; later candle updates keep your zoom / pan
+
+  function idxForTime(t) {             // last bar index with time <= t (t shifted)
+    let lo = 0, hi = times.length - 1, ans = 0;
+    while (lo <= hi) { const m = (lo + hi) >> 1; if (times[m] <= t) { ans = m; lo = m + 1; } else hi = m - 1; }
+    return ans;
+  }
+  function fmt(p) { return (Math.round(p * 100) / 100).toFixed(2); }
+
+  // ---- long / short position boxes (series primitive, redrawn by the chart on every zoom / pan) ----
+  class BoxesRenderer {
+    constructor(layer) { this.layer = layer || 'boxes'; }
+    draw(target) {
+      if (this.layer === 'labels') { target.useMediaCoordinateSpace(scope => this.drawLabels(scope)); return; }
+      target.useMediaCoordinateSpace(scope => {
+        const ctx = scope.context, W = scope.mediaSize.width, H = scope.mediaSize.height;
+        const ts = chart.timeScale();
+        hitRects = [];
+        if (!bars.length) return;
+        const c0 = ts.logicalToCoordinate(0), c1 = ts.logicalToCoordinate(1);
+        const spacing = (c0 !== null && c1 !== null) ? Math.max(c1 - c0, 1) : 6;
+        // 3.2.40: EVERY active setup is drawn and numbered (#1, #2 ...), the focused one on top; watch-only / not-trading ones are dashed
+        const order = boxes.slice().sort((a, b) => ((a.id === focusId) ? 1 : 0) - ((b.id === focusId) ? 1 : 0));
+        let nDraw = 0;
+        for (const b of order) {
+          const isF = (b.id === focusId);
+          const sl = (isF && edit) ? edit.sl : b.sl, tp = (isF && edit) ? edit.tp : b.tp;
+          const i = idxForTime(b.start + tz);
+          const xs = ts.logicalToCoordinate(i);
+          if (xs === null) continue;
+          // 3.2.35: the box runs from the signal candle to a few bars past the last candle (never over the empty scale area)
+          const xl = ts.logicalToCoordinate(times.length - 1);
+          const x0 = xs - spacing / 2, x1 = (xl === null) ? W : Math.min(W, xl + spacing * 4.5);
+          if (x0 > W) continue;
+          const yE = candles.priceToCoordinate(b.entry), yT = candles.priceToCoordinate(tp), yS = candles.priceToCoordinate(sl);
+          if (yE === null || yT === null || yS === null) continue;
+          const dim = focusId !== null && !isF;
+          const fillA = b.ghost ? 0.06 : (isF ? 0.16 : (dim ? 0.06 : 0.11));
+          const lineA = isF ? 0.95 : (dim ? 0.30 : 0.55);
+          ctx.save();
+          if (b.ghost) ctx.setLineDash([4, 3]);
+          // reward (entry -> TP) and risk (entry -> SL)
+          ctx.fillStyle = `rgba(${LONG_RGB},${fillA})`;
+          ctx.fillRect(x0, Math.min(yE, yT), x1 - x0, Math.max(Math.abs(yT - yE), 1));
+          ctx.fillStyle = `rgba(${SHORT_RGB},${fillA})`;
+          ctx.fillRect(x0, Math.min(yE, yS), x1 - x0, Math.max(Math.abs(yS - yE), 1));
+          // faint sides of the box
+          ctx.lineWidth = 1;
+          ctx.strokeStyle = 'rgba(178,181,190,0.35)';
+          ctx.beginPath(); ctx.moveTo(x0 + 0.5, Math.min(yT, yS)); ctx.lineTo(x0 + 0.5, Math.max(yT, yS)); ctx.stroke();
+          ctx.setLineDash(b.dashed ? [6, 4] : []);
+          // thin green TP line and thin red SL line
+          ctx.lineWidth = 1;
+          ctx.strokeStyle = `rgba(${LONG_RGB},0.95)`;
+          ctx.beginPath(); ctx.moveTo(x0, Math.round(yT) + 0.5); ctx.lineTo(x1, Math.round(yT) + 0.5); ctx.stroke();
+          ctx.strokeStyle = `rgba(${SHORT_RGB},0.95)`;
+          ctx.beginPath(); ctx.moveTo(x0, Math.round(yS) + 0.5); ctx.lineTo(x1, Math.round(yS) + 0.5); ctx.stroke();
+          // solid yellow entry line
+          ctx.strokeStyle = '#f5c75c';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(x0, Math.round(yE) + 0.5); ctx.lineTo(x1, Math.round(yE) + 0.5); ctx.stroke();
+          if (b.label) {   // "SELL · Confirmed 01:35 Dubai": always fully inside the pane (never clipped at either edge)
+            let fs = 11;
+            ctx.font = '600 ' + fs + 'px -apple-system, sans-serif';
+            let tw = ctx.measureText(b.label).width + 12;
+            while (tw > W - 8 && fs > 8) { fs -= 1; ctx.font = '600 ' + fs + 'px -apple-system, sans-serif'; tw = ctx.measureText(b.label).width + 12; }
+            const lx = Math.min(Math.max(x0 + 4, 4), Math.max(4, W - tw - 4)), top0 = Math.min(yT, yS);
+            const off = (nDraw % 3) * 17;                           // 3.2.40: labels of several setups are staggered
+            const ly = top0 - 20 - off >= 2 ? top0 - 20 - off : top0 + 3 + off;      // just above the box when there is room
+            ctx.fillStyle = 'rgba(19,23,34,0.92)';
+            roundRect(ctx, lx, ly, tw, 16, 4); ctx.fill();
+            ctx.fillStyle = b.dashed ? '#b8bcc6' : '#f5c75c';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(b.label, lx + 6, ly + 8.5);
+          }
+          ctx.restore();
+          nDraw++;
+          hitRects.push({ id: b.id, x0: x0, x1: x1, y0: Math.min(yT, yS, yE), y1: Math.max(yT, yS, yE) });
+        }
+      });
+    }
+  }
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+  class BoxesView { constructor(layer, z) { this.r = new BoxesRenderer(layer); this.z = z; } renderer() { return this.r; } zOrder() { return this.z; } }
+  class BoxesPrimitive {
+    constructor() { this.v = [new BoxesView('boxes', 'bottom')]; }
+    attached(p) { requestDraw = p.requestUpdate; }
+    detached() { requestDraw = null; }
+    updateAllViews() {}
+    paneViews() { return this.v; }
+    autoscaleInfo() {              // keep the focused box inside the price scale
+      const b = boxes.find(x => x.id === focusId);
+      if (!b) return null;
+      const sl = edit ? edit.sl : b.sl, tp = edit ? edit.tp : b.tp;
+      return { priceRange: { minValue: Math.min(b.entry, sl, tp), maxValue: Math.max(b.entry, sl, tp) } };
+    }
+  }
+  candles.attachPrimitive(new BoxesPrimitive());
+
+  // ---- candle countdown under the last-price label on the right scale (TradingView mobile style) ----
+  function lastBar() { return bars.length ? bars[bars.length - 1] : null; }
+  function countdownText() {
+    const b = lastBar(); if (!b) return '';
+    const nowShifted = Math.floor(Date.now() / 1000) + tz;
+    let left = b.time + tfSec - nowShifted;
+    if (left < 0) left = 0;
+    const h = Math.floor(left / 3600), m = Math.floor((left % 3600) / 60), s2 = left % 60;
+    const pad = v => (v < 10 ? '0' : '') + v;
+    return h > 0 ? `${h}:${pad(m)}:${pad(s2)}` : `${pad(m)}:${pad(s2)}`;
+  }
+  // ---- right-axis tags: SL (red), Entry (yellow), TP (green), Live + countdown (candle colour) ----
+  // Exactly these four. Overlapping tags are nudged apart vertically, keeping their price order; when the axis is too
+  // crowded for the words, only the prices are shown. The summary card above the chart always has the exact numbers.
+  const TAG_H = 18, CD_H = 15;
+  let axisLayout = null, axisLayoutKey = '';
+  function axisTags() {
+    const out = [];
+    const f = boxes.find(x => x.id === focusId);
+    if (f) {
+      const sl = edit ? edit.sl : f.sl, tp = edit ? edit.tp : f.tp;
+      out.push({ id: 'sl', word: 'SL', price: sl, bg: DOWN, fg: '#ffffff' });
+      out.push({ id: 'entry', word: 'Entry', price: f.entry, bg: '#f5c75c', fg: '#0b0e14' });
+      out.push({ id: 'tp', word: 'TP', price: tp, bg: UP, fg: '#ffffff' });
+    }
+    const lb = lastBar();
+    if (lb) out.push({ id: 'live', word: 'Live', price: lb.close, bg: lb.close < lb.open ? DOWN : UP, fg: '#ffffff', countdown: true });
+    for (const t of out) {
+      const y = candles.priceToCoordinate(t.price);
+      t.y = y === null ? null : y;
+      t.h = t.countdown ? TAG_H + CD_H : TAG_H;
+    }
+    return out.filter(t => t.y !== null);
+  }
+  function layoutAxisTags(H) {
+    const tags = axisTags();
+    tags.sort((a, b) => a.y - b.y || (a.id === 'live' ? 1 : -1));
+    const GAP = 2, top = 2, bottom = H - 2;
+    // desired top of each tag block, centred on its price
+    for (const t of tags) t.top = t.y - TAG_H / 2;
+    // push down to remove overlaps (keeps order)
+    for (let i = 1; i < tags.length; i++) {
+      const prev = tags[i - 1];
+      if (tags[i].top < prev.top + prev.h + GAP) tags[i].top = prev.top + prev.h + GAP;
+    }
+    // if the stack runs past the bottom, push back up
+    const last = tags[tags.length - 1];
+    if (last && last.top + last.h > bottom) {
+      last.top = bottom - last.h;
+      for (let i = tags.length - 2; i >= 0; i--) {
+        const next = tags[i + 1];
+        if (tags[i].top + tags[i].h + GAP > next.top) tags[i].top = next.top - GAP - tags[i].h;
+      }
+    }
+    if (tags.length && tags[0].top < top) {
+      let shift = top - tags[0].top;
+      for (const t of tags) t.top += shift;
+    }
+    // crowded? if tags had to move a lot, or the stack does not fit, drop the words and show prices only
+    let moved = 0;
+    for (const t of tags) moved = Math.max(moved, Math.abs((t.top + TAG_H / 2) - t.y));
+    const total = tags.reduce((s, t) => s + t.h + GAP, 0);
+    const words = !(total > (bottom - top)) && moved < 26;
+    return { tags, words };
+  }
+  class AxisTagView {
+    constructor(id) { this.id = id; }
+    tag() { return axisLayout ? axisLayout.tags.find(t => t.id === this.id) : null; }
+    coordinate() { return -10000; }
+    fixedCoordinate() { const t = this.tag(); return t ? t.top + TAG_H / 2 : undefined; }
+    text() { const t = this.tag(); if (!t) return ''; return axisLayout.words ? `${t.word} ${fmt(t.price)}` : fmt(t.price); }
+    textColor() { const t = this.tag(); return t ? t.fg : '#ffffff'; }
+    backColor() { const t = this.tag(); return t ? t.bg : '#131722'; }
+    visible() { return !!this.tag(); }
+    tickVisible() { return false; }
+  }
+  class CountdownAxisView {
+    coordinate() { return -10000; }
+    fixedCoordinate() {
+      const t = axisLayout ? axisLayout.tags.find(x => x.id === 'live') : null;
+      return t ? t.top + TAG_H + CD_H / 2 : undefined;
+    }
+    text() { return countdownText(); }
+    textColor() { return '#ffffff'; }
+    backColor() { const b = lastBar(); return b && b.close < b.open ? DOWN : UP; }
+    visible() { return !!lastBar(); }
+    tickVisible() { return false; }
+  }
+  class AxisTagsPrimitive {
+    constructor() { this.v = ['sl', 'entry', 'live', 'tp'].map(id => new AxisTagView(id)).concat([new CountdownAxisView()]); }
+    attached(p) { this.req = p.requestUpdate; }
+    updateAllViews() { axisLayout = layoutAxisTags(el.clientHeight - 14); }
+    priceAxisViews() { return this.v; }
+  }
+  const countdown = new AxisTagsPrimitive();
+  candles.attachPrimitive(countdown);
+
+  setInterval(() => { if (countdown.req) countdown.req(); }, 1000);
+
+  function renderHeader() {
+    document.getElementById('hName').innerHTML = title;
+    const b = lastBar();
+    const pe = document.getElementById('hPrice'), ce = document.getElementById('hChg'), oe = document.getElementById('hOhlc');
+    if (!b) { pe.textContent = '--'; ce.textContent = ''; oe.textContent = ''; return; }
+    pe.textContent = b.close.toFixed(2);
+    if (prevClose > 0) {
+      const d = b.close - prevClose, pct = d / prevClose * 100;
+      const col = d >= 0 ? UP : DOWN;
+      ce.textContent = `${d >= 0 ? '+' : '−'}${Math.abs(d).toFixed(2)} (${d >= 0 ? '+' : '−'}${Math.abs(pct).toFixed(2)}%)`;
+      ce.style.color = col; pe.style.color = col;
+    } else { ce.textContent = ''; pe.style.color = '#d1d4dc'; }
+    oe.textContent = `O ${b.open.toFixed(2)}  H ${b.high.toFixed(2)}  L ${b.low.toFixed(2)}  C ${b.close.toFixed(2)}`;
+  }
+
+  function redraw() { if (requestDraw) requestDraw(); }
+
+  function refreshPriceLines() {
+    for (const pl of priceLines) candles.removePriceLine(pl);
+    priceLines = [];
+    const b = boxes.find(x => x.id === focusId);
+    if (!b) return;
+    const sl = edit ? edit.sl : b.sl, tp = edit ? edit.tp : b.tp;
+    // right-scale tags: "Entry" (yellow), "TP" (green), "SL" (red), each with its price
+    priceLines.push(candles.createPriceLine({ price: b.entry, color: '#f5c75c', lineWidth: 1, lineStyle: LWC.LineStyle.Solid, axisLabelVisible: false, title: 'Entry', axisLabelColor: '#f5c75c', axisLabelTextColor: '#0b0e14', lineVisible: false }));
+    priceLines.push(candles.createPriceLine({ price: tp, color: UP, lineWidth: 1, lineStyle: LWC.LineStyle.Solid, axisLabelVisible: false, title: 'TP', axisLabelColor: UP, axisLabelTextColor: '#ffffff', lineVisible: false }));
+    priceLines.push(candles.createPriceLine({ price: sl, color: DOWN, lineWidth: 1, lineStyle: LWC.LineStyle.Solid, axisLabelVisible: false, title: 'SL', axisLabelColor: DOWN, axisLabelTextColor: '#ffffff', lineVisible: false }));
+  }
+
+  function toBar(b) { return { time: b.t + tz, open: b.o, high: b.h, low: b.l, close: b.c }; }
+
+  // ---- API for Swift ----
+  const AC = {
+    // Full data set: only when the timeframe or the closed candles change.
+    setAll(p) {
+      tz = typeof p.tz === 'number' ? p.tz : tz;
+      if (p.tfSec) tfSec = p.tfSec;
+      if (typeof p.prevClose === 'number') prevClose = p.prevClose;
+      if (p.title) title = p.title;
+      const src = p.bars || [];
+      bars = src.map(toBar);
+      // 3.2.36: missing candles inside the series are empty slots (whitespace): the time axis keeps its real spacing and no candle is
+      // drawn across a hole. `times` holds every slot (candles + empty), `bars` only the candles.
+      const ws = (p.gapTimes || []).map(t => ({ time: t + tz }));
+      const slots = bars.concat(ws).sort((a, b) => a.time - b.time);
+      times = slots.map(b => b.time);
+      candles.setData(slots);
+      const hasVol = src.some(b => (b.v || 0) > 1);
+      if (hasVol && !volume) {
+        volume = chart.addSeries(LWC.HistogramSeries, { priceFormat: { type: 'volume' }, priceScaleId: 'vol', lastValueVisible: false, priceLineVisible: false });
+        chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+      }
+      if (volume) {
+        volume.setData(hasVol ? src.map(b => ({ time: b.t + tz, value: b.v || 0, color: b.c >= b.o ? 'rgba(38,166,154,0.35)' : 'rgba(239,83,80,0.35)' })) : []);
+      }
+      emptyEl.style.display = bars.length ? 'none' : 'flex';
+      emptyEl.textContent = p.emptyText || 'No candles yet';
+      if (p.visible && (p.reset || !shownOnce)) { AC.setVisible(p.visible); shownOnce = true; }
+      if (p.boxes) AC.setBoxes(p.boxes, p.focusId);
+      renderHeader();
+    },
+    setMeta(m) { if (typeof m.prevClose === 'number') prevClose = m.prevClose; if (m.title) title = m.title; renderHeader(); },
+    // Forming / last bar only (live price): series.update, no reload.
+    updateLast(b) {
+      if (!bars.length) return;
+      const nb = toBar(b);
+      const last = bars[bars.length - 1];
+      if (nb.time < last.time) return;
+      if (nb.time === last.time) bars[bars.length - 1] = nb; else { bars.push(nb); times.push(nb.time); }
+      candles.update(nb);
+      renderHeader();
+    },
+    setBoxes(list, fid) {
+      boxes = list || [];
+      focusId = fid || null;
+      if (!boxes.find(x => x.id === focusId)) edit = null;
+      refreshPriceLines();
+      redraw();
+    },
+    setEdit(e) { edit = e && e.sl && e.tp ? { sl: e.sl, tp: e.tp } : null; refreshPriceLines(); redraw(); },
+    setEditing(on) {
+      editing = !!on;
+      chart.applyOptions({ handleScroll: !editing && { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
+                           handleScale: !editing && { axisPressedMouseMove: true, mouseWheel: true, pinch: true } });
+      if (!editing) dragTarget = 0;
+    },
+    setVisible(n) {          // the latest candle sits just left of the price scale; n candles fill the whole width
+      if (!bars.length) return;
+      const to = times.length - 1 + 3;
+      chart.timeScale().setVisibleLogicalRange({ from: Math.max(to - n, -2), to: to });
+    }
+  };
+  window.AC = AC;
+
+  // crosshair: show the hovered candle's OHLC in the header (TradingView style), back to the last bar when released
+  chart.subscribeCrosshairMove(param => {
+    const oe = document.getElementById('hOhlc');
+    const d = param && param.seriesData ? param.seriesData.get(candles) : null;
+    if (d && d.open !== undefined) oe.textContent = `O ${d.open.toFixed(2)}  H ${d.high.toFixed(2)}  L ${d.low.toFixed(2)}  C ${d.close.toFixed(2)}`;
+    else renderHeader();
+  });
+
+  // ---- tap a box to focus it ----
+  chart.subscribeClick(param => {
+    if (editing || !param || !param.point) return;
+    const { x, y } = param.point;
+    for (let i = hitRects.length - 1; i >= 0; i--) {
+      const r = hitRects[i];
+      if (x >= r.x0 && x <= r.x1 && y >= r.y0 - 4 && y <= r.y1 + 4) { post({ type: 'focus', id: r.id }); return; }
+    }
+  });
+
+  // ---- Edit SL/TP: drag near the red (SL) or green (TP) edge of the focused box ----
+  let dragTarget = 0;   // 1 = SL, 2 = TP
+  let pending = null, rafOn = false;
+  function relY(ev) { const r = el.getBoundingClientRect(); return ev.clientY - r.top; }
+  el.addEventListener('pointerdown', ev => {
+    if (!editing) return;
+    const b = boxes.find(x => x.id === focusId);
+    if (!b) return;
+    const sl = edit ? edit.sl : b.sl, tp = edit ? edit.tp : b.tp;
+    const y = relY(ev);
+    const yS = candles.priceToCoordinate(sl), yT = candles.priceToCoordinate(tp);
+    if (yS === null || yT === null) return;
+    dragTarget = Math.abs(y - yS) <= Math.abs(y - yT) ? 1 : 2;
+    el.setPointerCapture(ev.pointerId);
+    ev.preventDefault();
+  });
+  el.addEventListener('pointermove', ev => {
+    if (!editing || !dragTarget) return;
+    const b = boxes.find(x => x.id === focusId);
+    if (!b) return;
+    const p0 = candles.coordinateToPrice(relY(ev));
+    if (p0 === null) return;
+    const p = Math.round(p0 * 100) / 100;
+    const long = b.side >= 0;
+    const cur = edit ? { sl: edit.sl, tp: edit.tp } : { sl: b.sl, tp: b.tp };
+    if (dragTarget === 1) cur.sl = long ? Math.min(p, b.entry - 0.1) : Math.max(p, b.entry + 0.1);
+    else cur.tp = long ? Math.max(p, b.entry + 0.1) : Math.min(p, b.entry - 0.1);
+    edit = cur;
+    redraw();
+    pending = cur;
+    if (!rafOn) { rafOn = true; requestAnimationFrame(() => { rafOn = false; if (pending) { post({ type: 'edit', sl: pending.sl, tp: pending.tp }); refreshPriceLines(); } }); }
+    ev.preventDefault();
+  });
+  const endDrag = () => { dragTarget = 0; };
+  el.addEventListener('pointerup', endDrag);
+  el.addEventListener('pointercancel', endDrag);
+
+  // ---- double tap on the chart = full-screen view (a single tap still focuses a setup box) ----
+  let lastTapT = 0, lastTapX = 0, lastTapY = 0, downX = 0, downY = 0;
+  el.addEventListener('pointerdown', ev => { downX = ev.clientX; downY = ev.clientY; });
+  el.addEventListener('pointerup', ev => {
+    if (editing || Math.abs(ev.clientX - downX) > 10 || Math.abs(ev.clientY - downY) > 10) { lastTapT = 0; return; }   // a pan / pinch is not a tap
+    const t = Date.now();
+    if (t - lastTapT < 320 && Math.abs(ev.clientX - lastTapX) < 28 && Math.abs(ev.clientY - lastTapY) < 28) { lastTapT = 0; post({ type: 'fullscreen' }); }
+    else { lastTapT = t; lastTapX = ev.clientX; lastTapY = ev.clientY; }
+  });
+
+  post({ type: 'ready' });
+})();
+</script>
+</body>
+</html>

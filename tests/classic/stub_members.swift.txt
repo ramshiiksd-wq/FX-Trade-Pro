@@ -1,0 +1,58 @@
+    // ---- stub state (same names and defaults as RealtimeGoldEngine) ----
+    var hasLoadedRealHistory = true
+    var hasLoadedScalpHistory = true
+    var candles: [GoldCandle] = []
+    var scalpCandles: [GoldCandle] = []
+    var selectedTimeframeLabel = "15M"
+    var selectedBarSeconds: Double = 900
+    var scalpTFLabel = "1M"
+    var scalpBarSeconds: Double = 60
+    var overallSignal = ""
+    var tradePlanText = ""
+    var liveSetupBias = ""
+    var liveEntry = 0.0, liveSL = 0.0, liveTP1 = 0.0, liveTP2 = 0.0
+    var buyVotes = 0, sellVotes = 0, activeRulesCount = 0, requiredVotesCount = 0
+    var indicatorVotes: [IndicatorVote] = []
+    var activeSignalTimeframe = ""
+    var activeSessionBadge = ""
+    var signalCardUpdated = ""
+    var h1TrendBias = "SYNCING", m30ConfirmBias = "SYNCING", scalp15Bias = "SYNCING", scalp5Bias = "SYNCING"
+    var proH4Bias = 0
+    var lastProH4Refresh: TimeInterval = 0
+    var ruleH1Enabled = true, ruleM15Enabled = true, ruleEma20Enabled = true, ruleEma50Enabled = true, ruleEma200Enabled = true
+    var ruleVwapEnabled = true, ruleRsiEnabled = true, ruleMacdEnabled = true, ruleAdxEnabled = true, ruleBreakoutEnabled = true
+    var disabledRules: Set<String> = []
+    func isRuleEnabled(_ id: String) -> Bool { !disabledRules.contains(id) }
+    var scalpCounterTrend = false
+    func scalpTrendOn(_ id: String) -> Bool { isRuleEnabled(id) && !scalpCounterTrend }
+    var signalConsensusPct = 65
+    var normalPullbackOnly = true
+    var normalSessionOnly = true
+    var bounceTP1 = 5.0, bounceTP2 = 6.0
+    var scalpMinVotes = 6, scalpSmallMode = false, scalpSmallSL = 4.0, scalpSmallTP = 3.0, scalpSessionOnly = true
+    var evalPreviewOnly = false
+    var lastAlertTimestamp: TimeInterval = 0
+    var lastAlertPrice = 0.0
+    var lastSignalBarStamp: TimeInterval = 0, lastBounceBarStamp: TimeInterval = 0, lastScalpBarStamp: TimeInterval = 0
+    var activeLockedSignal = ""
+    var lockedTimeframe = "5M"
+    var lockedEntry = 0.0, lockedSL = 0.0, lockedTP1 = 0.0, lockedTP2 = 0.0
+    var calls: [String] = []
+    var gateBlocked = false
+    func applySignalGate() -> Bool { calls.append("gate"); return gateBlocked }
+    static func nowString() -> String { "NOW" }
+    func refreshProH4Bias() async {}
+    func fireSignalAlert(signal: String, timeframe: String, direction: String, price: Double, plan: String) {
+        calls.append("alert|\(signal)|\(timeframe)|\(direction)|\(price)|\(plan)")
+    }
+    func autoExecute(direction: String, tf: String, entry: Double, sl: Double, tp1: Double, tp2: Double, signalTag: String, maxAge: TimeInterval) {
+        calls.append("exec|\(direction)|\(tf)|\(entry)|\(sl)|\(tp1)|\(tp2)|\(signalTag)|\(maxAge)")
+    }
+    func snapshot() -> String {
+        let v = indicatorVotes.map { "\($0.id):\($0.name):\($0.timeframeTag):\($0.value):\($0.vote):\($0.isEnabled)" }.joined(separator: ";")
+        return [overallSignal, tradePlanText, liveSetupBias, "\(liveEntry)", "\(liveSL)", "\(liveTP1)", "\(liveTP2)",
+                "\(buyVotes)", "\(sellVotes)", "\(activeRulesCount)", "\(requiredVotesCount)", v, activeSignalTimeframe,
+                activeSessionBadge, signalCardUpdated, "\(lastProH4Refresh)", "\(lastAlertTimestamp)", "\(lastAlertPrice)",
+                "\(lastSignalBarStamp)", "\(lastBounceBarStamp)", "\(lastScalpBarStamp)", activeLockedSignal, lockedTimeframe,
+                "\(lockedEntry)", "\(lockedSL)", "\(lockedTP1)", "\(lockedTP2)", calls.joined(separator: "#")].joined(separator: "\n")
+    }

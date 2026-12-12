@@ -1,0 +1,57 @@
+name: Build Unsigned IPA (iOS 27 / iPhone 17 Pro Max)
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare 1024x1024 App Icon
+        run: |
+          mkdir -p Assets.xcassets/AppIcon.appiconset
+          SRC_IMG=$(ls icon-source.* 2>/dev/null | head -n 1)
+          if [ -n "$SRC_IMG" ]; then
+            sips -s format png -z 1024 1024 "$SRC_IMG" --out Assets.xcassets/AppIcon.appiconset/icon-1024.png
+          fi
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode Project
+        run: xcodegen generate
+      - name: Build Unsigned Archive
+        run: |
+          xcodebuild -project XAUGoldPro.xcodeproj \
+            -scheme XAUGoldPro \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+      - name: Package .IPA
+        run: |
+          mkdir -p Payload
+          APP_PATH=$(find ~/Library/Developer/Xcode/DerivedData -name "XAUGoldPro.app" | head -n 1)
+          cp -r "$APP_PATH" Payload/
+          zip -qr XAUGoldPro-iOS27.ipa Payload
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: XAUGoldPro-iOS27-IPA
+          path: XAUGoldPro-iOS27.ipa
+
+      - name: Snapshot Market tab (navy check)
+        continue-on-error: false
+        run: |
+          chmod +x scripts/ci-theme-snapshot.sh
+          scripts/ci-theme-snapshot.sh
+      - name: Upload theme snapshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: theme-snapshot
+          path: fx-snap/
+          if-no-files-found: warn

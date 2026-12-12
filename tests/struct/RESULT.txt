@@ -1,0 +1,59 @@
+# 3.2.38 structure / trend strategies: Swift (Sources/StructStrategies.swift) vs the study's Python code, same M5 candles, study costs (spread 0.35 + slip 0.10/side)
+# long = spot Jan 2023 - 10 Dec 2026 (spot_long_m5.csv), xm = XM GOLD M5 Jul 2025 - 10 Dec 2026
+long Structure D1+H1    app 191 ref 191 identical 191 PASS
+   all      191 trades  win  44.5%  PF  1.81  net   3162.3
+   2023-24   80 trades  win  38.8%  PF  1.55  net    461.7
+   2025-26  111 trades  win  48.6%  PF  1.88  net   2700.6
+long Structure 30M      app 581 ref 581 identical 581 PASS
+   all      581 trades  win  37.0%  PF  1.36  net   2729.9
+   2023-24  289 trades  win  31.5%  PF  0.90  net   -230.3
+   2025-26  292 trades  win  42.5%  PF  1.56  net   2960.2
+long Structure D1>M15   app 799 ref 799 identical 799 PASS
+   all      799 trades  win  35.0%  PF  1.30  net   1614.0
+   2023-24  391 trades  win  31.2%  PF  0.77  net   -354.2
+   2025-26  408 trades  win  38.7%  PF  1.50  net   1968.2
+long PSAR + EMA200 H4   app 229 ref 229 identical 229 PASS
+   all      229 trades  win  47.6%  PF  1.81  net   2733.1
+   2023-24  107 trades  win  40.2%  PF  1.22  net    243.2
+   2025-26  122 trades  win  54.1%  PF  2.10  net   2489.9
+long Supertrend H4      app 148 ref 148 identical 148 PASS
+   all      148 trades  win  45.3%  PF  2.00  net   3287.3
+   2023-24   77 trades  win  41.6%  PF  1.26  net    304.2
+   2025-26   71 trades  win  49.3%  PF  2.40  net   2983.1
+   with the 3 ATR safety stop (live orders), 2025-26   71 trades  win  49.3%  PF  2.80  net   3285.7
+ALL PASS
+xm Structure D1+H1    app 71 ref 71 identical 71 PASS
+   all       71 trades  win  52.1%  PF  2.02  net   2349.1
+   2025-26   71 trades  win  52.1%  PF  2.02  net   2349.1
+xm Structure 30M      app 221 ref 221 identical 221 PASS
+   all      221 trades  win  43.4%  PF  1.56  net   2516.0
+   2025-26  221 trades  win  43.4%  PF  1.56  net   2516.0
+xm Structure D1>M15   app 304 ref 304 identical 304 PASS
+   all      304 trades  win  42.4%  PF  1.64  net   2003.6
+   2025-26  304 trades  win  42.4%  PF  1.64  net   2003.6
+xm PSAR + EMA200 H4   app 84 ref 84 identical 84 PASS
+   all       84 trades  win  56.0%  PF  2.28  net   2138.4
+   2025-26   84 trades  win  56.0%  PF  2.28  net   2138.4
+xm Supertrend H4      app 49 ref 49 identical 49 PASS
+   all       49 trades  win  53.1%  PF  2.40  net   2447.4
+   2025-26   49 trades  win  53.1%  PF  2.40  net   2447.4
+   with the 3 ATR safety stop (live orders), 2025-26   49 trades  win  53.1%  PF  2.82  net   2707.4
+ALL PASS
+
+# In-app Backtest-tab numbers (BacktestEngine.structTrades: each M5 bar's XM spread, no slip, Supertrend with the 3 ATR safety stop)
+XM M5 bars 101711: 2025-07-03 02:55 .. 2026-12-10 12:30 UTC
+Structure D1+H1    1H  all   71 trades  win  52.1%  PF  2.03  net  +2358.6
+      last 30d    2 trades  win 100.0%  PF 99.00  net   +297.4
+      last 90d   13 trades  win  61.5%  PF  3.42  net   +620.5
+Structure 30M      30M  all  221 trades  win  43.4%  PF  1.57  net  +2546.0
+      last 30d   14 trades  win  42.9%  PF  1.39  net   +121.4
+      last 90d   36 trades  win  36.1%  PF  0.98  net    -18.5
+Structure D1>M15   15M  all  304 trades  win  42.8%  PF  1.66  net  +2050.0
+      last 30d   26 trades  win  53.8%  PF  2.70  net   +408.3
+      last 90d   62 trades  win  45.2%  PF  1.84  net   +510.6
+PSAR + EMA200 H4   4H  all   84 trades  win  56.0%  PF  2.29  net  +2151.1
+      last 30d    7 trades  win  28.6%  PF  1.58  net   +151.4
+      last 90d   20 trades  win  50.0%  PF  1.38  net   +193.0
+Supertrend H4      4H  all   49 trades  win  53.1%  PF  2.83  net  +2715.1
+      last 30d    4 trades  win  50.0%  PF  1.66  net   +187.8
+      last 90d   11 trades  win  45.5%  PF  0.95  net    -34.2

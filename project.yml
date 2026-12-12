@@ -1,0 +1,43 @@
+name: XAUGoldPro
+options:
+  bundleIdPrefix: com.rtech
+  deploymentTarget:
+    iOS: "18.0"
+targets:
+  XAUGoldPro:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: Assets.xcassets
+      - path: ChartWeb            # 3.2.33 Analyze chart page + TradingView Lightweight Charts (Apache-2.0) + LICENSE / NOTICE
+        buildPhase: resources
+      - path: BacktestData        # 3.2.34 XM GOLD M5 seed for the daily backtest (2025-07-03 .. 2026-11-25)
+        buildPhase: resources
+    dependencies:
+      - target: XAUGoldWidget
+        embed: true
+    settings:
+      base:
+        INFOPLIST_FILE: Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: com.rtech.xaugoldpro2
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIcon-glass-bubble-dark AppIcon-gold-bars AppIcon-classic-photo AppIcon-gold-bubble AppIcon-gold-silhouette AppIcon-gold-line"
+        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_ENTITLEMENTS: XAUGoldPro.entitlements
+
+  XAUGoldWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widget
+      - path: Sources/GoldSignalAttributes.swift
+    settings:
+      base:
+        INFOPLIST_FILE: Widget/Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: com.rtech.xaugoldpro2.widget
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_ENTITLEMENTS: Widget/XAUGoldWidget.entitlements

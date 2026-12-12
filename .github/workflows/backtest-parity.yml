@@ -1,0 +1,49 @@
+name: Backtest parity (Linux)
+# Ubuntu only: pure-Swift rule / backtest checks. Never builds the iOS app (the IPA build is build-ipa.yml, main only).
+on:
+  workflow_dispatch:
+  push:
+    paths: [ 'Sources/**', 'tests/**', 'BacktestData/**', 'scripts/**', '.github/workflows/backtest-parity.yml' ]
+  pull_request:
+    paths: [ 'Sources/**', 'tests/**', 'BacktestData/**', 'scripts/**' ]
+
+jobs:
+  parity:
+    runs-on: ubuntu-latest
+    container: swift:6.0-jammy
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # the equivalence test reads the old app code at cb0fdd0
+      - name: Tools
+        run: apt-get update -qq && apt-get install -y -qq python3 python3-numpy tzdata > /dev/null
+      - name: XM CSV from the bundled seed
+        run: python3 scripts/seed_to_csv.py BacktestData/xm_gold_m5_seed.bin /tmp/xm.csv
+      - name: History store (XMB1, BTHIST round trips)
+        run: bash tests/backtest/run_history_test.sh /tmp/xm.csv BacktestData/xm_gold_m5_seed.bin
+      - name: Normal / Bounce / Scalping old inline code vs extracted rules (0 differences)
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE" && bash tests/classic/run_equiv_test.sh /tmp/xm.csv
+      - name: Swift replay vs Python reference (0 differences, 150 days)
+        run: bash tests/classic/run_replay_parity.sh /tmp/xm.csv 150
+      - name: Backtest smoke (all methods, 30 days)
+        run: bash tests/backtest/run_backtest.sh /tmp/xm.csv table 30
+      - name: Confirmation flow (closed candles only, one signal until resolved)
+        run: bash tests/backtest/run_confirm_test.sh /tmp/xm.csv
+      - name: Structure / trend strategies (3.2.38) in-app numbers on the seed
+        run: bash tests/struct/run_app_numbers.sh /tmp/xm.csv
+      - name: Watch-only setups (3.2.40) rules, order block, 0 differences vs Python
+        run: bash tests/watchonly/run_watchonly_test.sh /tmp/xm.csv
+  picks:
+    # 4.0.0: own job, so it runs even when the older equivalence step (needs the old git history) cannot.
+    runs-on: ubuntu-latest
+    container: swift:6.0-jammy
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: apt-get update -qq && apt-get install -y -qq python3 python3-numpy tzdata > /dev/null
+      - name: XM CSV from the bundled seed
+        run: python3 scripts/seed_to_csv.py BacktestData/xm_gold_m5_seed.bin /tmp/xm.csv
+      - name: Backtest Picks compile + Swift rules vs numpy reference (every pick and version, 15M / 30M / 1H)
+        run: bash tests/picks/run_picks_test.sh /tmp/xm.csv
+      - name: Confirmation invariants incl. the picks (one setup at a time, entry = candle close)
+        run: bash tests/backtest/run_confirm_test.sh /tmp/xm.csv

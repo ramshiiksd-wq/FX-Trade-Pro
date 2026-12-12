@@ -1,0 +1,21 @@
+5 bars 132671 ref raw signals 2266 | swift 2266 | missing 0 extra 0 side_mismatch 0 risk_mismatch 0
+15 bars 44228 ref raw signals 1083 | swift 1083 | missing 0 extra 0 side_mismatch 0 risk_mismatch 0
+Reference rules == xauusd-backtest/small-trend-2026-12-04/standalone.py: with the 900 s cooldown applied the reference keeps 1517 (5M) / 1083 (15M) signals, identical to the harness subset "all".
+
+== v3.38 additions (6 Dec 2026), run on the 2025-2026 HistData M1 file; all rows 0 differences ==
+trend filter on tf=5: kept lists identical (895 signals)
+trend filter off tf=5: kept lists identical (1517 signals)
+trend filter on tf=15: kept lists identical (673 signals)
+trend filter off tf=15: kept lists identical (1083 signals)
+limit entry tf=5: rows ref=2266 core=2266 diffs=0 outcomes={'C': 128, 'F': 1849, 'X': 289}
+trade path tf=5 limit=0 breakeven=0: rows ref=2266 core=2266 diffs=0 outcomes={'E': 34, 'S': 1477, 'T': 755} gross pnl $168.16/oz
+trade path tf=5 limit=0 breakeven=1: rows ref=2266 core=2266 diffs=0 outcomes={'B': 557, 'E': 5, 'S': 1144, 'T': 560} gross pnl $-109.81/oz
+trade path tf=5 limit=1 breakeven=0: rows ref=2266 core=2266 diffs=0 outcomes={'C': 128, 'E': 29, 'S': 1172, 'T': 648, 'X': 289} gross pnl $849.57/oz
+trade path tf=5 limit=1 breakeven=1: rows ref=2266 core=2266 diffs=0 outcomes={'B': 446, 'C': 128, 'E': 7, 'S': 899, 'T': 497, 'X': 289} gross pnl $835.15/oz
+limit entry tf=15: rows ref=1083 core=1083 diffs=0 outcomes={'C': 57, 'F': 875, 'X': 151}
+trade path tf=15 limit=0 breakeven=0: rows ref=1083 core=1083 diffs=0 outcomes={'E': 113, 'S': 631, 'T': 339} gross pnl $1331.45/oz
+trade path tf=15 limit=0 breakeven=1: rows ref=1083 core=1083 diffs=0 outcomes={'B': 244, 'E': 42, 'S': 537, 'T': 260} gross pnl $224.23/oz
+trade path tf=15 limit=1 breakeven=0: rows ref=1083 core=1083 diffs=0 outcomes={'C': 57, 'E': 93, 'S': 488, 'T': 294, 'X': 151} gross pnl $2199.00/oz
+trade path tf=15 limit=1 breakeven=1: rows ref=1083 core=1083 diffs=0 outcomes={'B': 192, 'C': 57, 'E': 41, 'S': 420, 'T': 222, 'X': 151} gross pnl $624.17/oz
+trade path = Small Trend raw signals, 0.5 x ATR / 8 bars limit vs market entry, with and without breakeven (+1R -> entry +$0.30), M1 path, stop first on a tie, gross $ per oz (no cost, signals overlap).
+Not exercised by the data: no-pullback and over-cap cases for the Level Bounce limit (no signal hits them).
