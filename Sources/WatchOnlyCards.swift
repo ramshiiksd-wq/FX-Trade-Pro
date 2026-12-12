@@ -37,9 +37,9 @@ struct WatchOnlyCards: View {
         let lot = engine.morningLotShown(w)
         let lotText: String = "Lot: " + String(format: "%.2f", lot) + (raw > 0 ? "" : " (Connect lot)")
         return VStack(alignment: .leading, spacing: 6) {
-            SettingStepperRow(lotText, value: Binding(get: { engine.morningLotShown(w) }, set: { engine.setMorningLot(w, $0) }), in: 0.01...5.0, step: 0.01)
+            SettingStepperRow(lotText, value: Binding(get: { engine.morningLotShown(w) }, set: { engine.setMorningLot(w, $0) }), in: engine.goldLotUnit...50.0, step: engine.goldLotUnit)
             HStack(spacing: 6) {
-                ForEach([0.01, 0.05, 0.10, 0.20, 0.50, 1.00], id: \.self) { v in
+                ForEach(engine.goldLotPresets, id: \.self) { v in
                     Button(String(format: "%.2f", v)) { engine.setMorningLot(w, v) }
                         .font(.caption2.bold())
                         .buttonStyle(.bordered)

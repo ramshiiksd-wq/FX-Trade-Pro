@@ -47,6 +47,18 @@ struct BacktestGateSwitch: View {
                 .font(.caption2)
                 .foregroundColor(statusColor)
                 .fixedSize(horizontal: false, vertical: true)
+            // 4.2.0: Limit entry for THIS method (pending order at the signal price, with the Connect-tab pullback / expiry).
+            // EA Watcher and Gold R place their own orders inside the EA, so they have no app limit switch.
+            if !method.runsInEA && method.goldR == nil && method.tag != "?" {
+                Toggle(isOn: Binding(get: { engine.methodLimitOn(method.tag) }, set: { engine.setMethodLimit(method.tag, $0) })) {
+                    Text("Limit entry (pending order at the signal price)").font(.caption.bold())
+                }
+                .tint(.yellow)
+                Text(engine.methodLimitOn(method.tag)
+                     ? "LIMIT: waits for price to come back to the signal price (pullback / expiry from the Connect tab)."
+                     : "MARKET: enters at once at the current price.")
+                    .font(.caption2).foregroundColor(.gray)
+            }
             // 3.2.42: "Small SL" switch (default OFF) where a <= $20 stop variant passed the research; otherwise the tested result.
             if let t = SmallSL.cardText(method) {
                 if SmallSL.available(method) {

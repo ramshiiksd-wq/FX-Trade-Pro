@@ -1,5 +1,19 @@
 # Changes (untested on a device: no Xcode/MT5 available when written)
 
+## 4.2.0 (54) / Bridge v3.51: Limit entry per method, Level Scalper Stop or Limit, GOLDmicro lots in 0.10 steps
+- **Limit entry on every method card** (under "Only trade when backtest is green"): Scalping, Small Trend, Breakout, the simple
+  strategies, all Backtest Picks, Structure / PSAR / Supertrend and the morning setups. ON = pending LIMIT order at the signal price
+  (pullback / expiry from the Connect tab, BUY limits on the ask side as in v3.50); OFF = market order. A method you never touched
+  follows the Connect-tab switch, now called **"Limit Entry: all methods"**: flipping it sets every method at once (and clears the
+  per-method choices). EA Watcher and Gold R place their own orders inside the EA, so they keep the EA's own setting.
+- **Level Scalper order type** (bridge v3.51, its own card): **Stop (breakout, default)** = buy-stop a little below the nearest unbroken
+  high, sell-stop a little above the nearest unbroken low, as before. **Limit (fade)** = buy-limit a little ABOVE the nearest unbroken
+  low, sell-limit a little BELOW the nearest unbroken high (bets that the level holds). Same stop distance, trailing, max hold, news
+  pause, spread cap and paper gate (the paper gate simulates the chosen order type). Switching mode deletes the other type's orders.
+- **GOLDmicro lots:** the Level Scalper lot steps 0.10 at a time on GOLDmicro (0.10 lot is about $1 per $1 move; the card shows it), 0.01
+  on GOLD / XAUUSD. Same for the Structure and morning-setup lot steppers and quick buttons. The EA still rounds every lot to the
+  broker's minimum / step (GOLDmicro minimum 0.10), so a lower lot can never be sent.
+
 ## 4.1.2 (53) / Bridge v3.50: BUY limit orders fixed, limit pullback + expiry from the app
 - **Bug fixed (bridge):** with "Limit Entry" ON, the app sends the entry as a BID-level price (XM bid / mid), but the EA placed the BUY
   limit exactly there. A buy limit fills on the ASK, a full spread ($0.40-0.55) higher, so every BUY limit needed price to dip a whole

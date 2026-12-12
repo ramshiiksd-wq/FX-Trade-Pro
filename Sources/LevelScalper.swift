@@ -24,6 +24,17 @@ struct LevelScalperCard: View {
                 .font(.caption2).foregroundColor(.orange)
 
             Group {
+            Text("Order type").font(.caption2.bold()).foregroundColor(.gray)
+            Picker("Order type", selection: Binding(get: { engine.scalperMode == 1 ? 1 : 0 }, set: { v in engine.scalperSet { engine.scalperMode = v } })) {
+                Text("Stop (breakout)").tag(0)
+                Text("Limit (fade)").tag(1)
+            }
+            .pickerStyle(.segmented)
+            Text(engine.scalperMode == 1
+                 ? "Limit: buy-limit a little ABOVE the nearest unbroken low, sell-limit a little BELOW the nearest unbroken high (bets the level holds)."
+                 : "Stop: buy-stop a little below the nearest unbroken high, sell-stop a little above the nearest unbroken low (bets price runs through).")
+                .font(.caption2).foregroundColor(.gray)
+                .fixedSize(horizontal: false, vertical: true)
             Text("Level timeframe").font(.caption2.bold()).foregroundColor(.gray)
             Picker("Level timeframe", selection: Binding(get: { engine.scalperTFClamped }, set: { v in engine.scalperSet { engine.scalperTF = v } })) {
                 ForEach(RealtimeGoldEngine.scalperTFs, id: \.self) { Text(RealtimeGoldEngine.scalperTFLabel($0)).tag($0) }
@@ -34,9 +45,9 @@ struct LevelScalperCard: View {
             }
 
             Group {
-            stepRow("Lot", engine.scalperLot <= 0 ? "Connect lot" : String(format: "%.2f", engine.scalperLot),
-                    minus: { engine.scalperSet { engine.scalperLot = max(0, ((engine.scalperLot - 0.01) * 100).rounded() / 100) } },
-                    plus: { engine.scalperSet { engine.scalperLot = min(5, ((engine.scalperLot + 0.01) * 100).rounded() / 100) } })
+            stepRow("Lot", lotText,
+                    minus: { engine.scalperSet { engine.scalperLot = engine.scalperLot <= lotStep + 0.0001 ? 0 : ((((engine.scalperLot / lotStep).rounded() - 1) * lotStep) * 100).rounded() / 100 } },
+                    plus: { engine.scalperSet { engine.scalperLot = min(isMicro ? 50 : 5, (((max(engine.scalperLot, 0) / lotStep).rounded() + 1) * lotStep * 100).rounded() / 100) } })
             stepRow("Max open positions", "\(min(max(engine.scalperMaxPos, 1), 4))",
                     minus: { engine.scalperSet { engine.scalperMaxPos = max(1, engine.scalperMaxPos - 1) } },
                     plus: { engine.scalperSet { engine.scalperMaxPos = min(4, engine.scalperMaxPos + 1) } })
@@ -90,6 +101,15 @@ struct LevelScalperCard: View {
     private func tagChip(_ t: String) -> some View {
         Text(t).font(.caption2.bold()).padding(.horizontal, 6).padding(.vertical, 2)
             .background(Capsule().fill(Color.white.opacity(0.10))).foregroundColor(.white)
+    }
+
+    /// 4.2.0: GOLDmicro trades in steps of 0.10 lot (0.10 = about $1 per $1 move); GOLD / XAUUSD in steps of 0.01.
+    private var isMicro: Bool { engine.mt5Symbol.uppercased().contains("MICRO") }
+    private var lotStep: Double { isMicro ? 0.10 : 0.01 }
+    private var lotText: String {
+        if engine.scalperLot <= 0 { return String(format: "Connect lot (%.2f)", engine.mt5LotSize) }
+        let v = String(format: "%.2f", engine.scalperLot)
+        return isMicro ? v + String(format: " (~$%.2f per $1)", engine.scalperLot * 10) : v
     }
 
     private func stepRow(_ label: String, _ value: String, minus: @escaping () -> Void, plus: @escaping () -> Void) -> some View {

@@ -592,9 +592,9 @@ struct StructStrategyCards: View {
             Text("TP: " + x.tpText + " · " + x.studyLine).font(.caption2).foregroundColor(.white.opacity(0.75))
             // own lot (0 = each account's Connect lot); the EA refuses a lot above its InpMaxLot
             SettingStepperRow(String(format: "Lot: %.2f%@", lot, raw > 0 ? "" : " (Connect lot)"),
-                              value: Binding(get: { engine.structLotShown(x) }, set: { engine.setStructLot(x, $0) }), in: 0.01...5.0, step: 0.01)
+                              value: Binding(get: { engine.structLotShown(x) }, set: { engine.setStructLot(x, $0) }), in: engine.goldLotUnit...50.0, step: engine.goldLotUnit)
             HStack(spacing: 6) {
-                ForEach([0.01, 0.05, 0.10, 0.20, 0.50, 1.00], id: \.self) { v in
+                ForEach(engine.goldLotPresets, id: \.self) { v in
                     Button(String(format: "%.2f", v)) { engine.setStructLot(x, v) }
                         .font(.caption2.bold())
                         .buttonStyle(.bordered)

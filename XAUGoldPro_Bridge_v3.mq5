@@ -3,7 +3,7 @@
 //|                                  Copyright 2026, XAUGoldPro App  |
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, XAUGoldPro"
-#property version   "3.50"
+#property version   "3.51"
 #property strict
 
 #include <Trade\Trade.mqh>
@@ -124,6 +124,7 @@ input double   LimitMaxGap            = 0;       // Skip order if |XM price - ap
 // then a fast trailing stop (checked every 250 ms). Distances scale with the level timeframe's 24-bar average range (R).
 // Self-check: the EA paper-trades the same orders on live ticks and only trades for real while the last N paper trades have PF >= the minimum.
 input bool     InpScalpEnabled        = false;   // v3.49 Level Scalper start state (default OFF; app switch overrides)
+input int      InpScalpMode           = 0;       // v3.51 Order type: 0 = STOP (breakout: buy-stop below the high, sell-stop above the low), 1 = LIMIT (fade: buy-limit above the low, sell-limit below the high)
 input int      InpScalpLevelTf        = 30;      // Level timeframe in minutes: 5, 15, 30, 60, 240, 1440 (Daily), 0 = Mixed (15M + 1H + 4H)
 input double   InpScalpLot            = 0.0;     // Lot (0 = the Connect gold lot; capped by InpMaxLot)
 input int      InpScalpMaxPos         = 1;       // Max open scalper positions (1-4)
@@ -252,6 +253,7 @@ int      g_ordLimitExpiry = 0;            // minutes, 0 = LimitExpiryMinutes inp
 // v3.49 Level Scalper (tag P) state (functions at the end of the file)
 bool     g_scOn = false;
 int      g_scTf = 30;
+int      g_scMode = 0;                    // v3.51: 0 = stop orders (breakout), 1 = limit orders (fade at the level)
 double   g_scLot = 0.0;
 int      g_scMaxPos = 1;
 double   g_scEntryR = 0.10, g_scStopR = 0.10, g_scTrailR = 0.10, g_scMinStop = 1.0, g_scMaxSpread = 0.60;
@@ -569,7 +571,7 @@ int OnInit()
    g_bridgeLastMs = GetTickCount64();
    LoadGoldGates();
    LoadPairsState();
-   Print("XAUGoldPro Bridge v3.50 gold-only started | Account type: ", AccountTypeText(),
+   Print("XAUGoldPro Bridge v3.51 gold-only started | Account type: ", AccountTypeText(),
          " | Signature required: ", (InpRequireSignature ? "YES" : "NO"),
          " | GOLD24-7 signal feed: ", (SigAllowed() ? "ON" : "OFF"), " | price stream: ", (StreamAllowed() ? "ON" : "OFF"),
          " | ntfy published (24 h): ", PubCount24(TimeGMT()), " | publishing paused until: ", (g_pubPauseTo > TimeGMT() ? PubDubai(g_pubPauseTo) : "no"),
@@ -7765,8 +7767,8 @@ int    ScClampI(int v, int lo, int hi) { if(v < lo) return lo; if(v > hi) return
 
 string ScConfigText()
 {
-   return StringFormat("%s, levels %s, lot %s, max %d, entry %.2fR stop %.2fR trail %.2fR (min $%.2f), max spread $%.2f, hold %d min, news filter %s, self-check %s (%d paper trades, PF >= %.2f), alerts %s",
-                       (g_scOn ? "ON" : "OFF"), ScTfName(g_scTf), (g_scLot > 0 ? DoubleToString(g_scLot, 2) : "Connect lot"), g_scMaxPos,
+   return StringFormat("%s, %s orders, levels %s, lot %s, max %d, entry %.2fR stop %.2fR trail %.2fR (min $%.2f), max spread $%.2f, hold %d min, news filter %s, self-check %s (%d paper trades, PF >= %.2f), alerts %s",
+                       (g_scOn ? "ON" : "OFF"), (g_scMode == 1 ? "LIMIT (fade)" : "STOP (breakout)"), ScTfName(g_scTf), (g_scLot > 0 ? DoubleToString(g_scLot, 2) : "Connect lot"), g_scMaxPos,
                        g_scEntryR, g_scStopR, g_scTrailR, g_scMinStop, g_scMaxSpread, g_scHoldMin, (g_scNews ? "ON" : "OFF"),
                        (g_scGate ? "ON" : "OFF"), g_scGateN, g_scGatePF, (g_scAlerts ? "ON" : "OFF"));
 }
@@ -7775,6 +7777,7 @@ void ScPersist()
 {
    GlobalVariableSet("XAUGoldPro_SC_On", g_scOn ? 1.0 : 0.0);
    GlobalVariableSet("XAUGoldPro_SC_Tf", (double)g_scTf);
+   GlobalVariableSet("XAUGoldPro_SC_Mode", (double)g_scMode);
    GlobalVariableSet("XAUGoldPro_SC_Lot", g_scLot);
    GlobalVariableSet("XAUGoldPro_SC_MaxPos", (double)g_scMaxPos);
    GlobalVariableSet("XAUGoldPro_SC_EntryR", g_scEntryR);
@@ -7794,6 +7797,7 @@ void ScInitFromInputs()
 {
    g_scOn = InpScalpEnabled;
    g_scTf = ScClampTf(InpScalpLevelTf);
+   g_scMode = (InpScalpMode == 1 ? 1 : 0);
    g_scLot = ScClampD(InpScalpLot, 0.0, 100.0);
    g_scMaxPos = ScClampI(InpScalpMaxPos, 1, 4);
    g_scEntryR = ScClampD(InpScalpEntryR, 0.0, 1.0);
@@ -7811,6 +7815,7 @@ void ScInitFromInputs()
    // the last settings the app sent survive an EA restart
    if(GlobalVariableCheck("XAUGoldPro_SC_On"))      g_scOn = (GlobalVariableGet("XAUGoldPro_SC_On") > 0.5);
    if(GlobalVariableCheck("XAUGoldPro_SC_Tf"))      g_scTf = ScClampTf((int)GlobalVariableGet("XAUGoldPro_SC_Tf"));
+   if(GlobalVariableCheck("XAUGoldPro_SC_Mode"))    g_scMode = (GlobalVariableGet("XAUGoldPro_SC_Mode") > 0.5 ? 1 : 0);
    if(GlobalVariableCheck("XAUGoldPro_SC_Lot"))     g_scLot = ScClampD(GlobalVariableGet("XAUGoldPro_SC_Lot"), 0.0, 100.0);
    if(GlobalVariableCheck("XAUGoldPro_SC_MaxPos"))  g_scMaxPos = ScClampI((int)GlobalVariableGet("XAUGoldPro_SC_MaxPos"), 1, 4);
    if(GlobalVariableCheck("XAUGoldPro_SC_EntryR"))  g_scEntryR = ScClampD(GlobalVariableGet("XAUGoldPro_SC_EntryR"), 0.0, 1.0);
@@ -7834,6 +7839,7 @@ void ScApplyConfigFromJson(string json)
    bool b = false;
    if(LbJsonBool(json, "scOn", b)) g_scOn = b;
    if(StringFind(json, "\"scTf\":") >= 0)        g_scTf = ScClampTf((int)ExtractJsonDouble(json, "scTf"));
+   if(StringFind(json, "\"scMode\":") >= 0)      g_scMode = ((int)ExtractJsonDouble(json, "scMode") == 1 ? 1 : 0);
    if(StringFind(json, "\"scLot\":") >= 0)       g_scLot = ScClampD(ExtractJsonDouble(json, "scLot"), 0.0, 100.0);
    if(StringFind(json, "\"scMaxPos\":") >= 0)    g_scMaxPos = ScClampI((int)ExtractJsonDouble(json, "scMaxPos"), 1, 4);
    if(StringFind(json, "\"scEntryR\":") >= 0)    g_scEntryR = ScClampD(ExtractJsonDouble(json, "scEntryR"), 0.0, 1.0);
@@ -7992,11 +7998,12 @@ void ScPaperStep(double bid, double ask, double buyPx, double sellPx, double sto
    datetime now = TimeCurrent();
    if(g_pvPos == 0)
    {
-      if(buyPx > 0 && ask >= buyPx)
+      bool lim = (g_scMode == 1);                  // v3.51: limit orders fill when price comes TO them
+      if(buyPx > 0 && (lim ? ask <= buyPx : ask >= buyPx))
       {
          g_pvPos = 1; g_pvEntry = ask; g_pvStop = ask - stopDist; g_pvBest = bid; g_pvTrail = trail; g_pvOpen = now;
       }
-      else if(sellPx > 0 && bid <= sellPx)
+      else if(sellPx > 0 && (lim ? bid >= sellPx : bid <= sellPx))
       {
          g_pvPos = -1; g_pvEntry = bid; g_pvStop = bid + stopDist; g_pvBest = ask; g_pvTrail = trail; g_pvOpen = now;
       }
@@ -8058,7 +8065,9 @@ int ScCountPositions()
 // Places / moves / removes one side's stop order. side +1 = buy-stop, -1 = sell-stop; px = 0 means "no order on this side".
 void ScSyncSide(string sym, int side, double px, double stopDist, double lot, bool allowNew, string blockWhy)
 {
-   ENUM_ORDER_TYPE ot = (side > 0 ? ORDER_TYPE_BUY_STOP : ORDER_TYPE_SELL_STOP);
+   bool lim = (g_scMode == 1);                      // v3.51: limit orders (fade) instead of stop orders (breakout)
+   ENUM_ORDER_TYPE ot = lim ? (side > 0 ? ORDER_TYPE_BUY_LIMIT : ORDER_TYPE_SELL_LIMIT)
+                            : (side > 0 ? ORDER_TYPE_BUY_STOP : ORDER_TYPE_SELL_STOP);
    ulong t; double cur;
    bool have = ScIsOurPending(ot, t, cur);
    if(px <= 0 || !allowNew)
@@ -8073,8 +8082,9 @@ void ScSyncSide(string sym, int side, double px, double stopDist, double lot, bo
    double bid = SymbolInfoDouble(sym, SYMBOL_BID), ask = SymbolInfoDouble(sym, SYMBOL_ASK);
    double minDist = MathMax((double)SymbolInfoInteger(sym, SYMBOL_TRADE_STOPS_LEVEL), (double)SymbolInfoInteger(sym, SYMBOL_TRADE_FREEZE_LEVEL)) * point + 2 * tick;
    px = NormalizePriceToTick(px, tick, digits);
-   if(side > 0 && px < ask + minDist) { if(have) ScDeletePending(ot, "level too close to the market"); return; }
-   if(side < 0 && px > bid - minDist) { if(have) ScDeletePending(ot, "level too close to the market"); return; }
+   bool tooClose = lim ? ((side > 0 && px > ask - minDist) || (side < 0 && px < bid + minDist))
+                       : ((side > 0 && px < ask + minDist) || (side < 0 && px > bid - minDist));
+   if(tooClose) { if(have) ScDeletePending(ot, "level too close to the market"); return; }
    double sl = NormalizePriceToTick(side > 0 ? px - stopDist : px + stopDist, tick, digits);
    if(have)
    {
@@ -8087,15 +8097,17 @@ void ScSyncSide(string sym, int side, double px, double stopDist, double lot, bo
    int cap = SameDirCap();
    if(cap > 0 && CountOurGoldSameDir(side > 0) >= cap) return;
    string cmt = OrderCommentForTag("P");
-   bool ok = (side > 0) ? trade.BuyStop(lot, px, sym, sl, 0, ORDER_TIME_GTC, 0, cmt)
-                        : trade.SellStop(lot, px, sym, sl, 0, ORDER_TIME_GTC, 0, cmt);
+   bool ok = lim ? ((side > 0) ? trade.BuyLimit(lot, px, sym, sl, 0, ORDER_TIME_GTC, 0, cmt)
+                               : trade.SellLimit(lot, px, sym, sl, 0, ORDER_TIME_GTC, 0, cmt))
+                 : ((side > 0) ? trade.BuyStop(lot, px, sym, sl, 0, ORDER_TIME_GTC, 0, cmt)
+                               : trade.SellStop(lot, px, sym, sl, 0, ORDER_TIME_GTC, 0, cmt));
    if(ok)
    {
       ulong ord = trade.ResultOrder();
       RememberPosTag(ord, "P");
       g_scLastModify = TimeCurrent();
-      Print("LEVEL SCALPER: ", (side > 0 ? "BUY STOP" : "SELL STOP"), " #", ord, " ", DoubleToString(lot, 2), " @ ", DoubleToString(px, digits),
-            " SL ", DoubleToString(sl, digits), " (level ", DoubleToString(side > 0 ? g_scBuyLv : g_scSellLv, digits), ", R $", DoubleToString(g_scR, 2), ")");
+      Print("LEVEL SCALPER: ", (side > 0 ? (lim ? "BUY LIMIT" : "BUY STOP") : (lim ? "SELL LIMIT" : "SELL STOP")), " #", ord, " ", DoubleToString(lot, 2), " @ ", DoubleToString(px, digits),
+            " SL ", DoubleToString(sl, digits), " (level ", DoubleToString((side > 0) != lim ? g_scBuyLv : g_scSellLv, digits), ", R $", DoubleToString(g_scR, 2), ")");
    }
    else Print("LEVEL SCALPER: stop order refused, retcode ", trade.ResultRetcode(), " ", trade.ResultRetcodeDescription());
 }
@@ -8125,7 +8137,7 @@ void ScManagePositions(string sym, double trail)
          Print("LEVEL SCALPER FILL: #", t, " ", (side > 0 ? "BUY" : "SELL"), " ", DoubleToString(vol, 2), " ", psym, " @ ", DoubleToString(open, digits), " SL ", DoubleToString(curSL, digits));
          if(g_scAlerts && !MQLInfoInteger(MQL_TESTER))
             SendSignalToApp(psym, (side > 0 ? "BUY" : "SELL"), vol, open, curSL, 0, "Level Scalper", "P", ScTfName(g_scTf),
-                            "stop order before an unbroken " + ScTfName(g_scTf) + " level, trailing $" + DoubleToString(trail, 2), true);
+                            (g_scMode == 1 ? "limit order (fade) at an unbroken " : "stop order (breakout) before an unbroken ") + ScTfName(g_scTf) + " level, trailing $" + DoubleToString(trail, 2), true);
       }
       if(g_scHoldMin > 0 && TimeCurrent() - opened >= g_scHoldMin * 60)
       {
@@ -8197,11 +8209,28 @@ void ScalpTick()
    {
       ScDeletePending(ORDER_TYPE_BUY_STOP, "scalper OFF");
       ScDeletePending(ORDER_TYPE_SELL_STOP, "scalper OFF");
+      ScDeletePending(ORDER_TYPE_BUY_LIMIT, "scalper OFF");
+      ScDeletePending(ORDER_TYPE_SELL_LIMIT, "scalper OFF");
       g_pvPos = 0;
       return;
    }
-   double buyPx = (g_scBuyLv > 0 && R > 0) ? g_scBuyLv - g_scEntryR * R : 0;
-   double sellPx = (g_scSellLv > 0 && R > 0) ? g_scSellLv + g_scEntryR * R : 0;
+   // v3.51: remove the other order type after a mode switch
+   if(g_scMode == 1) { ScDeletePending(ORDER_TYPE_BUY_STOP, "mode LIMIT"); ScDeletePending(ORDER_TYPE_SELL_STOP, "mode LIMIT"); }
+   else              { ScDeletePending(ORDER_TYPE_BUY_LIMIT, "mode STOP"); ScDeletePending(ORDER_TYPE_SELL_LIMIT, "mode STOP"); }
+   double buyPx = 0, sellPx = 0;
+   if(R > 0)
+   {
+      if(g_scMode == 1)
+      {  // LIMIT (fade): buy a little ABOVE the nearest unbroken low, sell a little BELOW the nearest unbroken high
+         buyPx  = (g_scSellLv > 0) ? g_scSellLv + g_scEntryR * R : 0;
+         sellPx = (g_scBuyLv > 0)  ? g_scBuyLv - g_scEntryR * R : 0;
+      }
+      else
+      {  // STOP (breakout): buy-stop a little below the nearest unbroken high, sell-stop a little above the nearest unbroken low
+         buyPx  = (g_scBuyLv > 0)  ? g_scBuyLv - g_scEntryR * R : 0;
+         sellPx = (g_scSellLv > 0) ? g_scSellLv + g_scEntryR * R : 0;
+      }
+   }
    double spread = ask - bid;
    string why = "";
    bool allow = true;

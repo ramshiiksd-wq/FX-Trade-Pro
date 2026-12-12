@@ -293,6 +293,34 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     // expires after the bridge's LimitExpiryMinutes). OFF = market order (as before). Sent as "entryType" on every order.
     @AppStorage("mt5_limit_entry") var useLimitEntry: Bool = false
     // 4.1.2 (bridge v3.50): limit settings sent with every LIMIT order (unsigned like tag / maxPositions)
+    // 4.2.0: Limit entry per method (order tag), on each method's card. Not set = follows the Connect-tab "Limit Entry" switch.
+    /// 4.2.0: smallest gold lot step for the Connect symbol: GOLDmicro 0.10 (0.10 = about $1 per $1 move), GOLD / XAUUSD 0.01.
+    var goldLotUnit: Double { mt5Symbol.uppercased().contains("MICRO") ? 0.10 : 0.01 }
+    var goldLotPresets: [Double] { goldLotUnit >= 0.1 ? [0.10, 0.20, 0.30, 0.50, 1.00, 2.00] : [0.01, 0.05, 0.10, 0.20, 0.50, 1.00] }
+    static func methodLimitKey(_ tag: String) -> String { "limit_entry_" + tag }
+    func methodLimitOn(_ tag: String) -> Bool {
+        let d = UserDefaults.standard, k = Self.methodLimitKey(tag)
+        return (tag.isEmpty || d.object(forKey: k) == nil) ? useLimitEntry : d.bool(forKey: k)
+    }
+    /// Order tags of the app-side methods that have a per-method Limit entry switch.
+    var limitMethodTags: [String] {
+        var seen = Set<String>(), out = [String]()
+        for m in BTMethod.allCases where !m.runsInEA && m.goldR == nil && m.tag != "?" { if seen.insert(m.tag).inserted { out.append(m.tag) } }
+        return out
+    }
+    var limitMethodsOnCount: Int { limitMethodTags.filter { methodLimitOn($0) }.count }
+    /// Connect-tab master switch: sets the default AND clears every per-method choice, so it really applies to all methods.
+    func setLimitEntryAll(_ on: Bool) {
+        objectWillChange.send()
+        useLimitEntry = on
+        let d = UserDefaults.standard
+        for t in limitMethodTags { d.removeObject(forKey: Self.methodLimitKey(t)) }
+    }
+    func setMethodLimit(_ tag: String, _ on: Bool) {
+        guard !tag.isEmpty else { return }
+        objectWillChange.send()
+        UserDefaults.standard.set(on, forKey: Self.methodLimitKey(tag))
+    }
     @AppStorage("mt5_limit_offset") var limitOffsetUSD: Double = 0.0      // $ better than the signal price (0 = at the signal price)
     @AppStorage("mt5_limit_expiry") var limitExpiryMin: Int = 15          // minutes before an unfilled limit is deleted
     @AppStorage("mt5_is_signed_in") var isMT5Connected: Bool = false
@@ -455,6 +483,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     // 4.1.0 LEVEL SCALPER (tag P, runs inside the EA, bridge v3.49): stop orders before unbroken highs / lows + fast trailing stop.
     // The app only switches it and sends the settings (AI_CONFIG sc* fields, unsigned like lb*); the EA trades and trails every 250 ms.
     @AppStorage("sc_on") var scalperOn: Bool = false
+    @AppStorage("sc_mode") var scalperMode: Int = 0              // 4.2.0 (bridge v3.51): 0 = STOP orders (breakout), 1 = LIMIT orders (fade at the level)
     @AppStorage("sc_tf") var scalperTF: Int = 30                 // 5, 15, 30, 60, 240, 1440, 0 = Mixed (15M + 1H + 4H)
     @AppStorage("sc_lot") var scalperLot: Double = 0             // 0 = the Connect lot
     @AppStorage("sc_maxpos") var scalperMaxPos: Int = 1          // 1-4
@@ -1579,6 +1608,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
             // bridge v3.49 (unsigned): Level Scalper (tag P), the EA places / trails the orders
             "scOn": masterPowerOn && scalperOn,
             "scTf": scalperTFClamped,
+            "scMode": scalperMode == 1 ? 1 : 0,
             "scLot": min(max(scalperLot, 0), 5),
             "scMaxPos": min(max(scalperMaxPos, 1), 4),
             "scEntryR": min(max(scalperEntryR, 0), 1),
@@ -1658,7 +1688,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
         parts.append("AI|\(masterPowerOn && aiWatcherEnabled ? 1 : 0)|\(aiWatcherMinConf)|\(layers)|\(useLimitEntry ? "LIMIT" : "MARKET")|\(aiSetupsPayload)|\(scalpMode ? 1 : 0)|\(bounceMode ? 1 : 0)|\(layersMode ? 1 : 0)|\(sniperMode ? 1 : 0)|\(aiBreakevenEnabled ? 1 : 0)|\(aiMaxPositionsClamped)|\(goldTrading ? 1 : 0)|\(mt5Symbol)|\(String(format: "%.2f", mt5LotSize))|\(signalConsensusPct)|\(goldRBridgeOn ? 1 : 0)|\(goldStrategyModeForBridge())|\(goldStrategyTfForBridge())|\(aiTimeframeClamped)|\(aiAlertsOnly ? 1 : 0)")
         parts.append("LB|\(masterPowerOn && levelBounceMode ? 1 : 0)|\(levelBounceTFClamped)|\(levelBounceExitMode)|\(levelBounceSLClamped)|\(levelBounceTPClamped)|\(levelBounceBE ? 1 : 0)|\(levelBounceMaxPositions)|\(String(format: "%.2f", levelBounceLot))|\(levelBounceTrend ? 1 : 0)")
         parts.append("GC|\(aiGeminiConfirm ? 1 : 0)")
-        parts.append("SC|\(masterPowerOn && scalperOn ? 1 : 0)|\(scalperTFClamped)|\(scalperLot)|\(scalperMaxPos)|\(scalperEntryR)|\(scalperStopR)|\(scalperTrailR)|\(scalperMinStop)|\(scalperMaxSpread)|\(scalperHoldMin)|\(scalperNews ? 1 : 0)|\(scalperGate ? 1 : 0)|\(scalperGateN)|\(scalperGatePF)|\(scalperAlerts ? 1 : 0)")
+        parts.append("SC|\(masterPowerOn && scalperOn ? 1 : 0)|\(scalperMode)|\(scalperTFClamped)|\(scalperLot)|\(scalperMaxPos)|\(scalperEntryR)|\(scalperStopR)|\(scalperTrailR)|\(scalperMinStop)|\(scalperMaxSpread)|\(scalperHoldMin)|\(scalperNews ? 1 : 0)|\(scalperGate ? 1 : 0)|\(scalperGateN)|\(scalperGatePF)|\(scalperAlerts ? 1 : 0)")
         parts.append("SD|\(maxSameDirClamped)")
         parts.append("BT|\(BacktestGate.gateOn(.levelBounce) ? 1 : 0)|\(BacktestGate.lookback(.levelBounce))|\(BacktestGate.gateOn(.aiWatcher) ? 1 : 0)|\(BacktestGate.lookback(.aiWatcher))|\(BTConfig.scheduleMinutes())")
         parts.append("ST|\(smallTrendLimitEntry ? 1 : 0)|\(smallTrendLimitATRClamped)|\(smallTrendLimitBarsClamped)|\(smallTrendBE ? 1 : 0)|\(smallTrendTrend ? 1 : 0)|\(levelBounceLimitEntry ? 1 : 0)")
@@ -2895,7 +2925,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
             if layerCount > 1 { body["layers"] = layerCount }       // EA opens this many positions (signed below)
             if stepUsed > 0 { body["lotStep"] = stepUsed; body["layerMaxLot"] = maxUsed }   // lot increase per layer
             // Small Trend with its own limit switch ON: the EA places the pending order itself, so the signed order stays a MARKET order.
-            let entryType = (useLimitEntry && !(strategyTag == "E" && smallTrendLimitEntry)) ? "LIMIT" : "MARKET"   // every strategy (N / S / B / L / P) goes through here
+            let entryType = (methodLimitOn(strategyTag) && !(strategyTag == "E" && smallTrendLimitEntry)) ? "LIMIT" : "MARKET"   // every strategy (N / S / B / L / P) goes through here
             body["entryType"] = entryType
             if entryType == "LIMIT" {
                 // 4.1.2: the entry is a BID-level price (XM bid / mid). Bridge v3.50 places a BUY limit at entry + the live spread (it fills
@@ -6020,7 +6050,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     }
     func setStructLot(_ x: StructStrategy, _ v: Double) {
         objectWillChange.send()
-        UserDefaults.standard.set(min(max((v * 100).rounded() / 100, 0.01), 5.0), forKey: x.lotKey)
+        UserDefaults.standard.set(min(max((v * 100).rounded() / 100, goldLotUnit), 50.0), forKey: x.lotKey)
     }
     func resetStructLotToConnect(_ x: StructStrategy) {
         objectWillChange.send()
@@ -6223,7 +6253,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     func morningLotShown(_ w: WatchSetup) -> Double { MorningTrade.lot(w, connectLot: mt5LotSize) }
     func setMorningLot(_ w: WatchSetup, _ v: Double) {
         objectWillChange.send()
-        UserDefaults.standard.set(min(max((v * 100).rounded() / 100, 0.01), 5.0), forKey: w.lotKey)
+        UserDefaults.standard.set(min(max((v * 100).rounded() / 100, goldLotUnit), 50.0), forKey: w.lotKey)
     }
     func resetMorningLotToConnect(_ w: WatchSetup) { objectWillChange.send(); UserDefaults.standard.set(0.0, forKey: w.lotKey) }
 
@@ -8817,13 +8847,13 @@ struct MT5ConnectTab: View {
                                     .foregroundColor(.gray)
                             }
 
-                            SettingToggleRow(label: "Limit Entry (exact app price)", isOn: $engine.useLimitEntry)
+                            SettingToggleRow(label: "Limit Entry: all methods", isOn: Binding(get: { engine.useLimitEntry }, set: { engine.setLimitEntryAll($0) }))
                             Text(engine.useLimitEntry
-                                 ? "ON: pending LIMIT order at the signal price (better by the pullback below) with the app's SL/TP, for every strategy. If price is already at or better than that, it fills at market. An unfilled limit is deleted after the expiry. Bridge v3.50 fixes BUY limits (they now sit at the signal price on the ask side)."
-                                 : "OFF: market order (fills at XM's live price, as before).")
+                                 ? "ON: pending LIMIT order at the signal price (better by the pullback below) with the app's SL/TP. If price is already at or better than that, it fills at market. An unfilled limit is deleted after the expiry. This switch sets every method; each method card also has its own \"Limit entry\" switch (now \(engine.limitMethodsOnCount) of \(engine.limitMethodTags.count) methods on LIMIT)."
+                                 : "OFF: market orders. Each method card has its own \"Limit entry\" switch (now \(engine.limitMethodsOnCount) of \(engine.limitMethodTags.count) methods on LIMIT). The Level Scalper picks Stop or Limit on its own card.")
                                 .font(.caption2)
                                 .foregroundColor(engine.useLimitEntry ? .yellow : .gray)
-                            if engine.useLimitEntry {
+                            if engine.useLimitEntry || engine.limitMethodsOnCount > 0 {
                                 HStack(spacing: 8) {
                                     Text("Pullback before entry").font(.caption).foregroundColor(.white)
                                     Spacer(minLength: 4)
