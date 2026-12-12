@@ -3,6 +3,9 @@ name: Build Unsigned IPA (iOS 27 / iPhone 17 Pro Max)
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write          # 4.1.0: the IPA is also saved to the ipa-builds branch (downloadable with git)
+
 jobs:
   build-ipa:
     runs-on: macos-15-intel
@@ -41,3 +44,13 @@ jobs:
         with:
           name: XAUGoldPro-iOS27-IPA
           path: XAUGoldPro-iOS27.ipa
+      - name: Save IPA to the ipa-builds branch (one commit, replaced each build)
+        run: |
+          mkdir -p /tmp/ipa-out && cp XAUGoldPro-iOS27.ipa /tmp/ipa-out/FX-Trade-4.1.0.ipa
+          cd /tmp/ipa-out
+          git init -q -b ipa-builds
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add FX-Trade-4.1.0.ipa
+          git commit -q -m "IPA from run ${{ github.run_id }} (${{ github.sha }})"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ipa-builds
