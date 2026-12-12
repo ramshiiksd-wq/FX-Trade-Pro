@@ -36,6 +36,7 @@ if mode == "table" {
         case .simpleBreakout: p1s = [20, 40]; p2s = [0]
         case .emaTrend: p1s = [20]; p2s = [50]
         case .ema9: p1s = [9]; p2s = [21]
+        default: break      // 4.0.0 Backtest Picks: their own research (research/backtest-2026-12); this grid keeps their defaults
         }
         var results: [(String, Double, BTStats, BTStats)] = []
         for tf in [15, 30, 60] { for p1 in p1s { for p2 in p2s { for sl in [1.5, 2.5] { for rr in [1.5, 2.0, 3.0] { for sess in [true, false] {
