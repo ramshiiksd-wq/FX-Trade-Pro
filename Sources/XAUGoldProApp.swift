@@ -276,7 +276,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     @AppStorage("mt5_password") var mt5Password: String = ""
     @AppStorage("mt5_api_token") var mt5ApiToken: String = ""
     @AppStorage("mt5_account_id") var mt5AccountId: String = ""
-    @AppStorage("mt5_webhook_url") var mt5WebhookUrl: String = "https://ntfy.sh/PUT_YOUR_TOPIC_HERE"
+    @AppStorage("mt5_webhook_url") var mt5WebhookUrl: String = "https://ntfy.sh/5rsccyh0bvh8f3xp9agaov9ww8ts"
     @AppStorage("ntfy_access_token") var ntfyAccessToken: String = ""   // ntfy paid-plan access token (tk_...), sent as "Authorization: Bearer"
     @AppStorage("mt5_connection_mode") var mt5ConnectionMode: String = "Custom Webhook / EA"
     @AppStorage("mt5_symbol") var mt5Symbol: String = "GOLDmicro"
@@ -330,7 +330,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     @AppStorage("mt5_is_signed_in") var isMT5Connected: Bool = false
     @AppStorage("mt5_auto_trade_active") var isAutoTradeEnabled: Bool = false
     @AppStorage("mt5_account_type") var mt5AccountType: String = "REAL"      // "DEMO", "REAL" or "BOTH" (demo + real at the same time)
-    @AppStorage("mt5_webhook_secret") var mt5WebhookSecret: String = "PUT_YOUR_SECRET_HERE"      // shared with your EA (HMAC key)
+    @AppStorage("mt5_webhook_secret") var mt5WebhookSecret: String = "w6wpvysavrn4meak5suv"      // shared with your EA (HMAC key)
     @AppStorage("mt5_stream_url") var mt5StreamUrl: String = ""             // GOLD24-7 chart topic ("" = same as webhook)
     // MASTER POWER: OFF = the app does nothing (no prices, signals, alerts, orders or bridge commands, any account).
     @AppStorage("master_power_on") var masterPowerOn: Bool = true
@@ -962,13 +962,14 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
 
     override init() {
         super.init()
-        if mt5WebhookUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            mt5WebhookUrl = "https://ntfy.sh/PUT_YOUR_TOPIC_HERE"
+        // 4.4.1: builds made while the repo was public carried placeholders; replace them with your own topic / secret
+        if mt5WebhookUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || mt5WebhookUrl.contains("PUT_YOUR") {
+            mt5WebhookUrl = "https://ntfy.sh/5rsccyh0bvh8f3xp9agaov9ww8ts"
         } else {
             mt5WebhookUrl = normalizedWebhookURL()
         }
-        if mt5WebhookSecret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            mt5WebhookSecret = "PUT_YOUR_SECRET_HERE"
+        if mt5WebhookSecret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || mt5WebhookSecret.contains("PUT_YOUR") {
+            mt5WebhookSecret = "w6wpvysavrn4meak5suv"
         }
         setupSharedTradingViewWebView()
         if isMT5Connected {

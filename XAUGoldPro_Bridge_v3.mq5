@@ -10,10 +10,10 @@
 CTrade trade;
 
 //--- Connection
-input string   InpNtfyUrl             = "https://ntfy.sh/PUT_YOUR_TOPIC_HERE"; // ntfy.sh topic URL (same as app)
+input string   InpNtfyUrl             = "https://ntfy.sh/5rsccyh0bvh8f3xp9agaov9ww8ts"; // ntfy.sh topic URL (same as app)
 input string   InpNtfyToken           = "";      // ntfy ACCESS TOKEN from your paid plan (tk_...). Sent as "Authorization: Bearer". Blank = no login. With a token the free-tier 250/day limits are switched off
 input int      InpPollSeconds         = 12;      // Poll interval (seconds). v3.24: 12 (was 5) so ntfy.sh never rate-limits the poll
-input string   InpSecret              = "PUT_YOUR_SECRET_HERE";      // Webhook secret (SAME value as in the app)
+input string   InpSecret              = "w6wpvysavrn4meak5suv";      // Webhook secret (SAME value as in the app)
 input bool     InpRequireSignature    = true;    // Reject any order without a valid signature
 input int      InpMaxAgeSec           = 60;      // Reject orders older than this (seconds)
 

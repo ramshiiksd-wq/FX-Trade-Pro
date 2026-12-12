@@ -1,5 +1,9 @@
 # Changes (untested on a device: no Xcode/MT5 available when written)
 
+## 4.4.1 (57): your own ntfy topic and webhook secret are back in the code (repository is private now)
+- App and EA carry your real topic and secret again (they were placeholders while the repository was public). An app that still
+  had a placeholder saved switches to your topic / secret on start. The EA is the same v3.53 file you already have.
+
 ## 4.4.0 (56) / Bridge v3.53: trading hours per method, Asia Sweep, morning preset
 - **Trading hours on every method card** (next to "Only trade when backtest is green"): All day (default, as before) / 04:00-11:00 /
   Custom (30-minute steps, over midnight allowed), Dubai time, plus **"Close trades at the end time"**.
