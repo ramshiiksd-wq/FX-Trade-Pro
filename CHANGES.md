@@ -1,5 +1,16 @@
 # Changes (untested on a device: no Xcode/MT5 available when written)
 
+## 4.3.0 (55) / Bridge v3.52: early cancel for unfilled limit orders (each ON / OFF)
+- Connect tab, under Limit Entry, "Early cancel":
+  - **Cancel if price runs away** (default OFF, $0.50-50, default $3): a BUY limit is deleted when the ask rises $X above it, a SELL
+    limit when the bid falls $X below it, without filling. Checked by the EA every tick.
+  - **Cancel on opposite signal** (default OFF): when the SAME method (same order tag) sends an order the other way, the EA deletes that
+    method's unfilled limits first, even if it then rejects the new order (max positions etc.). Other methods' limits are not touched.
+    It acts when the opposite order reaches the EA: a signal the app does not send (backtest gate red, NOT TRADING) cancels nothing.
+- Both are stored per order in the EA (kept after a restart) and apply to limits placed after they are switched on. The expiry timer
+  and "price reached TP before the entry filled" still apply. Level Scalper orders are not affected (they follow their level).
+- The EA cleans each order's stored limit settings once the order fills or is deleted.
+
 ## 4.2.0 (54) / Bridge v3.51: Limit entry per method, Level Scalper Stop or Limit, GOLDmicro lots in 0.10 steps
 - **Limit entry on every method card** (under "Only trade when backtest is green"): Scalping, Small Trend, Breakout, the simple
   strategies, all Backtest Picks, Structure / PSAR / Supertrend and the morning setups. ON = pending LIMIT order at the signal price

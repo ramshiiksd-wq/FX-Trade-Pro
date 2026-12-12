@@ -321,6 +321,10 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
         objectWillChange.send()
         UserDefaults.standard.set(on, forKey: Self.methodLimitKey(tag))
     }
+    // 4.3.0 (bridge v3.52): early cancel of an unfilled limit, each with its own ON / OFF
+    @AppStorage("limit_cancel_run_on") var limitCancelRunOn: Bool = false
+    @AppStorage("limit_cancel_run_usd") var limitCancelRunUSD: Double = 3.0
+    @AppStorage("limit_cancel_opp_on") var limitCancelOppOn: Bool = false
     @AppStorage("mt5_limit_offset") var limitOffsetUSD: Double = 0.0      // $ better than the signal price (0 = at the signal price)
     @AppStorage("mt5_limit_expiry") var limitExpiryMin: Int = 15          // minutes before an unfilled limit is deleted
     @AppStorage("mt5_is_signed_in") var isMT5Connected: Bool = false
@@ -2932,6 +2936,8 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
                 // on the ask), so it fills when price comes back to the signal price, plus the optional pullback offset and the expiry.
                 body["entryRef"] = "BID"
                 body["limitOffset"] = (min(max(limitOffsetUSD, 0), 20) * 100).rounded() / 100
+                if limitCancelRunOn { body["limitRunaway"] = (min(max(limitCancelRunUSD, 0.5), 50) * 100).rounded() / 100 }
+                if limitCancelOppOn { body["limitCancelOpp"] = 1 }
                 body["limitExpiryMin"] = min(max(limitExpiryMin, 1), 1440)
             }
             let limitNote = entryType == "LIMIT" ? " LIMIT" : ""
@@ -8872,6 +8878,29 @@ struct MT5ConnectTab: View {
                                         .labelsHidden().fixedSize()
                                 }
                                 Text("A pullback makes the price better but fills less often. A limit never fills if price runs away without coming back: that is the trade-off.")
+                                    .font(.caption2).foregroundColor(.gray)
+                                Text("Early cancel (bridge v3.52)").font(.caption.bold()).foregroundColor(.yellow).padding(.top, 4)
+                                SettingToggleRow(label: "Cancel if price runs away", isOn: Binding(get: { engine.limitCancelRunOn }, set: { v in engine.objectWillChange.send(); engine.limitCancelRunOn = v }))
+                                if engine.limitCancelRunOn {
+                                    HStack(spacing: 8) {
+                                        Text("Runs away by").font(.caption).foregroundColor(.white)
+                                        Spacer(minLength: 4)
+                                        Text(String(format: "$%.2f", engine.limitCancelRunUSD)).font(.caption.monospacedDigit()).foregroundColor(.yellow)
+                                        Stepper("", onIncrement: { engine.objectWillChange.send(); engine.limitCancelRunUSD = min(50, ((engine.limitCancelRunUSD + 0.50) * 100).rounded() / 100) },
+                                                onDecrement: { engine.objectWillChange.send(); engine.limitCancelRunUSD = max(0.5, ((engine.limitCancelRunUSD - 0.50) * 100).rounded() / 100) })
+                                            .labelsHidden().fixedSize()
+                                    }
+                                }
+                                Text(engine.limitCancelRunOn
+                                     ? String(format: "ON: a BUY limit is deleted when the price rises $%.2f above it, a SELL limit when it falls $%.2f below it, without filling (the move is gone).", engine.limitCancelRunUSD, engine.limitCancelRunUSD)
+                                     : "OFF: an unfilled limit waits until the expiry above.")
+                                    .font(.caption2).foregroundColor(.gray)
+                                SettingToggleRow(label: "Cancel on opposite signal", isOn: Binding(get: { engine.limitCancelOppOn }, set: { v in engine.objectWillChange.send(); engine.limitCancelOppOn = v }))
+                                Text(engine.limitCancelOppOn
+                                     ? "ON: when the SAME method sends an order the other way, its unfilled limit is deleted first (other methods' limits stay)."
+                                     : "OFF: an opposite signal does not touch the waiting limit.")
+                                    .font(.caption2).foregroundColor(.gray)
+                                Text("Both apply to limits placed after you switch them on. A filled limit is a normal trade: its stop loss protects it.")
                                     .font(.caption2).foregroundColor(.gray)
                             }
 

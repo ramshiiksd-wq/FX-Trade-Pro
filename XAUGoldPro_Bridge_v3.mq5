@@ -3,7 +3,7 @@
 //|                                  Copyright 2026, XAUGoldPro App  |
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, XAUGoldPro"
-#property version   "3.51"
+#property version   "3.52"
 #property strict
 
 #include <Trade\Trade.mqh>
@@ -250,6 +250,8 @@ void     HandleGeminiTest();
 bool     g_ordEntryRefBid = false;        // v3.50: per-order limit settings from the app (set in HandleOrder, read by TryLimitBatch)
 double   g_ordLimitOffset = 0.0;
 int      g_ordLimitExpiry = 0;            // minutes, 0 = LimitExpiryMinutes input
+double   g_ordLimitRunaway = 0.0;         // v3.52: delete the unfilled limit when price runs this many $ away from it (0 = off)
+bool     g_ordLimitCancelOpp = false;     // v3.52: delete it when the same method sends an order in the opposite direction
 // v3.49 Level Scalper (tag P) state (functions at the end of the file)
 bool     g_scOn = false;
 int      g_scTf = 30;
@@ -571,7 +573,7 @@ int OnInit()
    g_bridgeLastMs = GetTickCount64();
    LoadGoldGates();
    LoadPairsState();
-   Print("XAUGoldPro Bridge v3.51 gold-only started | Account type: ", AccountTypeText(),
+   Print("XAUGoldPro Bridge v3.52 gold-only started | Account type: ", AccountTypeText(),
          " | Signature required: ", (InpRequireSignature ? "YES" : "NO"),
          " | GOLD24-7 signal feed: ", (SigAllowed() ? "ON" : "OFF"), " | price stream: ", (StreamAllowed() ? "ON" : "OFF"),
          " | ntfy published (24 h): ", PubCount24(TimeGMT()), " | publishing paused until: ", (g_pubPauseTo > TimeGMT() ? PubDubai(g_pubPauseTo) : "no"),
@@ -998,6 +1000,10 @@ bool HandleOrder(string json, string action)
    g_ordEntryRefBid = (ExtractJsonString(json, "entryRef") == "BID");
    g_ordLimitOffset = (StringFind(json, "\"limitOffset\":") >= 0) ? MathMax(0.0, MathMin(20.0, ExtractJsonDouble(json, "limitOffset"))) : 0.0;
    g_ordLimitExpiry = (StringFind(json, "\"limitExpiryMin\":") >= 0) ? (int)MathMax(1.0, MathMin(1440.0, ExtractJsonDouble(json, "limitExpiryMin"))) : 0;
+   // v3.52 early cancel (app 4.3.0, unsigned like tag): runaway $ and cancel-on-opposite, stored per order when the limit is placed
+   g_ordLimitRunaway = (StringFind(json, "\"limitRunaway\":") >= 0) ? MathMax(0.0, MathMin(50.0, ExtractJsonDouble(json, "limitRunaway"))) : 0.0;
+   g_ordLimitCancelOpp = (StringFind(json, "\"limitCancelOpp\":") >= 0 && ExtractJsonDouble(json, "limitCancelOpp") > 0.5);
+   LimitCancelOpposite(CleanTag(ExtractJsonString(json, "tag")), isBuy);   // before any later reject (max positions etc.)
 
    // Level sanity (same rule as the app): SL and TP on the correct side of entry
    if(entry <= 0 || appSL <= 0 || appTP <= 0 ||
@@ -4127,8 +4133,35 @@ void LimitTrack(ulong ticket)
    g_limTickets[n] = ticket;
 }
 
+// v3.52: an order from method <tag> in one direction deletes that method's unfilled LIMIT orders in the other direction,
+// but only orders that were placed with "cancel on opposite signal" ON (flag kept per ticket, also after a restart).
+void LimitCancelOpposite(string tag, bool newIsBuy)
+{
+   if(tag == "" || tag == "P") return;
+   for(int j = OrdersTotal() - 1; j >= 0; j--)
+   {
+      ulong t = OrderGetTicket(j);
+      if(t == 0 || (ulong)OrderGetInteger(ORDER_MAGIC) != InpMagicNumber) continue;
+      ENUM_ORDER_TYPE ot = (ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE);
+      if(ot != ORDER_TYPE_BUY_LIMIT && ot != ORDER_TYPE_SELL_LIMIT) continue;
+      if((ot == ORDER_TYPE_BUY_LIMIT) == newIsBuy) continue;            // same direction: keep
+      if(!GlobalVariableCheck("XAUGoldPro_LOPP_" + IntegerToString((long)t))) continue;
+      if(!OrderLooksLikeTag(tag)) continue;
+      LimitDelete(t, false, "method " + tag + " gave an opposite " + (newIsBuy ? "BUY" : "SELL") + " signal");
+   }
+}
+
+void LimitGvClean(ulong ticket)
+{
+   string k = IntegerToString((long)ticket);
+   GlobalVariableDel("XAUGoldPro_LEXP_" + k);
+   GlobalVariableDel("XAUGoldPro_LRUN_" + k);
+   GlobalVariableDel("XAUGoldPro_LOPP_" + k);
+}
+
 void LimitUntrack(ulong ticket)
 {
+   LimitGvClean(ticket);                               // v3.52: per-order limit settings are no longer needed
    int n = ArraySize(g_limTickets);
    for(int i = 0; i < n; i++)
    {
@@ -4367,6 +4400,8 @@ int TryLimitBatch(string sym, string action, bool isBuy, double entry, double ap
       ulong tk = trade.ResultOrder();
       LimitTrack(tk);
       if(expMin > 0) GlobalVariableSet("XAUGoldPro_LEXP_" + IntegerToString((long)tk), (double)expMin);   // v3.50: this order's own expiry
+      if(g_ordLimitRunaway > 0) GlobalVariableSet("XAUGoldPro_LRUN_" + IntegerToString((long)tk), g_ordLimitRunaway);   // v3.52
+      if(g_ordLimitCancelOpp)   GlobalVariableSet("XAUGoldPro_LOPP_" + IntegerToString((long)tk), 1.0);                // v3.52
       RememberPosTag(tk, TagFromComment(cmt));
       placed++;
       string expTxt = (tt == ORDER_TIME_SPECIFIED) ? TimeToString(exp, TIME_DATE | TIME_MINUTES) + " server time"
@@ -4484,6 +4519,20 @@ void LimitTick()
       {
          if(LimitDelete(t, true, "not filled within " + IntegerToString(expM) + " min")) GlobalVariableDel(expKey);
          continue;
+      }
+      // v3.52: price ran away from the limit (BUY limit: ask rose $X above it; SELL limit: bid fell $X below it) -> delete it
+      string runKey = "XAUGoldPro_LRUN_" + IntegerToString((long)t);
+      if(GlobalVariableCheck(runKey))
+      {
+         double runX = GlobalVariableGet(runKey);
+         double opx  = OrderGetDouble(ORDER_PRICE_OPEN);
+         double rAsk = SymbolInfoDouble(sym, SYMBOL_ASK);
+         double rBid = SymbolInfoDouble(sym, SYMBOL_BID);
+         if(runX > 0 && opx > 0 && ((b && rAsk > 0 && rAsk >= opx + runX) || (!b && rBid > 0 && rBid <= opx - runX)))
+         {
+            LimitDelete(t, false, "price ran $" + DoubleToString(runX, 2) + " away from the limit without filling");
+            continue;
+         }
       }
       // the app trade already hit its TP without our entry filling -> do not enter late
       if(otp > 0)
