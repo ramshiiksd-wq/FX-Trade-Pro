@@ -46,11 +46,11 @@ jobs:
           path: XAUGoldPro-iOS27.ipa
       - name: Save IPA to the ipa-builds branch (one commit, replaced each build)
         run: |
-          mkdir -p /tmp/ipa-out && cp XAUGoldPro-iOS27.ipa /tmp/ipa-out/FX-Trade-4.1.0.ipa
+          mkdir -p /tmp/ipa-out && cp XAUGoldPro-iOS27.ipa /tmp/ipa-out/FX-Trade.ipa
           cd /tmp/ipa-out
           git init -q -b ipa-builds
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          git add FX-Trade-4.1.0.ipa
+          git add FX-Trade.ipa
           git commit -q -m "IPA from run ${{ github.run_id }} (${{ github.sha }})"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ipa-builds

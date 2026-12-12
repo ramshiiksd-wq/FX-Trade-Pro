@@ -5951,6 +5951,15 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
         for s in NewStrategy.picks { setNewStrategyOn(s, on) }
     }
     var picksOnCount: Int { NewStrategy.picks.filter { newStrategyOn($0) }.count }
+    /// 4.1.0: the "Only trade when backtest is green" switch (BacktestGate, key bt_gate_<method>) for several methods at once.
+    /// Same storage as each card's switch; the EA-side methods (EA Watcher) get it with the next config message.
+    func setBacktestGates(_ methods: [BTMethod], _ on: Bool) {
+        objectWillChange.send()
+        for m in methods { UserDefaults.standard.set(on, forKey: m.gateKey) }
+        if methods.contains(where: { $0.runsInEA }) { scheduleBridgeConfigPush() }
+    }
+    func setAllBacktestGates(_ on: Bool) { setBacktestGates(BTMethod.allCases, on) }
+    var backtestGatesOnCount: Int { BTMethod.allCases.filter { BacktestGate.gateOn($0) }.count }
 
     // MARK: - 4.0.0 Gemini test (bridge v3.48): the EA calls Gemini once with a tiny prompt and posts the result as a phone alert
     @Published var geminiTestNote: String = ""

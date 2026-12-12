@@ -377,6 +377,22 @@ struct BacktestTab: View {
             .pickerStyle(.segmented)
             Text(BTConfig.periodWarning)
                 .font(.caption2).foregroundColor(.orange)
+            // 4.1.0: one tap for the "Only trade when backtest is green" switch of EVERY method (old + new). Each card keeps its own switch too.
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Text("Backtest gate, all methods").font(.caption.bold()).foregroundColor(.gray)
+                    Spacer()
+                    Text("\(engine.backtestGatesOnCount)/\(BTMethod.allCases.count) ON").font(.caption2.monospacedDigit()).foregroundColor(.white.opacity(0.8))
+                }
+                HStack(spacing: 10) {
+                    Button { engine.setAllBacktestGates(true) } label: { Label("All gates ON", systemImage: "checkmark.shield").font(.caption.bold()) }
+                        .buttonStyle(.bordered).tint(.green)
+                    Button { engine.setAllBacktestGates(false) } label: { Label("All gates OFF", systemImage: "shield.slash").font(.caption.bold()) }
+                        .buttonStyle(.bordered).tint(.orange)
+                }
+                Text("ON = a method whose backtest is red, stale or missing does not trade (its signal still shows, marked NOT TRADING). OFF = it trades on every signal, red or green. Each method's card has the same switch.")
+                    .font(.caption2).foregroundColor(.gray)
+            }
             Picker("Timeframe", selection: $viewTF) {
                 Text("Live").tag(0)
                 ForEach(BTConfig.timeframes, id: \.self) { Text(BTConfig.tfLabel($0)).tag($0) }
@@ -628,6 +644,12 @@ struct NewStrategyCards: View {
                     .buttonStyle(.bordered).tint(.gray)
                 Spacer()
                 Text("\(engine.picksOnCount)/\(NewStrategy.picks.count) ON").font(.caption2.monospacedDigit()).foregroundColor(.white.opacity(0.8))
+            }
+            HStack(spacing: 10) {     // 4.1.0: the backtest gate of every pick at once (each card keeps its own switch)
+                Button { engine.setBacktestGates(NewStrategy.picks.map { BTMethod.of($0) }, true) } label: { Label("Picks gate ON", systemImage: "checkmark.shield").font(.caption.bold()) }
+                    .buttonStyle(.bordered).tint(.green)
+                Button { engine.setBacktestGates(NewStrategy.picks.map { BTMethod.of($0) }, false) } label: { Label("Picks gate OFF", systemImage: "shield.slash").font(.caption.bold()) }
+                    .buttonStyle(.bordered).tint(.orange)
             }
             ForEach(NewStrategy.picks) { s in card(s) }
             Text("SIMPLE STRATEGIES").font(.caption.bold()).foregroundColor(.gray).padding(.top, 6)

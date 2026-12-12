@@ -1,5 +1,14 @@
 # Changes (untested on a device: no Xcode/MT5 available when written)
 
+## 4.1.1 (52), app only (Bridge stays v3.49): backtest gate on / off for all methods at once, all tests green
+- Every method already had its own "Only trade when backtest is green" switch on its card (Scalping, Small Trend, Breakout, EA Watcher,
+  the simple strategies, all Backtest Picks, Structure / PSAR / Supertrend, Gold R, the morning setups) and in the Backtest tab.
+  New: **All gates ON / All gates OFF** in the Backtest tab (with an "N/M ON" count) and **Picks gate ON / OFF** in the Backtest Picks
+  section. Same storage as the card switches (bt_gate_<method>); the EA Watcher gets it with the next config message.
+  Gate ON = a red / stale / missing backtest blocks that method's orders (the signal still shows as NOT TRADING); OFF = it trades on every signal.
+- CI: the 3.2.34 equivalence step skips when the old commit is not in the history (fresh repository); the backtest grid harness knows the
+  picks; EA version checks expect 3.49. Both jobs (parity + picks) pass, and the strict MQL5 lint reports 0 errors.
+
 ## 4.1.0 (51) / Bridge v3.49: LEVEL SCALPER (tag P, runs inside the EA, own card in the app)
 - **How it works (EA, every 250 ms):** finds the nearest UNBROKEN swing high above and swing low below price on the chosen level timeframe
   (fractal 2 + 2, closed candles; "unbroken" = no later candle traded beyond it), places a buy-stop a little below the high and a sell-stop a
