@@ -45,5 +45,7 @@ jobs:
         run: python3 scripts/seed_to_csv.py BacktestData/xm_gold_m5_seed.bin /tmp/xm.csv
       - name: Backtest Picks compile + Swift rules vs numpy reference (every pick and version, 15M / 30M / 1H)
         run: bash tests/picks/run_picks_test.sh /tmp/xm.csv
+      - name: In-app backtest of the picks (trades, card numbers, 04-11 hours filter) vs independent Python replica, 1 year
+        run: bash tests/picks/run_sim_test.sh /tmp/xm.csv 365
       - name: Confirmation invariants incl. the picks (one setup at a time, entry = candle close)
         run: bash tests/backtest/run_confirm_test.sh /tmp/xm.csv

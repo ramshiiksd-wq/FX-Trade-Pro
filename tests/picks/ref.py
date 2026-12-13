@@ -7,7 +7,6 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 import numpy as np
 
-D = sys.argv[1]
 NY = ZoneInfo("America/New_York")
 MIN_RISK = 2.0
 def risk_cap(tf): return 30 if tf < 10 else 50 if tf < 20 else 80 if tf < 45 else 120 if tf < 120 else 200
@@ -252,33 +251,37 @@ def evaluate(name, p, W, tf):
     tp = tpo if (tpo is not None and fin(tpo) and tpo > 0) else rk * (p['rr'] if p['rr'] > 0 else 1)
     return side, rk, tp
 
-swift = {}
-for r in csv.DictReader(open(f"{D}/swift_signals.csv")):
-    swift[(r['pick'], int(r['variant']), int(r['tf']), int(float(r['open'])))] = (int(r['side']), float(r['risk']), float(r['tp']))
-configs = sorted({(k[0], k[1]) for k in swift} | {(n, v) for n in BASE for v in range({'ns_ema50100': 5, 'ns_stretch': 2, 'ns_engulf': 2, 'ns_srbounce': 2, 'ns_pullscalp': 3, 'ns_thrust': 2}.get(n, 1))})
-fails = 0; checked = 0
-for tf in [15, 30, 60]:
-    rows = list(csv.DictReader(open(f"{D}/bars_{tf}.csv")))
-    t = np.array([float(r['open']) for r in rows]); o = np.array([float(r['o']) for r in rows])
-    h = np.array([float(r['h']) for r in rows]); l = np.array([float(r['l']) for r in rows]); c = np.array([float(r['c']) for r in rows])
-    keys = [k for k in swift if k[2] == tf]
-    first = min((k[3] for k in keys), default=None)
-    end = t[-1] + 300
-    start = max(300, int(np.searchsorted(t, end - 120 * 86400)))
-    for name, v in configs:
-        p = params(name, v)
-        ref = {}
-        for k in range(start, len(c)):
-            W = (t[k - 299:k + 1], o[k - 299:k + 1], h[k - 299:k + 1], l[k - 299:k + 1], c[k - 299:k + 1])
-            s = evaluate(name, p, W, tf)
-            if s: ref[int(t[k])] = s
-        sw = {k[3]: val for k, val in swift.items() if k[0] == name and k[1] == v and k[2] == tf}
-        both = set(ref) & set(sw)
-        miss = set(ref) ^ set(sw)
-        bad = [x for x in both if ref[x][0] != sw[x][0] or abs(ref[x][1] - sw[x][1]) > 0.011 or abs(ref[x][2] - sw[x][2]) > 0.011]
-        checked += len(both)
-        status = "OK" if not miss and not bad else "DIFF"
-        if status != "OK": fails += 1
-        print(f"{name:14s} v{v} {tf:3d}M  swift {len(sw):4d}  ref {len(ref):4d}  only-one-side {len(miss):3d}  value diffs {len(bad):3d}  {status}")
-print(f"compared {checked} signals; {fails} configurations differ")
-sys.exit(1 if fails else 0)
+def main(D):
+    swift = {}
+    for r in csv.DictReader(open(f"{D}/swift_signals.csv")):
+        swift[(r['pick'], int(r['variant']), int(r['tf']), int(float(r['open'])))] = (int(r['side']), float(r['risk']), float(r['tp']))
+    configs = sorted({(k[0], k[1]) for k in swift} | {(n, v) for n in BASE for v in range({'ns_ema50100': 5, 'ns_stretch': 2, 'ns_engulf': 2, 'ns_srbounce': 2, 'ns_pullscalp': 3, 'ns_thrust': 2}.get(n, 1))})
+    fails = 0; checked = 0
+    for tf in [15, 30, 60]:
+        rows = list(csv.DictReader(open(f"{D}/bars_{tf}.csv")))
+        t = np.array([float(r['open']) for r in rows]); o = np.array([float(r['o']) for r in rows])
+        h = np.array([float(r['h']) for r in rows]); l = np.array([float(r['l']) for r in rows]); c = np.array([float(r['c']) for r in rows])
+        keys = [k for k in swift if k[2] == tf]
+        first = min((k[3] for k in keys), default=None)
+        end = t[-1] + 300
+        start = max(300, int(np.searchsorted(t, end - 120 * 86400)))
+        for name, v in configs:
+            p = params(name, v)
+            ref = {}
+            for k in range(start, len(c)):
+                W = (t[k - 299:k + 1], o[k - 299:k + 1], h[k - 299:k + 1], l[k - 299:k + 1], c[k - 299:k + 1])
+                s = evaluate(name, p, W, tf)
+                if s: ref[int(t[k])] = s
+            sw = {k[3]: val for k, val in swift.items() if k[0] == name and k[1] == v and k[2] == tf}
+            both = set(ref) & set(sw)
+            miss = set(ref) ^ set(sw)
+            bad = [x for x in both if ref[x][0] != sw[x][0] or abs(ref[x][1] - sw[x][1]) > 0.011 or abs(ref[x][2] - sw[x][2]) > 0.011]
+            checked += len(both)
+            status = "OK" if not miss and not bad else "DIFF"
+            if status != "OK": fails += 1
+            print(f"{name:14s} v{v} {tf:3d}M  swift {len(sw):4d}  ref {len(ref):4d}  only-one-side {len(miss):3d}  value diffs {len(bad):3d}  {status}")
+    print(f"compared {checked} signals; {fails} configurations differ")
+    sys.exit(1 if fails else 0)
+
+if __name__ == '__main__':
+    main(sys.argv[1])
