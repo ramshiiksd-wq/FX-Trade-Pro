@@ -112,6 +112,10 @@
       <div class="card"><div class="row"><div class="cap">Signal log</div><div class="sp"></div><button class="btn" id="export">Export CSV</button></div>
         <div class="sumline" id="logSum" style="font-size:16px"></div><div id="logList"></div></div>
     </div>
+    <div class="card"><div class="row" style="flex-wrap:wrap"><div class="cap y">Trade history (closed MT5 trades from the EA)</div><div class="sp"></div>
+      <button class="btn" id="thGet">Get past trades</button><button class="btn" id="thExport">Export CSV</button></div>
+      <div class="sumline" id="tradeSum" style="font-size:16px"></div><div id="tradeList"></div>
+      <div class="mut small">New trades are added every 30 min while Power is ON (and whenever the phone asks, this PC reads the same answer).</div></div>
   </section>
 
   <!-- 3 CONNECT -->
@@ -129,6 +133,12 @@
       <div class="row" style="margin-top:10px"><div style="flex:1"><div class="mut small">Lot</div><input type="number" name="lot" step="0.01" min="0.01" style="width:100%"></div>
         <div style="flex:1"><div class="mut small">Max SL ($, 0 = off)</div><input type="number" name="maxSL" step="1" min="0" style="width:100%"></div></div>
       <div class="mut small" style="margin-top:12px">Saved only on this PC. Keep this window open (minimised is fine) and the PC awake while it trades.</div>
+    </div>
+    <div class="card" style="max-width:760px;margin:0 auto 16px">
+      <div class="row"><div><div class="cap g">Daily learning upload</div><div class="mut small">Every 6 h this PC saves its signals, trades and Analyze results to learning-data/windows_*.csv in your private GitHub repo for the daily learning run. Same token type as the phone (only this repo, Contents read and write).</div></div>
+        <label class="sw"><input type="checkbox" id="luOn"><span></span></label></div>
+      <input type="text" id="luRepo" style="width:100%;margin-top:10px" placeholder="owner/repo"><input type="password" id="luToken" style="width:100%;margin-top:8px" placeholder="GitHub token (github_pat_…)">
+      <div class="row" style="margin-top:8px"><button class="btn" id="luNow">Save token + upload now</button><span class="mut small" id="luStatus"></span></div>
     </div>
   </section>
 

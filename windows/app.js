@@ -54,6 +54,7 @@ async function poll() {
     st.lastEA = Math.max(st.lastEA, obj.time || 0);
     if (m.type === 'ABARS') ingestABARS(m);
     else if (m.type === 'BTHIST') ingestBTHIST(m);
+    else if (m.type === 'TRADEHIST') ingestTradeHist(m);
     else if (m.type === 'ACK' && m.status === 'FILL') { if ((obj.time || 0) > now() - 3600) event(`EA FILL: ${m.detail || ''} (tag ${m.tag || '-'})`); }
     else if (m.status === 'REJECT') { if ((obj.time || 0) > now() - 3600) { event('EA REFUSED: ' + (m.detail || '')); markReject(m.detail || ''); } }
   }
@@ -75,6 +76,63 @@ function ingestABARS(m) {
   }
   if ((+m.bid || 0) > 0 && t >= st.bidAt) { st.bid = +m.bid; st.bidAt = t; }
 }
+// ---------- Trade History (EA TRADEHIST, same rows as the phone; merged by MT5 position id) ----------
+let TRADES = load('trades', []); let lastTHReq = load('th_req', 0);
+const tagName = (tag, magic) => tag === '' ? (+magic === 0 ? 'MANUAL' : 'EA (no tag)') : tag === 'MANUAL' ? 'MANUAL' : tag === 'A' ? 'EA WATCHER' : tag === 'R' ? 'GOLD R' :
+  ({ N: 'NORMAL', S: 'SCALP', B: 'BOUNCE', L: 'LAYERS', F: 'FAST LAYERS', P: 'LEVEL SCALPER', X: 'PRO', H: 'BREAKOUT', E: 'SMALL TREND', G: 'LEVEL BOUNCE' }[tag] ||
+   ((ALL.find((x) => x.tag === tag) || {}).title || tag).toUpperCase());
+function ingestTradeHist(m) {
+  const cur = m.cur || 'USD'; const byId = new Map(TRADES.map((t) => [t.id, t])); let added = 0;
+  for (const row of String(m.rows || '').split(';')) { const f = row.split(','); if (f.length < 18 || !(+f[0] > 0)) continue;
+    const d = (i) => +f[i] || 0; const o = (i) => i < f.length && f[i] !== '' ? +f[i] : null;
+    const t = { id: f[0], tag: f[1], symbol: f[2], side: f[3], lot: d(4), openUtc: d(5), openPx: d(6), closeUtc: d(7), closePx: d(8), sl0: d(9), tp0: d(10), slEnd: d(11), tpEnd: d(12),
+      profit: d(13), swap: d(14), commission: d(15), reason: f[16], magic: f[17], maxUp: o(18), maxDown: o(19), currency: cur };
+    const old = byId.get(t.id); if (!old) added++; if (t.maxUp === null && old) { t.maxUp = old.maxUp; t.maxDown = old.maxDown; } byId.set(t.id, t); }
+  TRADES = [...byId.values()].sort((a, b) => a.closeUtc - b.closeUtc); save('trades', TRADES); if (added) event(`Trade history: ${added} new closed trades`); renderTrades();
+}
+async function requestTrades(from, manual) {
+  if (!S.webhook) return; if (!manual && (!S.power || now() - lastTHReq < 1800)) return;
+  lastTHReq = now(); save('th_req', lastTHReq);
+  try { await fetch(S.webhook, { method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json', Priority: 'min', Firebase: 'no' }),
+    body: JSON.stringify({ action: 'TRADEHIST', source: 'APP', from: Math.floor(Math.max(0, from)), ts: Math.floor(now()) }) }); if (manual) event('Asked the EA for closed trades'); }
+  catch (e) { event('Trade history request failed: ' + e.message); }
+}
+function tradesCSV() {
+  const q = (v) => /[",]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v); const n = (v, dp = 2) => (+v).toFixed(dp);
+  const dub = (t) => t > 0 ? new Date(t * 1000).toLocaleString('sv-SE', { timeZone: 'Asia/Dubai' }) : '';
+  const out = ['Position,Strategy tag,Strategy,Symbol,Side,Lot,Open time (Dubai),Open price,Close time (Dubai),Close price,Minutes open,Initial SL,Initial TP,SL at close,TP at close,Closed by,Price move $,Profit,Swap,Commission,Net,Result,Best move $,Worst move $,Open hour (Dubai),Weekday,Currency'];
+  for (const t of TRADES) { const net = t.profit + t.swap + t.commission; const mv = t.openPx > 0 ? (t.side === 'BUY' ? t.closePx - t.openPx : t.openPx - t.closePx) : 0;
+    out.push([t.id, t.tag, q(tagName(t.tag, t.magic)), t.symbol, t.side, n(t.lot), dub(t.openUtc), n(t.openPx, 3), dub(t.closeUtc), n(t.closePx, 3), n(t.openUtc > 0 ? (t.closeUtc - t.openUtc) / 60 : 0, 1),
+      t.sl0 > 0 ? n(t.sl0, 3) : '', t.tp0 > 0 ? n(t.tp0, 3) : '', t.slEnd > 0 ? n(t.slEnd, 3) : '', t.tpEnd > 0 ? n(t.tpEnd, 3) : '', t.reason, n(mv), n(t.profit), n(t.swap), n(t.commission), n(net),
+      net > 0 ? 'WIN' : (net < 0 ? 'LOSS' : 'FLAT'), t.maxUp !== null ? n(t.maxUp) : '', t.maxDown !== null ? n(t.maxDown) : '', dub(t.openUtc).slice(11, 13),
+      t.openUtc > 0 ? new Date(t.openUtc * 1000).toLocaleDateString('en-US', { timeZone: 'Asia/Dubai', weekday: 'short' }) : '', t.currency].join(',')); }
+  return out.join('\n') + '\n';
+}
+function renderTrades() {
+  const box = $('#tradeList'); if (!box) return;
+  const w = TRADES.filter((t) => t.profit + t.swap + t.commission > 0).length; const net = TRADES.reduce((a, t) => a + t.profit + t.swap + t.commission, 0);
+  $('#tradeSum').innerHTML = `<span>${TRADES.length} trades</span><span class="pos">${w} wins</span><span>${TRADES.length ? Math.round(w * 100 / TRADES.length) : 0}% win</span><span class="${net >= 0 ? 'pos' : 'neg'}">Net ${money(net)}</span>`;
+  box.innerHTML = TRADES.slice(-100).reverse().map((t) => { const net = t.profit + t.swap + t.commission;
+    return resRow(t.reason === 'TP' ? 'TP' : t.reason === 'SL' ? 'SL' : 'Expired ' + t.reason, `<b>${tagName(t.tag, t.magic)}</b> <span class="${t.side === 'BUY' ? 'buy' : 'sell'}">${t.side}</span> <span class="mut">${(+t.lot).toFixed(2)} lot</span>`,
+      `${t.openPx} → ${t.closePx}`, money(net), net >= 0 ? 'pos' : 'neg', fmtT(t.closeUtc)); }).join('') || '<div class="mut">No trades yet. Tap "Get past trades".</div>';
+}
+
+// ---------- daily learning upload (same files as the phone's 4.8.0 card, as windows_*.csv) ----------
+async function learningUpload(manual) {
+  if (!S.ghToken || (!manual && (!S.luOn || now() - (S.luLast || 0) < 6 * 3600))) return;
+  const repo = S.ghRepo || 'ramshiiksd-wq/FX-Trade-Pro';
+  const files = [['learning-data/windows_signals.csv', signalsCSV()], ['learning-data/windows_trades.csv', tradesCSV()], ['learning-data/windows_analyze_results.csv', window.FXA.csv()]];
+  let ok = 0, err = '';
+  for (const [path, text] of files) {
+    const url = `https://api.github.com/repos/${repo}/contents/${path}`; const h = { Authorization: 'Bearer ' + S.ghToken, Accept: 'application/vnd.github+json' };
+    try { let sha; const g = await fetch(url, { headers: h }); if (g.ok) sha = (await g.json()).sha;
+      const body = { message: 'learning data (Windows) ' + fmtT(now()), content: btoa(unescape(encodeURIComponent(text))), branch: 'main' }; if (sha) body.sha = sha;
+      const r = await fetch(url, { method: 'PUT', headers: Object.assign({ 'Content-Type': 'application/json' }, h), body: JSON.stringify(body) });
+      if (r.ok) ok++; else err = r.status === 401 ? 'token wrong or expired' : 'GitHub ' + r.status; } catch (e) { err = e.message; } }
+  S.luStatus = ok === files.length ? 'Uploaded ' + fmtT(now()) : `Upload failed (${ok}/${files.length}): ${err}`; if (ok === files.length) S.luLast = now(); saveAll();
+  const e = $('#luStatus'); if (e) e.textContent = S.luStatus;
+}
+
 // ---------- backtest history + gate ----------
 const B = window.FXB;
 let BTX = load('bt_extra', []);              // M5 rows newer than the bundled seed: [t, o, h, l, c, v, sp]
@@ -400,12 +458,13 @@ function renderBacktest() {
     const id = el.dataset.gate; S.gateOff = (S.gateOff || []).filter((x) => x !== id); if (!el.checked) S.gateOff.push(id); saveAll(); }));
 }
 function exportFile(name, text) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' })); a.download = name; a.click(); }
-function exportCSV() {
+function signalsCSV() {
   const q = (s) => /[",]/.test(String(s)) ? '"' + String(s).replace(/"/g, '""') + '"' : String(s);
   const out = ['Signal time (Dubai),Source,Method,Timeframe,Side,Entry,SL,TP,Status,Why blocked / note,Result,Ended (Dubai)'];
   for (const r of [...LOG].reverse()) out.push([fmtT(r.t), 'Windows', r.method, r.tf, r.side, r.entry, r.sl, r.tp, r.status, r.why || '', r.result, r.ended ? fmtT(r.ended) : ''].map(q).join(','));
-  exportFile('Signals_Windows_' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.csv', out.join('\n') + '\n');
+  return out.join('\n') + '\n';
 }
+function exportCSV() { exportFile('Signals_Windows_' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.csv', signalsCSV()); }
 function initSettings() {
   const f = $('#settings');
   for (const k of ['webhook', 'token', 'secret', 'login', 'server', 'symbol', 'lot', 'maxSL', 'accountType']) {
@@ -438,6 +497,11 @@ function bind() {
     const k = b.dataset.st; A.ap[k] = Math.min(lim[k][1], Math.max(lim[k][0], A.ap[k] + +b.dataset.d)); A.apply(M); saveAll(); renderAnalyze(); renderMethods(); renderTop();
   }));
   $('#btRun').addEventListener('click', () => runBacktest(true));
+  $('#thGet').addEventListener('click', () => requestTrades(0, true));
+  $('#thExport').addEventListener('click', () => exportFile('TradeHistory_Windows_' + new Date().toISOString().slice(0, 10) + '.csv', tradesCSV()));
+  $('#luNow').addEventListener('click', () => { S.ghToken = $('#luToken').value.trim() || S.ghToken; S.ghRepo = $('#luRepo').value.trim(); saveAll(); learningUpload(true); });
+  $('#luOn').checked = !!S.luOn; $('#luOn').addEventListener('change', (e) => { S.luOn = e.target.checked; saveAll(); });
+  $('#luRepo').value = S.ghRepo || 'ramshiiksd-wq/FX-Trade-Pro'; $('#luStatus').textContent = S.luStatus || '';
   document.querySelectorAll('#btPeriod button').forEach((b) => b.addEventListener('click', () => { S.gatePeriod = +b.dataset.l; saveAll(); renderBacktest(); }));
   $('#fill').addEventListener('click', async () => {
     $('#fill').disabled = true; $('#fillNote').textContent = 'Replaying the candles…';
@@ -453,6 +517,8 @@ async function tick() {
     await poll();
     await requestBars();
     await requestHistory();
+    await requestTrades(TRADES.length ? TRADES[TRADES.length - 1].closeUtc + 1 : 0, false);
+    await learningUpload(false);
     if (!btRunning && (!BTRES || now() - BTRES.runAt > 20 * 3600 || (btDirty && now() - BTRES.runAt > 3600))) setTimeout(() => runBacktest(false), 3000);
     activeSetups = A.step(st.series);
     A.apply(M);
@@ -463,7 +529,7 @@ async function tick() {
 }
 window.addEventListener('load', () => {
   try { B.build(window.FX_SEED, BTX); } catch (e) { event('History load failed: ' + e.message); }
-  initChart(); bind(); initSettings(); renderMethods(); renderLog(); renderEvents(); renderTop(); renderAnalyze(); renderBacktest(); renderClassic();
+  initChart(); bind(); initSettings(); renderMethods(); renderLog(); renderEvents(); renderTop(); renderAnalyze(); renderBacktest(); renderClassic(); renderTrades();
   showPage(load('page', 'market'));
   if (!S.webhook) { showPage('connect'); setStatus('Set the ntfy webhook URL first'); }
   tick(); setInterval(tick, 15000);
