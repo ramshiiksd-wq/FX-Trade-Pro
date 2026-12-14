@@ -1,5 +1,10 @@
 # Changes (untested on a device: no Xcode/MT5 available when written)
 
+## 4.6.1 (60): Auto Pick "Trades from" picker (Analyze only / Both)
+- Analyze tab, Auto Pick card: **Analyze only** = while Auto Pick is ON only the methods it switched ON send orders; every other
+  option is refused in the order path, and the EA-side Level Scalper, Level Bounce and Gold R are switched off in AI_CONFIG
+  (EA Watcher = alerts only). Switching Auto Pick OFF or picking **Both** puts everything back as you set it.
+
 ## 4.6.0 (59): Analyze Auto Pick (TP methods) + Analyze results export
 - Analyze tab, under the chart: **AUTO PICK TP METHODS** (default OFF). Counts the Analyze paper results per method + timeframe
   (kept 90 days, not only the last 50) and, for methods whose best timeframe has Min results (5) with Min TP rate (60%) and net > 0

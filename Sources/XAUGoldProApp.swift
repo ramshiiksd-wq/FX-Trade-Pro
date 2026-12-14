@@ -1586,14 +1586,14 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
             "goldLot": mt5LotSize,
             "aiSetups": aiSetupsPayload,
             "aiTimeframe": aiTimeframeClamped,     // bridge v3.33: minutes (5, 15, 30, 60, 240); unsigned like goldLot
-            "aiAlertsOnly": aiAlertsOnly,          // bridge v3.33: true = the AI alerts but the EA sends no order
+            "aiAlertsOnly": aiAlertsOnly || AutoPick.analyzeOnly,          // bridge v3.33: true = the AI alerts but the EA sends no order
             "aiGeminiConfirm": aiGeminiConfirm,    // bridge v3.40: true = Gemini must agree before an AI order (unsigned like aiAlertsOnly)
-            "goldStrategy": goldRBridgeOn,
+            "goldStrategy": goldRBridgeOn && !AutoPick.analyzeOnly,   // 4.6.1: Analyze only = EA-side methods stop
             "goldMode": goldStrategyModeForBridge(),
             "goldTf": goldStrategyTfForBridge(),
             "sameDirMax": maxSameDirClamped,       // bridge v3.45 (unsigned like goldLot): max gold positions per direction, all tags
             // bridge v3.37 Level Bounce (tag G), unsigned like goldLot; the EA finds the signals and places the orders
-            "lbOn": masterPowerOn && levelBounceMode,
+            "lbOn": masterPowerOn && levelBounceMode && !AutoPick.analyzeOnly,
             "lbTf": levelBounceTFClamped,
             "lbExit": levelBounceExitMode == 1 ? 1 : 0,
             "lbSL": levelBounceSLClamped,
@@ -1616,7 +1616,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
             "aiBtLb": BacktestGate.lookback(.aiWatcher),
             "btPushMin": BTConfig.scheduleMinutes(),
             // bridge v3.49 (unsigned): Level Scalper (tag P), the EA places / trails the orders
-            "scOn": masterPowerOn && scalperOn,
+            "scOn": masterPowerOn && scalperOn && !AutoPick.analyzeOnly,
             "scTf": scalperTFClamped,
             "scMode": scalperMode == 1 ? 1 : 0,
             "tradeHours": tradeHoursPayload,             // 4.4.0 (bridge v3.53): trading hours per method, Dubai minutes
@@ -2795,6 +2795,10 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
         // 3.2.39: removed strategies never send an order, even with an old saved switch
         if !isTest && removedStrategyTags.contains(strategyTag) { noteOrderAttempt("\(sideNote) \(tagNote) NOT sent: this strategy was removed in 3.2.39"); return false }
         if !isTest && !isAutoTradeEnabled { noteOrderAttempt("\(sideNote) \(tagNote) NOT sent: Auto Trade is OFF"); return false }
+        // 4.6.1: Analyze tab "Trades from: Analyze only" = only the methods Auto Pick switched ON may send orders
+        if !isTest && AutoPick.analyzeOnly && !AutoPick.ownedTags.contains(strategyTag) {
+            noteOrderAttempt("\(sideNote) \(tagNote) NOT sent: Analyze tab is set to Analyze only (only Auto Pick methods trade)"); return false
+        }
         // 4.4.0: the method's own trading hours (Dubai), from its card
         if !isTest && !TradeHours.allowed(strategyTag, at: Date().timeIntervalSince1970) {
             noteOrderAttempt("\(sideNote) \(tagNote) NOT sent: outside its trading hours \(TradeHours.label(strategyTag)) Dubai"); return false

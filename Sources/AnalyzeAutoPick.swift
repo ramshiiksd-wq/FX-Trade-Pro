@@ -90,6 +90,12 @@ enum AutoPick {
     }
     static func note(_ s: String) { log = [SetupLock.dubaiHM(Date().timeIntervalSince1970) + " · " + s] + log }
 
+    /// 4.6.1 trade source: 0 = Both (Auto Pick methods + every other option), 1 = Analyze only (every other option stops sending orders,
+    /// EA-side Level Scalper / Level Bounce / Gold R off, EA Watcher alerts only). Only in effect while Auto Pick is ON.
+    static var source: Int { get { d.integer(forKey: "ap_source") } set { d.set(newValue, forKey: "ap_source") } }
+    static var analyzeOnly: Bool { on && source == 1 }
+    static var ownedTags: Set<String> { Set(NewStrategy.allCases.filter { owned.contains($0.rawValue) }.map(\.tag)) }
+
     static func analyzeKey(_ s: NewStrategy) -> String? { AnalyzeStrategy.allCases.first { $0.newStrategy == s }?.rawValue }
 
     /// Best qualifying timeframe of one method (nil = none qualifies). Keeps `current` unless another beats it by 5+ TP points.
@@ -167,6 +173,7 @@ struct AutoPickCard: View {
     @State private var tick = 0
     @State private var showMethods = false
     @State private var share: APShare?
+    @State private var source = AutoPick.source
 
     private func exportResults() {
         let f = DateFormatter(); f.timeZone = TimeZone(identifier: "Asia/Dubai"); f.dateFormat = "yyyy-MM-dd_HHmm"
@@ -176,7 +183,8 @@ struct AutoPickCard: View {
         if (try? text.write(to: url, atomically: true, encoding: .utf8)) != nil { share = APShare(urls: [url]) }
     }
 
-    private func changed() { AutoPick.on = on; AutoPick.minTrades = minN; AutoPick.minTP = minTP; AutoPick.days = days; engine.analyzeAutoPickApply(); tick += 1 }
+    private func changed() { let wasOnly = AutoPick.analyzeOnly; defer { if wasOnly != AutoPick.analyzeOnly { Task { await engine.publishBridgeConfigIfNeeded(force: true) } } }
+        AutoPick.on = on; AutoPick.minTrades = minN; AutoPick.minTP = minTP; AutoPick.days = days; engine.analyzeAutoPickApply(); tick += 1 }
 
     private func stepper(_ title: String, _ value: String, minus: @escaping () -> Void, plus: @escaping () -> Void) -> some View {
         HStack {
@@ -199,6 +207,14 @@ struct AutoPickCard: View {
                         .font(.caption2).foregroundColor(Theme.muted)
                 }
             }.tint(.green)
+            Picker("Trades from", selection: Binding(get: { source }, set: { source = $0; AutoPick.source = $0; changed()
+                Task { await engine.publishBridgeConfigIfNeeded(force: true) } })) {
+                Text("Analyze only").tag(1)
+                Text("Both").tag(0)
+            }.pickerStyle(.segmented).disabled(!on)
+            Text(source == 1 ? "Analyze only: only the methods Auto Pick switched ON take trades. Every other option (your own cards, Level Scalper, EA Watcher orders, Gold R, Level Bounce) sends no orders while Auto Pick is ON."
+                             : "Both: Auto Pick methods trade AND every other option you switched ON keeps trading as before.")
+                .font(.caption2).foregroundColor(Theme.muted)
             stepper("Min results", "\(minN)", minus: { minN = max(3, minN - 1); changed() }, plus: { minN = min(50, minN + 1); changed() })
             stepper("Min TP rate", "\(minTP)%", minus: { minTP = max(50, minTP - 5); changed() }, plus: { minTP = min(95, minTP + 5); changed() })
             stepper("Look back", "\(days) days", minus: { days = max(3, days - 1); changed() }, plus: { days = min(90, days + 1); changed() })
