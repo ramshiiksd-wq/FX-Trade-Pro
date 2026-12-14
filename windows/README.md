@@ -9,4 +9,5 @@ Runs on the ASUS ROG Flow Z13 in its own Edge window (`Start FX Trade.bat`), tou
 - `tests/windows/ui_test.py`: Chrome test with a fake ntfy: a signal becomes an order with a valid HMAC signature.
 - `config.js` (not in git): ntfy URL, token, secret, only on the PC.
 
-Not yet (next stages): backtest gate, Auto Pick, Analyze tab, trading hours, Classic / Pro / Struct methods, settings copy from the phone.
+Stage 2-3: phone-style UI, Analyze + Auto Pick (analyze.js), Backtest + gate (backtest.js, seed.js = the XM M5 seed as base64).
+Not yet: trading hours, Classic / Pro / Struct methods, settings copy from the phone.

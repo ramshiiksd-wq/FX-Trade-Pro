@@ -49,6 +49,7 @@ async function poll() {
     if (!m || m.source !== 'MT5') continue;
     st.lastEA = Math.max(st.lastEA, obj.time || 0);
     if (m.type === 'ABARS') ingestABARS(m);
+    else if (m.type === 'BTHIST') ingestBTHIST(m);
     else if (m.type === 'ACK' && m.status === 'FILL') { if ((obj.time || 0) > now() - 3600) event(`EA FILL: ${m.detail || ''} (tag ${m.tag || '-'})`); }
     else if (m.status === 'REJECT') { if ((obj.time || 0) > now() - 3600) { event('EA REFUSED: ' + (m.detail || '')); markReject(m.detail || ''); } }
   }
@@ -70,6 +71,40 @@ function ingestABARS(m) {
   }
   if ((+m.bid || 0) > 0 && t >= st.bidAt) { st.bid = +m.bid; st.bidAt = t; }
 }
+// ---------- backtest history + gate ----------
+const B = window.FXB;
+let BTX = load('bt_extra', []);              // M5 rows newer than the bundled seed: [t, o, h, l, c, v, sp]
+let BTRES = load('bt_res', null);
+let btDirty = false, btRunning = false, lastHistReq = load('bt_histreq', 0);
+function ingestBTHIST(m) {
+  const rows = B.decodeBTHIST(m); if (!rows || !rows.length) return;
+  const have = new Map(BTX.map((r) => [r[0], r])); for (const r of rows) have.set(r[0], r);
+  BTX = [...have.values()].sort((a, b) => a[0] - b[0]).slice(-40000); btDirty = true;
+}
+function histEnd() { const ext = BTX.length ? BTX[BTX.length - 1][0] : 0; return Math.max(ext, B.h ? B.h.t[B.h.n - 1] : 0); }
+async function requestHistory() {               // asks the EA for the M5 bars after the newest one held (read-only, like the phone)
+  if (!S.power || !S.webhook || now() - lastHistReq < 6 * 3600) return;
+  const end = histEnd(); if (!end || now() - end < 3 * 3600) return;
+  lastHistReq = now(); save('bt_histreq', lastHistReq);
+  try { await fetch(S.webhook, { method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json', Priority: 'min', Firebase: 'no' }),
+    body: JSON.stringify({ action: 'BTHIST', source: 'APP', from: Math.floor(end + 300), ts: Math.floor(now()) }) }); event('Asked the EA for M5 history since ' + fmtT(end)); }
+  catch (e) { event('History request failed: ' + e.message); }
+}
+async function runBacktest(manual) {
+  if (btRunning) return; btRunning = true;
+  try {
+    if (btDirty || !B.h) { B.build(window.FX_SEED, BTX); btDirty = false; save('bt_extra', BTX); }
+    const r = await B.runAll((id) => M[id].variant, 365, (f) => { const e = $('#btProg'); if (e) e.textContent = 'Running… ' + Math.round(f * 100) + '%'; });
+    if (r) { BTRES = r; save('bt_res', BTRES); event(`Backtest done: history to ${fmtT(r.dataEnd)}`); }
+  } catch (e) { event('Backtest error: ' + e.message); }
+  btRunning = false; renderBacktest();
+}
+const gateOn = (id) => S.gateOff ? !S.gateOff.includes(id) : true;
+function gateBlock(id, tf) {
+  if (!gateOn(id) || (window.FXA && window.FXA.isOwned(id))) return '';
+  const v = B.verdict(BTRES, id, tf, S.gatePeriod || 365, now()); return v.ok ? '' : v.why;
+}
+
 // Ask the EA for closed bars (same rules as the phone: refresh per timeframe, max 60 requests a day). Skipped when fresh bars
 // already arrive (e.g. the phone asked), so both devices together do not use more of the EA's budget.
 async function requestBars() {
@@ -124,7 +159,7 @@ function runMethods() {
 function logSignal(rec) { LOG.push(rec); if (LOG.length > 3000) LOG = LOG.slice(-3000); renderLog(); }
 async function onSignal(s, m, sig, bar, isNewest) {
   const rec = { id: uuid(), t: bar.t + m.tf * 60, method: s.title, tag: s.tag, tf: E.tfLabel(m.tf), side: sig.side > 0 ? 'BUY' : 'SELL',
-    entry: sig.entry, sl: sig.sl, tp: sig.tp, reason: sig.reason, status: '', why: '', result: 'OPEN', mid: s.id, key: s.id + '|' + m.tf + '|' + m.variant, signalOpen: bar.t };
+    entry: sig.entry, sl: sig.sl, tp: sig.tp, reason: sig.reason, status: '', why: '', result: 'OPEN', mid: s.id, tfMin: m.tf, key: s.id + '|' + m.tf + '|' + m.variant, signalOpen: bar.t };
   const block = orderBlock(rec, isNewest);
   if (block) { rec.status = 'BLOCKED'; rec.why = block; logSignal(rec); return; }
   rec.status = 'SENDING'; logSignal(rec);
@@ -141,6 +176,7 @@ function orderBlock(rec, isNewest) {
   const isBuy = rec.side === 'BUY';
   if (!(isBuy ? rec.sl < rec.entry && rec.tp > rec.entry : rec.sl > rec.entry && rec.tp < rec.entry)) return 'invalid SL / TP';
   if (Math.abs(rec.entry - rec.sl) < 1 || Math.abs(rec.tp - rec.entry) < 1) return 'stop or target closer than $1';
+  { const g = gateBlock(rec.mid, rec.tfMin); if (g) return g; }
   if (S.maxSL > 0 && Math.abs(rec.entry - rec.sl) > S.maxSL + 0.0001) return `SL $${Math.abs(rec.entry - rec.sl).toFixed(2)} > Max SL $${S.maxSL}`;
   if (!(S.lot >= 0.01)) return 'lot not set';
   if (S.accountType === 'REAL' && !S.secret.trim()) return 'webhook secret empty (needed for REAL)';
@@ -290,6 +326,21 @@ function renderAnalyze() {
   $('#asetups').innerHTML = activeSetups.filter((x) => x.tf === aTF).map((x) => `<div class="res"><span class="badge SENT">${x.s.tag}</span><div class="bd"><div><b>${x.s.title}</b> <span class="${x.setup.side > 0 ? 'buy' : 'sell'}">${x.setup.side > 0 ? 'LONG' : 'SHORT'}</span> ${M[x.s.id].on && M[x.s.id].tf === aTF ? '<span style="color:var(--green);font-weight:700">TRADING</span>' : '<span class="mut">NOT TRADING</span>'}</div>
     <div class="l2">entry ${x.setup.entry} · SL ${x.setup.sl} · TP ${x.setup.tp}</div></div><div class="mut small">${x.setup.reason}</div></div>`).join('') || 'No active setups on this timeframe.';
 }
+function renderBacktest() {
+  const box = $('#btBody'); if (!box) return;
+  const L = S.gatePeriod || 365;
+  $('#btInfo').textContent = BTRES ? `Last run ${fmtT(BTRES.runAt)} · history to ${fmtT(BTRES.dataEnd)} · ${B.h ? B.h.n.toLocaleString() : '?'} M5 bars` : 'No run yet.';
+  if (!btRunning && $('#btProg')) $('#btProg').textContent = '';
+  document.querySelectorAll('#btPeriod button').forEach((b) => b.classList.toggle('sel', +b.dataset.l === L));
+  box.innerHTML = !BTRES ? '' : E.STRATS.map((s) => {
+    const cells = E.TIMEFRAMES.map((tf) => { const r = BTRES.rows.find((x) => x.m === s.id && x.tf === tf); const st = r && r.by[L];
+      if (!st || !st.trades) return '<td class="mut">—</td>';
+      return `<td><span class="${st.green ? 'pos' : 'neg'}">${st.green ? '●' : '○'}</span> ${st.trades} · ${st.winPct.toFixed(0)}% · PF ${isFinite(st.pf) ? st.pf.toFixed(2) : 'inf'}<div class="${st.net >= 0 ? 'pos' : 'neg'} small">${money(st.net)}</div></td>`; }).join('');
+    return `<tr><td><label class="sw sm"><input type="checkbox" data-gate="${s.id}" ${gateOn(s.id) ? 'checked' : ''}><span></span></label></td><td><b>${s.title}</b><div class="mut small">live ${E.tfLabel(M[s.id].tf)}${M[s.id].on ? ' · ON' : ''}</div></td>${cells}</tr>`;
+  }).join('');
+  box.querySelectorAll('[data-gate]').forEach((el) => el.addEventListener('change', () => {
+    const id = el.dataset.gate; S.gateOff = (S.gateOff || []).filter((x) => x !== id); if (!el.checked) S.gateOff.push(id); saveAll(); }));
+}
 function exportFile(name, text) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' })); a.download = name; a.click(); }
 function exportCSV() {
   const q = (s) => /[",]/.test(String(s)) ? '"' + String(s).replace(/"/g, '""') + '"' : String(s);
@@ -328,6 +379,8 @@ function bind() {
   document.querySelectorAll('[data-st]').forEach((b) => b.addEventListener('click', () => {
     const k = b.dataset.st; A.ap[k] = Math.min(lim[k][1], Math.max(lim[k][0], A.ap[k] + +b.dataset.d)); A.apply(M); saveAll(); renderAnalyze(); renderMethods(); renderTop();
   }));
+  $('#btRun').addEventListener('click', () => runBacktest(true));
+  document.querySelectorAll('#btPeriod button').forEach((b) => b.addEventListener('click', () => { S.gatePeriod = +b.dataset.l; saveAll(); renderBacktest(); }));
   $('#fill').addEventListener('click', async () => {
     $('#fill').disabled = true; $('#fillNote').textContent = 'Replaying the candles…';
     const n = await A.fill(st.series, (f) => { $('#fillNote').textContent = 'Replaying the candles… ' + Math.round(f * 100) + '%'; });
@@ -341,6 +394,8 @@ async function tick() {
   try {
     await poll();
     await requestBars();
+    await requestHistory();
+    if (!btRunning && (!BTRES || now() - BTRES.runAt > 20 * 3600 || (btDirty && now() - BTRES.runAt > 3600))) setTimeout(() => runBacktest(false), 3000);
     activeSetups = A.step(st.series);
     A.apply(M);
     runMethods();
@@ -349,7 +404,8 @@ async function tick() {
   busy = false;
 }
 window.addEventListener('load', () => {
-  initChart(); bind(); initSettings(); renderMethods(); renderLog(); renderEvents(); renderTop(); renderAnalyze();
+  try { B.build(window.FX_SEED, BTX); } catch (e) { event('History load failed: ' + e.message); }
+  initChart(); bind(); initSettings(); renderMethods(); renderLog(); renderEvents(); renderTop(); renderAnalyze(); renderBacktest();
   showPage(load('page', 'market'));
   if (!S.webhook) { showPage('connect'); setStatus('Set the ntfy webhook URL first'); }
   tick(); setInterval(tick, 15000);
