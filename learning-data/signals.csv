@@ -1,0 +1,26 @@
+Signal time (Dubai),Source,Method,Timeframe,Side,Entry,SL,TP,Status,Why blocked / note,Result,Ended (Dubai),Price move $
+2026-12-14 23:30:27,App,Higher-Low / Lower-High,15M,SELL,3662.28,3673.62,3628.26,BLOCKED,SIGNAL ONLY (Auto Trade OFF),OPEN,,
+2026-12-14 22:40:00,Analyze,EMA 9 Cross,5M,BUY,3672.06,3661.24,3704.52,ANALYZE (blocked by backtest),,SL,2026-12-14 23:32:27,-10.82
+2026-12-14 22:00:00,Analyze,Inside-Bar Breakout,5M,SELL,3660.18,3663.66,3653.22,ANALYZE (blocked by backtest),,SL,2026-12-14 22:10:00,-3.48
+2026-12-14 21:40:00,Analyze,Engulfing Candle,5M,SELL,3663.02,3666.65,3655.76,ANALYZE (blocked by backtest),,SL,2026-12-14 22:25:00,-3.63
+2026-12-14 21:05:00,Analyze,EA Watcher + Gemini,5M,SELL,3663.81,3670.28,3653.03,ANALYZE (blocked by backtest),,SL,2026-12-14 22:35:00,-6.47
+2026-12-14 20:30:00,Analyze,Inside-Bar Breakout,30M,SELL,3662.78,3670.66,3647.03,ANALYZE,,SL,2026-12-14 22:42:11,-7.88
+2026-12-14 20:00:00,Analyze,S/R Bounce Scalp,15M,BUY,3677.54,3672.79,3687.03,ANALYZE (blocked by backtest),,SL,2026-12-14 20:15:00,-4.75
+2026-12-14 19:45:00,Analyze,Inside-Bar Breakout,15M,SELL,3670.81,3676.14,3660.15,ANALYZE (blocked by backtest),,SL,2026-12-14 20:00:00,-5.33
+2026-12-14 19:00:00,Analyze,Simple Breakout,5M,SELL,3678.97,3688.50,3659.92,ANALYZE (blocked by backtest),,TP,2026-12-14 21:10:00,19.05
+2026-12-14 18:40:00,Analyze,S/R Bounce Scalp,5M,BUY,3696.72,3692.49,3705.18,ANALYZE (blocked by backtest),,SL,2026-12-14 18:50:00,-4.23
+2026-12-14 18:30:00,Analyze,EMA 9 Cross,5M,SELL,3694.50,3707.05,3656.85,ANALYZE (blocked by backtest),,TP,2026-12-14 21:15:00,37.65
+2026-12-14 18:15:00,Analyze,Pullback Scalp,15M,SELL,3696.24,3709.28,3683.20,ANALYZE (blocked by backtest),,TP,2026-12-14 18:45:00,13.04
+2026-12-14 18:05:00,Analyze,Pullback Scalp,5M,BUY,3704.13,3696.28,3711.98,ANALYZE (blocked by backtest),,SL,2026-12-14 18:25:00,-7.85
+2026-12-14 18:00:00,Analyze,Pullback Scalp,30M,SELL,3696.24,3714.31,3678.17,ANALYZE (blocked by backtest),,TP,2026-12-14 19:00:00,18.07
+2026-12-14 18:00:00,Analyze,Pullback Scalp,1H,SELL,3683.02,3711.03,3655.01,ANALYZE (blocked by backtest),,TP,2026-12-14 21:00:00,28.01
+2026-12-14 17:45:00,Analyze,Higher-Low / Lower-High,15M,BUY,3707.80,3692.22,3754.53,ANALYZE (blocked by backtest),,SL,2026-12-14 18:30:00,-15.58
+2026-12-14 15:00:00,Analyze,S/R Bounce Scalp,30M,BUY,3686.00,3680.45,3697.10,ANALYZE (blocked by backtest),,TP,2026-12-14 16:00:00,11.10
+2026-12-14 13:30:00,Analyze,Engulfing Candle,30M,SELL,3690.36,3698.21,3674.66,ANALYZE (blocked by backtest),,SL,2026-12-14 16:00:00,-7.85
+2026-12-14 07:00:00,Analyze,Engulfing Candle,1H,SELL,3703.60,3717.18,3676.45,ANALYZE (blocked by backtest),,TP,2026-12-14 14:00:00,27.15
+2026-12-11 10:00:00,Analyze,Engulfing Candle,4H,BUY,3729.70,3642.19,3904.72,ANALYZE (blocked by backtest),,Expired,2026-12-12 14:00:00,1.90
+2026-12-11 02:00:00,Analyze,Momentum Thrust,4H,SELL,3663.30,3761.32,3418.26,ANALYZE (blocked by backtest),,Expired,2026-12-12 06:00:00,-68.30
+2026-12-10 22:00:00,Analyze,Momentum,4H,SELL,3682.90,3808.47,3494.55,ANALYZE,,Expired,2026-12-12 02:00:00,-48.70
+2026-12-10 22:00:00,Analyze,EA Watcher + Gemini,4H,SELL,3682.90,3743.17,3582.45,ANALYZE (blocked by backtest),,Expired,2026-12-12 02:00:00,-48.70
+2026-12-10 06:00:00,Analyze,Pullback Scalp,4H,BUY,3780.50,3709.53,3851.47,ANALYZE (blocked by backtest),,SL,2026-12-10 22:00:00,-70.97
+2026-12-10 02:00:00,Analyze,S/R Bounce Scalp,4H,SELL,3761.10,3834.77,3613.77,ANALYZE (blocked by backtest),,Expired,2026-12-11 06:00:00,97.80
