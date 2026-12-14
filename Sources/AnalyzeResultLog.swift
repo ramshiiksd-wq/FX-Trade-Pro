@@ -74,7 +74,7 @@ final class AnalyzeResultLog {
     @discardableResult
     func add(_ list: [AnalyzeLogEntry]) -> Bool {
         guard !list.isEmpty else { return false }
-        SignalLog.shared.addAnalyze(list)      // 4.7.0: every Analyze result also goes to the Signal log (kept 120 days)
+        SignalJournal.shared.addAnalyze(list)      // 4.7.0: every Analyze result also goes to the Signal log (kept 120 days)
         lock.lock(); defer { lock.unlock() }
         var have = Set(items.map(\.id))
         var added = false

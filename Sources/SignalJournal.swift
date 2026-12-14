@@ -24,8 +24,8 @@ struct SignalRecord: Codable {
     var move: Double = 0         // $ price move at the end (+ = in favour)
 }
 
-final class SignalLog {
-    static let shared = SignalLog()
+final class SignalJournal {
+    static let shared = SignalJournal()
     private let key = "signal_log_v1"
     private let lock = NSLock()
     private var items: [SignalRecord] = []

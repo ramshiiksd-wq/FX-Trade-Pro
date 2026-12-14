@@ -700,7 +700,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     var analyzeRequestsToday: Int = 0
     @Published var bridgeForming: [Int: GoldCandle] = [:]       // forming bar per timeframe, built from the live bid
     @Published var bridgeProvisional: [Int: [GoldCandle]] = [:] // finished forming bars not yet replaced by the bridge's real bars
-    @Published var streamBid: Double = 0 { didSet { if streamBid > 0 && streamBid != oldValue { SignalLog.shared.price(streamBid) } } }   // 4.7.0 signal results
+    @Published var streamBid: Double = 0 { didSet { if streamBid > 0 && streamBid != oldValue { SignalJournal.shared.price(streamBid) } } }   // 4.7.0 signal results
     @Published var streamAsk: Double = 0
     @Published var streamPriceTime: TimeInterval = 0
     @Published var streamCandles: [GoldCandle] = []
@@ -2794,7 +2794,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
         let ok = await executeMT5TradeCore(direction: direction, entry: entry, sl: sl, tp: tp, timeframe: timeframe, isTest: isTest, volume: volume, isSecondLeg: isSecondLeg, account: account, symbolOverride: symbolOverride, strategyTag: strategyTag, layers: layers, lotStep: lotStep, layerMaxLot: layerMaxLot, extras: extras)
         if !isTest && !isSecondLeg {   // 4.7.0 Signal log
             let name = Self.strategyName(strategyTag.isEmpty ? "N" : strategyTag)
-            SignalLog.shared.record(source: "App", method: name, tf: timeframe, side: direction, entry: entry, sl: sl, tp: tp,
+            SignalJournal.shared.record(source: "App", method: name, tf: timeframe, side: direction, entry: entry, sl: sl, tp: tp,
                                     status: ok ? "SENT" : "BLOCKED", reason: ok ? "order sent to MT5" : lastOrderAttempt)
         }
         return ok
@@ -4563,14 +4563,14 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     private func logSignalResult(_ r: String, method: String, tf: String, direction: String, entry: Double, sl: Double, tp: Double) {
         let u = r.uppercased()
         guard u.contains("SIGNAL ONLY") || u.contains("NOT ") || u.contains("SKIP") || u.contains("BLOCK") else { return }
-        SignalLog.shared.record(source: "App", method: method, tf: tf, side: direction, entry: entry, sl: sl, tp: tp, status: "BLOCKED", reason: r)
+        SignalJournal.shared.record(source: "App", method: method, tf: tf, side: direction, entry: entry, sl: sl, tp: tp, status: "BLOCKED", reason: r)
     }
     struct SigCtx { var method: String; var tf: String; var dir: String; var entry: Double; var sl: Double; var tp: Double }
     var sigCtx: SigCtx?
 
     func noteOrderAttempt(_ text: String) {
         if let c = sigCtx, text.uppercased().contains("NOT") || text.lowercased().contains("alert-only") {
-            SignalLog.shared.record(source: "App", method: c.method, tf: c.tf, side: c.dir, entry: c.entry, sl: c.sl, tp: c.tp, status: "BLOCKED", reason: text)
+            SignalJournal.shared.record(source: "App", method: c.method, tf: c.tf, side: c.dir, entry: c.entry, sl: c.sl, tp: c.tp, status: "BLOCKED", reason: text)
         }
         let line = Self.nowString() + " · " + text
         if Thread.isMainThread { lastOrderAttempt = line } else { DispatchQueue.main.async { self.lastOrderAttempt = line } }
@@ -4592,7 +4592,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
             persistTradeFillIds()
             let why = ((m["detail"] as? String) ?? "no reason given").trimmingCharacters(in: .whitespacesAndNewlines)
             noteOrderAttempt("EA REFUSED the order: \(why)")
-            SignalLog.shared.record(source: "EA", method: (m["tag"] as? String).map { Self.strategyName($0) } ?? ((m["strategy"] as? String) ?? "EA"),
+            SignalJournal.shared.record(source: "EA", method: (m["tag"] as? String).map { Self.strategyName($0) } ?? ((m["strategy"] as? String) ?? "EA"),
                                     tf: "", side: (m["direction"] as? String) ?? (m["action"] as? String) ?? "", entry: (m["entry"] as? Double) ?? 0,
                                     sl: (m["sl"] as? Double) ?? 0, tp: (m["tp"] as? Double) ?? 0, status: "EA REJECT", reason: why)
             // FIX: the app counts an order as an open position as soon as ntfy accepts it. If the EA refuses it, free that slot,
