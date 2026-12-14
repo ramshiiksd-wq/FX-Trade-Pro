@@ -231,8 +231,13 @@ struct TradeHistoryCard: View {
         do {
             try store.csv().write(to: csvURL, atomically: true, encoding: .utf8)
             try store.summaryText().write(to: txtURL, atomically: true, encoding: .utf8)
+            // 4.7.0: every signal (sent, blocked + why, EA refused, Analyze) with entry / SL / TP and TP / SL result
+            let sigURL = dir.appendingPathComponent(store.fileName("csv").replacingOccurrences(of: "TradeHistory", with: "Signals"))
+            let sumURL = dir.appendingPathComponent(store.fileName("txt").replacingOccurrences(of: "TradeHistory", with: "Signals"))
+            try SignalLog.shared.csv().write(to: sigURL, atomically: true, encoding: .utf8)
+            try SignalLog.shared.summary().write(to: sumURL, atomically: true, encoding: .utf8)
             exportError = ""
-            share = HistShare(urls: [csvURL, txtURL])
+            share = HistShare(urls: [csvURL, txtURL, sigURL, sumURL])
         } catch { exportError = "Export failed: " + error.localizedDescription }
     }
 
@@ -243,7 +248,7 @@ struct TradeHistoryCard: View {
                 Spacer()
                 Text("\(store.trades.count) trades").font(.caption.bold()).foregroundColor(.gray)
             }
-            Text("Closed trades from MT5 (this EA + manual gold trades): strategy, entry / exit, SL / TP, how it closed, profit, and (EA v3.54+) the best and worst move while open. Export shares a CSV and a summary you can send to Claude to fix the strategies.")
+            Text("Closed trades from MT5 (this EA + manual gold trades): strategy, entry / exit, SL / TP, how it closed, profit, and (EA v3.54+) the best and worst move while open. Export shares a CSV and a summary you can send to Claude to fix the strategies. It also adds the SIGNAL LOG: every signal of every method (sent, or blocked and why), orders the EA refused and the Analyze tab setups, each with entry / SL / TP and whether TP or SL was hit (\(SignalLog.shared.count) signals stored).")
                 .font(.caption2).foregroundColor(.gray)
 
             Picker("Range", selection: $rangeDays) { ForEach(ranges, id: \.1) { Text($0.0).tag($0.1) } }
@@ -260,7 +265,7 @@ struct TradeHistoryCard: View {
                 } label: { Text(store.waiting ? "Waiting for MT5…" : "Get past trades").font(.caption.bold()) }
                     .buttonStyle(.borderedProminent).tint(.yellow).foregroundColor(.black)
                 Button { export() } label: { Text("Export CSV").font(.caption.bold()) }
-                    .buttonStyle(.bordered).disabled(store.trades.isEmpty)
+                    .buttonStyle(.bordered).disabled(store.trades.isEmpty && SignalLog.shared.count == 0)
             }
             Toggle(isOn: $store.autoSync) {
                 VStack(alignment: .leading, spacing: 2) {

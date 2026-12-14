@@ -1,5 +1,14 @@
 # Changes (untested on a device: no Xcode/MT5 available when written)
 
+## 4.7.0 (64): Signal log (every signal, sent or blocked, with why and TP / SL result)
+- Every method's signal is logged: **SENT** (order went to MT5) or **BLOCKED** + the reason (gate red, Auto Trade OFF, max positions,
+  Max SL, conflict, Sniper / Layers rules, …), plus orders the **EA refused** (EA REJECT + reason) and every **Analyze** tab setup.
+- Each app signal is followed with the live price until TP or SL is touched (24 h = Expired), so blocked signals show if they would have won.
+- Trade History → **Export CSV** now also shares Signals_<date>.csv (time, source, method, timeframe, side, entry, SL, TP, status,
+  why blocked, result, ended, price move) and Signals_<date>.txt (TP / SL / TP % per method + status). Kept 120 days.
+- Analyze tab: methods Auto Pick switched ON show as trading (no "blocked by backtest"), same as the order path.
+- App only, EA unchanged (v3.55).
+
 ## 4.6.4 (63): Auto Pick picks the TP leaders per timeframe and takes the trades
 - For each timeframe (5M, 15M, 30M, 1H, 4H) Auto Pick now switches ON the method(s) with the highest TP rate there
   (Min results, Min TP rate, net > 0), sets that timeframe on the card itself. New: **Methods per timeframe** (1-3, default 1).

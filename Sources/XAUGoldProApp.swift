@@ -700,7 +700,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     var analyzeRequestsToday: Int = 0
     @Published var bridgeForming: [Int: GoldCandle] = [:]       // forming bar per timeframe, built from the live bid
     @Published var bridgeProvisional: [Int: [GoldCandle]] = [:] // finished forming bars not yet replaced by the bridge's real bars
-    @Published var streamBid: Double = 0
+    @Published var streamBid: Double = 0 { didSet { if streamBid > 0 && streamBid != oldValue { SignalLog.shared.price(streamBid) } } }   // 4.7.0 signal results
     @Published var streamAsk: Double = 0
     @Published var streamPriceTime: TimeInterval = 0
     @Published var streamCandles: [GoldCandle] = []
@@ -2791,6 +2791,17 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
 
     @MainActor
     func executeMT5Trade(direction: String, entry: Double, sl: Double, tp: Double, timeframe: String = "", isTest: Bool = false, volume: Double? = nil, isSecondLeg: Bool = false, account: String? = nil, symbolOverride: String? = nil, strategyTag: String = "", layers: Int = 1, lotStep: Double = 0, layerMaxLot: Double = 0, extras: [String: Any] = [:]) async -> Bool {
+        let ok = await executeMT5TradeCore(direction: direction, entry: entry, sl: sl, tp: tp, timeframe: timeframe, isTest: isTest, volume: volume, isSecondLeg: isSecondLeg, account: account, symbolOverride: symbolOverride, strategyTag: strategyTag, layers: layers, lotStep: lotStep, layerMaxLot: layerMaxLot, extras: extras)
+        if !isTest && !isSecondLeg {   // 4.7.0 Signal log
+            let name = Self.strategyName(strategyTag.isEmpty ? "N" : strategyTag)
+            SignalLog.shared.record(source: "App", method: name, tf: timeframe, side: direction, entry: entry, sl: sl, tp: tp,
+                                    status: ok ? "SENT" : "BLOCKED", reason: ok ? "order sent to MT5" : lastOrderAttempt)
+        }
+        return ok
+    }
+
+    @MainActor
+    private func executeMT5TradeCore(direction: String, entry: Double, sl: Double, tp: Double, timeframe: String = "", isTest: Bool = false, volume: Double? = nil, isSecondLeg: Bool = false, account: String? = nil, symbolOverride: String? = nil, strategyTag: String = "", layers: Int = 1, lotStep: Double = 0, layerMaxLot: Double = 0, extras: [String: Any] = [:]) async -> Bool {
         // 3.2.40: the morning setups (tags J K Q) are WATCH ONLY until their "Allow trades" switch is ON: refused FIRST, before Power / Auto Trade / gate / cap / test-order checks
         if let why = MorningTrade.orderBlock(tag: strategyTag) { noteOrderAttempt("Order NOT sent: " + why); return false }
         // 3.2.41: global Max SL cap, every method and setup (test orders too). Blocks, never shrinks the SL.
@@ -3875,6 +3886,8 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
 
     // Shared auto-execution: ONE order per selected account, full lot, with SL and the chosen TP (TP1 or TP2).
     func autoExecute(direction: String, tf: String, entry: Double, sl: Double, tp1: Double, tp2: Double, signalTag: String, maxAge: TimeInterval) {
+        sigCtx = SigCtx(method: Self.strategyName(layersMode ? "L" : currentStrategy), tf: tf, dir: direction, entry: entry, sl: sl, tp: tp1)
+        defer { sigCtx = nil }
         // SNIPER ON: standalone mode blocks Normal/Scalp/Bounce auto-orders.
         if sniperMode {
             noteOrderAttempt("\(Self.strategyName(currentStrategy)) \(direction) signal NOT traded: SNIPER is ON and blocks Normal / Scalping / Bounce orders (switch Sniper OFF)")
@@ -4546,7 +4559,19 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
 
     // 3.2.19: one visible line on the Connect tab: what happened to the last order the app or the EA tried.
     @Published var lastOrderAttempt: String = ""
+    // 4.7.0 Signal log: a method's signal that did not become an order (sent ones are logged by executeMT5Trade)
+    private func logSignalResult(_ r: String, method: String, tf: String, direction: String, entry: Double, sl: Double, tp: Double) {
+        let u = r.uppercased()
+        guard u.contains("SIGNAL ONLY") || u.contains("NOT ") || u.contains("SKIP") || u.contains("BLOCK") else { return }
+        SignalLog.shared.record(source: "App", method: method, tf: tf, side: direction, entry: entry, sl: sl, tp: tp, status: "BLOCKED", reason: r)
+    }
+    struct SigCtx { var method: String; var tf: String; var dir: String; var entry: Double; var sl: Double; var tp: Double }
+    var sigCtx: SigCtx?
+
     func noteOrderAttempt(_ text: String) {
+        if let c = sigCtx, text.uppercased().contains("NOT") || text.lowercased().contains("alert-only") {
+            SignalLog.shared.record(source: "App", method: c.method, tf: c.tf, side: c.dir, entry: c.entry, sl: c.sl, tp: c.tp, status: "BLOCKED", reason: text)
+        }
         let line = Self.nowString() + " · " + text
         if Thread.isMainThread { lastOrderAttempt = line } else { DispatchQueue.main.async { self.lastOrderAttempt = line } }
     }
@@ -4567,6 +4592,9 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
             persistTradeFillIds()
             let why = ((m["detail"] as? String) ?? "no reason given").trimmingCharacters(in: .whitespacesAndNewlines)
             noteOrderAttempt("EA REFUSED the order: \(why)")
+            SignalLog.shared.record(source: "EA", method: (m["tag"] as? String).map { Self.strategyName($0) } ?? ((m["strategy"] as? String) ?? "EA"),
+                                    tf: "", side: (m["direction"] as? String) ?? (m["action"] as? String) ?? "", entry: (m["entry"] as? Double) ?? 0,
+                                    sl: (m["sl"] as? Double) ?? 0, tp: (m["tp"] as? Double) ?? 0, status: "EA REJECT", reason: why)
             // FIX: the app counts an order as an open position as soon as ntfy accepts it. If the EA refuses it, free that slot,
             // otherwise the strategy stays "at max open positions" for up to 12 h and no further order is ever sent.
             let nowTs = Date().timeIntervalSince1970
@@ -5168,8 +5196,11 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     }
 
     private func sniperExecute(direction: String, entry: Double, sl: Double, tp: Double, beTriggerUSD: Double, signalTag: String) {
+        sigCtx = SigCtx(method: "LEVEL SCALPER (app sniper)", tf: "5M", dir: direction, entry: entry, sl: sl, tp: tp)
+        defer { sigCtx = nil }
         guard masterPowerOn && isMT5Connected && isAutoTradeEnabled else {
             sniperStatus += " · not sent (Auto Trade OFF)"
+            noteOrderAttempt("SNIPER \(direction) NOT sent: Power / MT5 / Auto Trade OFF")
             return
         }
         guard lastExecutedTags["P"] != signalTag else { return }   // same signal already sent
@@ -5467,6 +5498,11 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
 
     /// Returns what happened right now. Order only when Power + MT5 + Auto Trade + the one-position limit all allow it.
     private func breakoutExecute(direction: String, entry: Double, sl: Double, tp: Double, risk: Double, tf: Int, signalTag: String) -> String {
+        let r = breakoutExecuteCore(direction: direction, entry: entry, sl: sl, tp: tp, risk: risk, tf: tf, signalTag: signalTag)
+        logSignalResult(r, method: "BREAKOUT", tf: BTConfig.tfLabel(tf), direction: direction, entry: entry, sl: sl, tp: tp)
+        return r
+    }
+    private func breakoutExecuteCore(direction: String, entry: Double, sl: Double, tp: Double, risk: Double, tf: Int, signalTag: String) -> String {
         guard isAutoTradeEnabled else { return "SIGNAL ONLY (Auto Trade OFF)" }
         guard isMT5Connected else { return "SIGNAL ONLY (MT5 not connected)" }
         guard lastExecutedTags["H"] != signalTag else { return "already sent" }
@@ -5584,6 +5620,11 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     /// Returns what happened right now. Order only when Power + MT5 + Auto Trade + the Small Trend position limit all allow it.
     /// Never toggles Auto Trade. No layers, no breakeven. The EA enforces its own per-symbol cap for tag E as well.
     private func smallTrendExecute(direction: String, entry: Double, sl: Double, tp: Double, risk: Double, tf: Int, signalTag: String, extras: [String: Any]) -> String {
+        let r = smallTrendExecuteCore(direction: direction, entry: entry, sl: sl, tp: tp, risk: risk, tf: tf, signalTag: signalTag, extras: extras)
+        logSignalResult(r, method: "SMALL TREND", tf: BTConfig.tfLabel(tf), direction: direction, entry: entry, sl: sl, tp: tp)
+        return r
+    }
+    private func smallTrendExecuteCore(direction: String, entry: Double, sl: Double, tp: Double, risk: Double, tf: Int, signalTag: String, extras: [String: Any]) -> String {
         guard isAutoTradeEnabled else { return "SIGNAL ONLY (Auto Trade OFF)" }
         guard isMT5Connected else { return "SIGNAL ONLY (MT5 not connected)" }
         guard lastExecutedTags["E"] != signalTag else { return "already sent" }
@@ -5630,6 +5671,12 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
 
     /// Returns what happened right now. Order only when Power + MT5 + Auto Trade + the position limit all allow it.
     private func proExecute(_ p: ProStrategy, direction: String, entry: Double, sl: Double, tp: Double, risk: Double,
+                            signalTag: String, recordId: UUID) -> String {
+        let r = proExecuteCore(p, direction: direction, entry: entry, sl: sl, tp: tp, risk: risk, signalTag: signalTag, recordId: recordId)
+        logSignalResult(r, method: p.title, tf: "", direction: direction, entry: entry, sl: sl, tp: tp)
+        return r
+    }
+    private func proExecuteCore(_ p: ProStrategy, direction: String, entry: Double, sl: Double, tp: Double, risk: Double,
                             signalTag: String, recordId: UUID) -> String {
         guard isAutoTradeEnabled else { return "SIGNAL ONLY (Auto Trade OFF)" }
         guard isMT5Connected else { return "SIGNAL ONLY (MT5 not connected)" }
@@ -6070,6 +6117,11 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
 
     /// Same order path as Small Trend: Power + MT5 + Auto Trade + position limit + gate; never toggles anything. No breakeven.
     private func newStrategyExecute(_ s: NewStrategy, direction: String, entry: Double, sl: Double, tp: Double, tf: Int, signalTag: String) -> String {
+        let r = newStrategyExecuteCore(s, direction: direction, entry: entry, sl: sl, tp: tp, tf: tf, signalTag: signalTag)
+        logSignalResult(r, method: s.title, tf: BTConfig.tfLabel(tf), direction: direction, entry: entry, sl: sl, tp: tp)
+        return r
+    }
+    private func newStrategyExecuteCore(_ s: NewStrategy, direction: String, entry: Double, sl: Double, tp: Double, tf: Int, signalTag: String) -> String {
         let tag = s.tag
         guard isAutoTradeEnabled else { return "SIGNAL ONLY (Auto Trade OFF)" }
         guard isMT5Connected else { return "SIGNAL ONLY (MT5 not connected)" }
@@ -6489,6 +6541,11 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
 
     /// Same checks as the structure strategies (MorningTrade.decide); never toggles anything.
     private func morningExecute(_ w: WatchSetup, tf: Int, direction: String, entry: Double, sl: Double, tp: Double, signalKey: String, exitTime: TimeInterval) -> String {
+        let r = morningExecuteCore(w, tf: tf, direction: direction, entry: entry, sl: sl, tp: tp, signalKey: signalKey, exitTime: exitTime)
+        logSignalResult(r, method: w.title, tf: BTConfig.tfLabel(tf), direction: direction, entry: entry, sl: sl, tp: tp)
+        return r
+    }
+    private func morningExecuteCore(_ w: WatchSetup, tf: Int, direction: String, entry: Double, sl: Double, tp: Double, signalKey: String, exitTime: TimeInterval) -> String {
         let tag = w.tag
         let m = BTMethod.of(w)
         var i = MorningTrade.Inputs()
@@ -6557,6 +6614,11 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     /// Same order path as the six simple strategies: Power + MT5 + Auto Trade + position limit + backtest gate + conflict check;
     /// never toggles anything. Lot = the method's own lot (or each account's Connect lot). No breakeven.
     private func structExecute(_ x: StructStrategy, direction: String, entry: Double, sl: Double, tp: Double, signalKey: String) -> String {
+        let r = structExecuteCore(x, direction: direction, entry: entry, sl: sl, tp: tp, signalKey: signalKey)
+        logSignalResult(r, method: x.title, tf: "", direction: direction, entry: entry, sl: sl, tp: tp)
+        return r
+    }
+    private func structExecuteCore(_ x: StructStrategy, direction: String, entry: Double, sl: Double, tp: Double, signalKey: String) -> String {
         let tag = x.tag
         let m = BTMethod.of(x)
         guard isAutoTradeEnabled else { return "SIGNAL ONLY (Auto Trade OFF)" }
@@ -9414,6 +9476,7 @@ extension RealtimeGoldEngine {
         }
         for m in BTMethod.allCases {
             if !BacktestGate.gateOn(m) { s.btGateOff.insert(m.rawValue) }
+            if AutoPick.on, NewStrategy.allCases.contains(where: { AutoPick.owned.contains($0.rawValue) && BTMethod.of($0) == m }) { s.btGateOff.insert(m.rawValue) }   // 4.7.0: Auto Pick methods trade without the 1y gate
             s.btLookback[m.rawValue] = BacktestGate.lookback(m)
         }
         return s
