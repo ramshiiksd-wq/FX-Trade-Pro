@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FX Trade · Windows</title>
+<style>
+  :root { --bg:#0b0e14; --card:#141a24; --line:#232c3b; --txt:#e6edf3; --mut:#8b98a9; --gold:#f5c75c; --up:#26a69a; --dn:#ef5350; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:15px/1.4 "Segoe UI", system-ui, sans-serif; user-select:none; }
+  header { display:flex; flex-wrap:wrap; align-items:center; gap:14px; padding:10px 16px; background:#0f141d; border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; }
+  .sym { color:var(--gold); font-weight:700; } #price { font-size:26px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .tg { display:flex; align-items:center; gap:8px; } .on { color:#3fb950; font-weight:700; } .off { color:var(--mut); font-weight:700; }
+  .sw { position:relative; width:52px; height:30px; flex:none; } .sw input { opacity:0; width:0; height:0; }
+  .sw span { position:absolute; inset:0; background:#30363d; border-radius:30px; transition:.2s; cursor:pointer; }
+  .sw span:before { content:""; position:absolute; width:24px; height:24px; left:3px; top:3px; background:#fff; border-radius:50%; transition:.2s; }
+  .sw input:checked + span { background:#2ea043; } .sw input:checked + span:before { transform:translateX(22px); }
+  nav { display:flex; gap:6px; margin-left:auto; } nav button, #tfs button, .btn { background:var(--card); color:var(--txt); border:1px solid var(--line); border-radius:10px; padding:10px 16px; font-size:15px; cursor:pointer; min-height:44px; }
+  nav button.sel, #tfs button.sel { background:var(--gold); color:#111; border-color:var(--gold); font-weight:700; }
+  #status { width:100%; color:var(--mut); font-size:12px; }
+  main { padding:12px 16px; } .page[hidden] { display:none !important; }
+  #trade { display:grid; grid-template-columns: minmax(0,1.6fr) minmax(330px,1fr); gap:14px; }
+  @media (max-width: 1100px), (orientation: portrait) { #trade { grid-template-columns: 1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px; }
+  #tfs { display:flex; gap:6px; margin-bottom:8px; } #chart { height:56vh; min-height:340px; }
+  h3 { margin:0 0 8px; font-size:13px; letter-spacing:.06em; color:var(--gold); }
+  .method { display:flex; align-items:center; gap:8px; padding:8px 4px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  .method.isOn { background:rgba(46,160,67,.07); } .mname { flex:1; min-width:150px; } .mname small { color:var(--mut); }
+  .mstat { color:var(--mut); font-size:12px; } select, input[type=number], input[type=text], input[type=password] { background:#0f141d; color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:8px; font-size:14px; min-height:40px; }
+  .mp input { width:54px; } .mp { color:var(--mut); font-size:12px; }
+  #events { max-height:180px; overflow:auto; font-size:12px; color:var(--mut); }
+  table { width:100%; border-collapse:collapse; font-size:13px; } th, td { padding:6px 8px; border-bottom:1px solid var(--line); text-align:left; white-space:nowrap; }
+  td:nth-child(9) { white-space:normal; max-width:360px; } .buy { color:var(--up); } .sell { color:var(--dn); } tr.sent td:nth-child(8) { color:#3fb950; } tr.blk td:nth-child(8) { color:#d29922; }
+  .resTP { color:var(--up); font-weight:700; } .resSL { color:var(--dn); font-weight:700; }
+  #settings label { display:block; margin:10px 0 4px; color:var(--mut); font-size:13px; } #settings input, #settings select { width:100%; max-width:560px; }
+  .note { color:var(--mut); font-size:12px; margin-top:8px; }
+</style>
+</head>
+<body>
+<header>
+  <div><span class="sym">XAUUSD · GOLD</span> <span id="price">—</span></div>
+  <div class="tg"><label class="sw"><input type="checkbox" id="power"><span></span></label><span id="powerLbl" class="off">POWER OFF</span></div>
+  <div class="tg"><label class="sw"><input type="checkbox" id="auto"><span></span></label><span>Auto Trade</span></div>
+  <nav><button data-page="trade" class="sel">Trade</button><button data-page="signals">Signals</button><button data-page="settings">Settings</button></nav>
+  <div id="status">Starting…</div>
+</header>
+<main>
+  <section id="trade" class="page">
+    <div>
+      <div class="card">
+        <div id="tfs"><button data-tf="5">5M</button><button data-tf="15">15M</button><button data-tf="30">30M</button><button data-tf="60">1H</button><button data-tf="240">4H</button></div>
+        <div id="chart"></div>
+        <div class="note">XM MT5 candles from your EA · Dubai time · lines = active setups of methods ON on this timeframe</div>
+      </div>
+      <div class="card" style="margin-top:14px"><h3>ACTIVITY</h3><div id="events"></div></div>
+    </div>
+    <div class="card"><h3>METHODS · ON / OFF · TIMEFRAME</h3><div id="methods"></div>
+      <div class="note">Same rules as the iPhone app (checked: 15,420 signals, 0 differences). Orders need Power ON + Auto Trade ON. The 1-year backtest gate and Auto Pick come in the next stage.</div></div>
+  </section>
+  <section id="signals" class="page" hidden>
+    <div class="card"><h3>SIGNAL LOG</h3><div style="display:flex;gap:10px;align-items:center;margin-bottom:8px"><span id="logSum"></span><button class="btn" id="export">Export CSV</button></div>
+      <div style="overflow:auto"><table><thead><tr><th>Time (Dubai)</th><th>Method</th><th>TF</th><th>Side</th><th>Entry</th><th>SL</th><th>TP</th><th>Status</th><th>Why</th><th>Result</th></tr></thead><tbody id="logBody"></tbody></table></div></div>
+  </section>
+  <section id="settings" class="page" hidden>
+    <div class="card">
+      <h3>CONNECTION (same as the phone's Connect tab)</h3>
+      <label>ntfy webhook URL</label><input type="text" name="webhook" placeholder="https://ntfy.sh/...">
+      <label>ntfy access token (tk_...)</label><input type="password" name="token">
+      <label>Webhook secret (same as the EA)</label><input type="password" name="secret">
+      <label>MT5 login (optional)</label><input type="text" name="login"><label>MT5 server (optional)</label><input type="text" name="server">
+      <h3 style="margin-top:18px">ORDERS</h3>
+      <label>Account</label><select name="accountType"><option>REAL</option><option>DEMO</option></select>
+      <label>Symbol</label><input type="text" name="symbol"><label>Lot</label><input type="number" name="lot" step="0.01" min="0.01">
+      <label>Max SL ($, 0 = off)</label><input type="number" name="maxSL" step="1" min="0">
+      <div class="note">Saved only on this PC. Keep Power ON on one device only (phone OR this PC). Keep this window open and the PC awake while it trades.</div>
+    </div>
+  </section>
+</main>
+<script src="lightweight-charts.standalone.production.js"></script>
+<script src="config.js" onerror="void 0"></script>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
