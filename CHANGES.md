@@ -1,5 +1,17 @@
 # Changes (untested on a device: no Xcode/MT5 available when written)
 
+## 4.5.0 (58) / Bridge v3.54: trade history export (past + future trades)
+- Signals tab, under the Level Scalper: **TRADE HISTORY** card.
+  - **Get past trades** (7 / 30 / 90 days / 1 year / All): the EA reads MT5's deal history and sends every closed trade of this EA
+    (plus manual gold trades) in TRADEHIST messages (~20 trades each, read-only, max 80 messages a day: InpTradeHistDailyMax).
+  - **Keep adding new trades** (default ON): every 30 min while the app is open it asks for the trades closed since the newest stored one.
+  - **Export CSV**: shares TradeHistory_<date>.csv + a summary .txt (by strategy, by how it closed, by open hour, by side).
+    Columns: position, strategy tag + name, symbol, side, lot, open / close time (Dubai) and price, minutes open, initial SL / TP,
+    SL / TP at close, closed by (SL / TP / EA / MANUAL / STOPOUT), price move, profit, swap, commission, net, WIN / LOSS,
+    best / worst move while open, open hour, weekday.
+  - Best / worst move is recorded by EA v3.54 for trades opened from now on (older trades leave those columns empty).
+- Stored on the phone (merged by MT5 position id); "Clear stored history" deletes only the phone copy.
+
 ## 4.4.1 (57): your own ntfy topic, NEW webhook secret, paid ntfy token and Gemini key are in the code (repository is private)
 - App: topic, the new webhook secret and the paid ntfy access token are the defaults. An app that still has a placeholder or the OLD
   secret saved switches to the new secret on start; an empty ntfy token is filled in. Your own typed values are otherwise kept.

@@ -1748,6 +1748,8 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
         if analyzeMT5Stamp != abarsBefore, newStrategyAnyOn { await newStrategiesPoll() }   // 3.2.35: a just-closed XM bar arrived: evaluate NOW
         if analyzeMT5Stamp != abarsBefore, structAnyOn { await structStrategiesPoll() }     // 3.2.38
         if analyzeMT5Stamp != abarsBefore, morningNeedsPoll { await morningPoll() }         // 3.2.40: morning setups (J K Q) when allowed
+        TradeHistoryStore.shared.ingest(fromNtfy: text)   // 4.5.0: TRADEHIST (closed trades) from bridge v3.54
+        await tradeHistoryAutoSyncIfDue()
         BacktestModel.shared.ingest(fromNtfy: text)   // 3.2.34: BTHIST (M5 history) + BTRES (EA backtest) from bridge v3.42
         if text.contains("BTRES") { DispatchQueue.main.async { self.applyAutoTimeframes(reason: "EA backtest result") } }   // 3.2.40: auto timeframe (EA Watcher rows)
         applyBridgeUpdate(stream)
@@ -5995,6 +5997,39 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
         return await gatedPublish(req)
     }
 
+    /// 4.5.0: asks bridge v3.54 for the closed trades from `from` (UTC s, 0 = all history); the EA answers with TRADEHIST messages.
+    /// Read-only (no order), through the same publish gate as every other message.
+    @MainActor
+    func requestTradeHistory(from: TimeInterval) async -> Bool {
+        guard masterPowerOn else { return false }
+        let now = Date().timeIntervalSince1970
+        guard now >= publishPausedUntil else { return false }
+        let commandURL = normalizedWebhookURL()
+        guard !commandURL.isEmpty, let url = URL(string: commandURL) else { return false }
+        var req = URLRequest(url: url)
+        applyNtfyAuth(&req)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 8
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("min", forHTTPHeaderField: "Priority")
+        req.setValue("no", forHTTPHeaderField: "Firebase")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["action": "TRADEHIST", "source": "APP", "from": Int(max(0, from)), "ts": Int(now)])
+        let ok = await gatedPublish(req)
+        if ok { lastStreamPoll = 0 }   // read the answer at the next poll
+        return ok
+    }
+
+    /// 4.5.0 "Keep adding new trades": every 30 min while the app is open, ask for trades closed since the newest stored one.
+    @MainActor
+    func tradeHistoryAutoSyncIfDue() async {
+        let store = TradeHistoryStore.shared
+        guard store.autoSync, !store.trades.isEmpty, UIApplication.shared.applicationState == .active else { return }
+        let now = Date().timeIntervalSince1970
+        guard now - store.lastAutoRequest >= 30 * 60 else { return }
+        store.lastAutoRequest = now
+        _ = await requestTradeHistory(from: store.newestCloseUtc + 1)
+    }
+
     static func dubaiTimeString(_ d: Date) -> String {
         let f = DateFormatter()
         f.timeZone = TimeZone(identifier: "Asia/Dubai")
@@ -8011,6 +8046,7 @@ struct RealtimeSignalsTab: View {
                     }
 
                     LevelScalperCard(engine: engine)   // 4.1.0: EA-side Level Scalper (tag P)
+                    TradeHistoryCard(engine: engine)   // 4.5.0: closed-trade history + CSV export (bridge v3.54)
                     NewStrategyCards(engine: engine)   // 3.2.39: Momentum, Volume spike, Simple Breakout, EMA9 cross (moved from the Pro tab, same switches)
 
                     modeCard(

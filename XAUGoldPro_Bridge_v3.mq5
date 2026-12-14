@@ -3,7 +3,7 @@
 //|                                  Copyright 2026, XAUGoldPro App  |
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, XAUGoldPro"
-#property version   "3.53"
+#property version   "3.54"
 #property strict
 
 #include <Trade\Trade.mqh>
@@ -112,6 +112,8 @@ input bool     InpBtHistSend          = true;    // v3.42: send closed M5 bars o
 input int      InpBtPushMinutes       = 240;     // v3.42: backtest interval: 60, 240 or 1440 min (app "Auto-run" overrides via AI_CONFIG btPushMin)
 input int      InpBtHistDailyMax      = 40;      // v3.42: max BTHIST messages per day (inside the InpPublishBudget gate; 1 message per 10 s at most)
 input bool     InpLiveBars            = true;    // v3.43: push the just-closed bars of the timeframes the app asks for (LIVEBARS lease) right at the candle close, so the six app strategies see XM bars within seconds
+input bool     InpTradeHistSend       = true;    // v3.54: answer the app's TRADEHIST request with your closed trades (Trade history export). Read-only
+input int      InpTradeHistDailyMax   = 80;      // v3.54: max TRADEHIST messages per day (about 20 trades each; inside the InpPublishBudget gate)
 input int      InpLiveBarsDailyMax    = 100;     // v3.43: max LIVEBARS messages per day (one per bar-close moment; inside the InpPublishBudget gate on ntfy.sh)
 
 //--- v3.12: LIMIT entry at the app's exact entry price (all strategies: N / S / B / L incl. Fast Layers)
@@ -290,6 +292,10 @@ void     StApplyConfigFromJson(string json);
 void     BtInit();
 void     BtTick();
 void     BtHistHandleRequest(string json);
+// v3.54 trade history export (defined at the end of the file)
+void     ThHandleRequest(string json);
+void     ThTick();
+void     ThTrackTick();
 void     BtApplyConfigFromJson(string json);
 bool     BtGateAllowsLb(int tf, string &why);
 bool     BtGateAllowsAi(ENUM_TIMEFRAMES tf, string &why);
@@ -648,6 +654,7 @@ void BridgeTimerTick()
    StManageBE();                        // v3.38 Small Trend breakeven (default OFF)
    PkManageBE();                        // v3.48 Backtest Picks breakeven (beR from the app's order)
    EgMetaPrune();
+   ThTick();                            // v3.54 trade history export (max 1 message per tick, only after a TRADEHIST request)
 }
 
 void OnTick()
@@ -659,6 +666,7 @@ void OnTick()
    StManageBE();
    PkManageBE();
    ScalpTick();                         // v3.49 (self-throttled to 250 ms)
+   ThTrackTick();                       // v3.54 best / worst price move of every open EA trade (for the history export)
 }
 
 //+------------------------------------------------------------------+
@@ -819,6 +827,13 @@ void ProcessSignalPayload(string json)
    }
 
    // v3.42: the app's daily backtest asks for M5 bars it is missing (harmless, read-only, unsigned like ANALYZE)
+   // v3.54: the app's Trade history export asks for closed trades from "from" (UTC s, 0 = all). Read-only, unsigned like BTHIST
+   if(action == "TRADEHIST")
+   {
+      ThHandleRequest(json);
+      return;
+   }
+
    if(action == "BTHIST")
    {
       BtHistHandleRequest(json);
@@ -8459,4 +8474,202 @@ void HrCloseTick()
       }
       if(tried) g_hrLastClose[i] = TimeGMT();
    }
+}
+
+
+//+------------------------------------------------------------------+
+//| v3.54 TRADE HISTORY EXPORT (app: Trade history card)              |
+//| TRADEHIST {"from": UTC s, 0 = all}: the EA reads MT5's deal       |
+//| history and sends every closed position (this EA's magic + manual |
+//| gold trades) in TRADEHIST messages of ~20 trades. Read-only.      |
+//| Row: posId,tag,symbol,side,lot,openUtc,openPx,closeUtc,closePx,   |
+//|      sl0,tp0,slEnd,tpEnd,profit,swap,commission,reason,magic,     |
+//|      maxProfitUsdPx,maxDrawUsdPx   (rows separated by ";")        |
+//| maxProfit / maxDraw = best / worst price move in $ while open,    |
+//| recorded from v3.54 on (older trades: empty).                     |
+//+------------------------------------------------------------------+
+long     g_thFrom = -1;             // queued request start (UTC s); -1 = nothing queued
+int      g_thIdx = 0;               // next row of the current request
+int      g_thReq = 0, g_thSeq = 0;
+datetime g_thLastSent = 0;
+int      g_thDay = -1, g_thCount = 0;
+ulong    g_thTrackMs = 0;
+#define  TH_EXC_FILE "XAUGoldPro_excursions.csv"
+
+void ThHandleRequest(string json)
+{
+   if(!InpTradeHistSend) return;
+   long from = (long)ExtractJsonDouble(json, "from");
+   if(from < 0) from = 0;
+   g_thFrom = from; g_thIdx = 0; g_thReq++; g_thSeq = 0;
+   Print("TRADEHIST: the app asked for closed trades", (from > 0 ? " from " + TimeToString((datetime)from, TIME_DATE | TIME_MINUTES) + " UTC" : " (all history)"));
+}
+
+// best / worst move of every open position of this EA (or manual gold), kept in global variables while open,
+// written to TH_EXC_FILE once the position is gone so the export can add them
+void ThTrackTick()
+{
+   ulong nowMs = GetTickCount64();
+   if(nowMs - g_thTrackMs < 500) return;
+   g_thTrackMs = nowMs;
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong tk = PositionGetTicket(i);
+      if(tk == 0) continue;
+      ulong mg = (ulong)PositionGetInteger(POSITION_MAGIC);
+      string sym = PositionGetString(POSITION_SYMBOL);
+      if(mg != InpMagicNumber && !(mg == 0 && SymbolIsGold(sym))) continue;
+      bool buy = (PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY);
+      double op = PositionGetDouble(POSITION_PRICE_OPEN);
+      double px = buy ? SymbolInfoDouble(sym, SYMBOL_BID) : SymbolInfoDouble(sym, SYMBOL_ASK);
+      if(op <= 0 || px <= 0) continue;
+      double mv = buy ? px - op : op - px;
+      string kU = "XAUGoldPro_MFE_" + IntegerToString((long)tk), kD = "XAUGoldPro_MAE_" + IntegerToString((long)tk);
+      double u = GlobalVariableCheck(kU) ? GlobalVariableGet(kU) : 0.0;
+      double d = GlobalVariableCheck(kD) ? GlobalVariableGet(kD) : 0.0;
+      if(!GlobalVariableCheck(kU) || mv > u) GlobalVariableSet(kU, MathMax(mv, u));
+      if(!GlobalVariableCheck(kD) || -mv > d) GlobalVariableSet(kD, MathMax(-mv, d));
+   }
+   // closed positions: move their numbers to the file (checked every 10 s)
+   static ulong lastFlush = 0;
+   if(nowMs - lastFlush < 10000) return;
+   lastFlush = nowMs;
+   int n = GlobalVariablesTotal();
+   string done[]; int nd = 0;
+   for(int i = 0; i < n; i++)
+   {
+      string name = GlobalVariableName(i);
+      if(StringFind(name, "XAUGoldPro_MFE_") != 0) continue;
+      ulong tk = (ulong)StringToInteger(StringSubstr(name, 15));
+      if(tk == 0 || PositionSelectByTicket(tk)) continue;
+      ArrayResize(done, nd + 1); done[nd++] = IntegerToString((long)tk);
+   }
+   if(nd == 0) return;
+   int fh = FileOpen(TH_EXC_FILE, FILE_READ | FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_COMMON);
+   if(fh == INVALID_HANDLE) return;
+   FileSeek(fh, 0, SEEK_END);
+   for(int k = 0; k < nd; k++)
+   {
+      string kU = "XAUGoldPro_MFE_" + done[k], kD = "XAUGoldPro_MAE_" + done[k];
+      FileWriteString(fh, done[k] + "," + DoubleToString(GlobalVariableGet(kU), 2) + "," + DoubleToString(GlobalVariableGet(kD), 2) + "\n");
+      GlobalVariableDel(kU); GlobalVariableDel(kD);
+   }
+   FileClose(fh);
+}
+
+void ThLoadExcursions(long &ids[], double &up[], double &dn[])
+{
+   ArrayResize(ids, 0); ArrayResize(up, 0); ArrayResize(dn, 0);
+   int fh = FileOpen(TH_EXC_FILE, FILE_READ | FILE_TXT | FILE_ANSI | FILE_COMMON);
+   if(fh == INVALID_HANDLE) return;
+   int n = 0;
+   while(!FileIsEnding(fh))
+   {
+      string ln = FileReadString(fh);
+      string f[];
+      if(StringSplit(ln, ',', f) < 3) continue;
+      ArrayResize(ids, n + 1); ArrayResize(up, n + 1); ArrayResize(dn, n + 1);
+      ids[n] = StringToInteger(f[0]); up[n] = StringToDouble(f[1]); dn[n] = StringToDouble(f[2]); n++;
+   }
+   FileClose(fh);
+}
+
+string ThReason(long r)
+{
+   if(r == DEAL_REASON_SL) return "SL";
+   if(r == DEAL_REASON_TP) return "TP";
+   if(r == DEAL_REASON_SO) return "STOPOUT";
+   if(r == DEAL_REASON_EXPERT) return "EA";
+   if(r == DEAL_REASON_CLIENT || r == DEAL_REASON_MOBILE || r == DEAL_REASON_WEB) return "MANUAL";
+   return "OTHER";
+}
+
+// One message per call at most.
+void ThTick()
+{
+   if(!InpTradeHistSend || g_thFrom < 0) return;
+   datetime now = TimeGMT();
+   MqlDateTime dt; TimeToStruct(now, dt);
+   if(dt.day_of_year != g_thDay) { g_thDay = dt.day_of_year; g_thCount = 0; }
+   if(now < g_pubPauseTo) return;
+   if(now - g_thLastSent < 3) return;
+   if(g_thCount >= InpTradeHistDailyMax) { Print("TRADEHIST stopped: daily cap ", InpTradeHistDailyMax, " reached (InpTradeHistDailyMax). Ask again tomorrow or raise it."); g_thFrom = -1; return; }
+   if(StreamSharesPollLimit() && g_tokens < 15.0) return;              // order polling first
+
+   long fromSrv = (g_thFrom > 0 ? BtUtcToServer(g_thFrom) : 0);
+   if(!HistorySelect((datetime)(fromSrv > 400 * 86400 ? fromSrv - 400 * 86400 : 0), TimeTradeServer() + 86400)) return;
+   int total = HistoryDealsTotal();
+   // entries first (position id -> entry deal)
+   long inPos[]; ulong inDeal[]; int ni = 0;
+   for(int i = 0; i < total; i++)
+   {
+      ulong d = HistoryDealGetTicket(i);
+      long e = HistoryDealGetInteger(d, DEAL_ENTRY);
+      if(e != DEAL_ENTRY_IN) continue;
+      ArrayResize(inPos, ni + 1); ArrayResize(inDeal, ni + 1);
+      inPos[ni] = HistoryDealGetInteger(d, DEAL_POSITION_ID); inDeal[ni] = d; ni++;
+   }
+   long exId[]; double exUp[], exDn[];
+   ThLoadExcursions(exId, exUp, exDn);
+
+   string rows = ""; int row = 0, put = 0; bool full = false;
+   for(int i = 0; i < total; i++)
+   {
+      ulong d = HistoryDealGetTicket(i);
+      long e = HistoryDealGetInteger(d, DEAL_ENTRY);
+      if(e != DEAL_ENTRY_OUT && e != DEAL_ENTRY_OUT_BY && e != DEAL_ENTRY_INOUT) continue;
+      string sym = HistoryDealGetString(d, DEAL_SYMBOL);
+      ulong mg = (ulong)HistoryDealGetInteger(d, DEAL_MAGIC);
+      if(mg != InpMagicNumber && !(mg == 0 && SymbolIsGold(sym))) continue;
+      long closeUtc = BtServerToUtc((long)HistoryDealGetInteger(d, DEAL_TIME));
+      if(closeUtc < g_thFrom) continue;
+      if(row++ < g_thIdx) continue;                                   // already sent in this request
+      long pos = HistoryDealGetInteger(d, DEAL_POSITION_ID);
+      ulong din = 0;
+      for(int k = 0; k < ni; k++) if(inPos[k] == pos) { din = inDeal[k]; break; }
+      int digits = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS); if(digits <= 0) digits = 2;
+      // the closing deal is the opposite side of the position
+      string side = (HistoryDealGetInteger(d, DEAL_TYPE) == DEAL_TYPE_SELL ? "BUY" : "SELL");
+      string tag = "";
+      long openUtc = 0; double openPx = 0, sl0 = 0, tp0 = 0;
+      if(din > 0)
+      {
+         tag = TagFromComment(HistoryDealGetString(din, DEAL_COMMENT));
+         if(tag == "" && HistoryDealGetInteger(din, DEAL_MAGIC) == 0) tag = "MANUAL";
+         openUtc = BtServerToUtc((long)HistoryDealGetInteger(din, DEAL_TIME));
+         openPx = HistoryDealGetDouble(din, DEAL_PRICE);
+         sl0 = HistoryDealGetDouble(din, DEAL_SL); tp0 = HistoryDealGetDouble(din, DEAL_TP);
+      }
+      else if(mg == 0) tag = "MANUAL";
+      string up = "", dn = "";
+      for(int k = ArraySize(exId) - 1; k >= 0; k--) if(exId[k] == pos) { up = DoubleToString(exUp[k], 2); dn = DoubleToString(exDn[k], 2); break; }
+      string item = IntegerToString(pos) + "," + tag + "," + sym + "," + side + "," + DoubleToString(HistoryDealGetDouble(d, DEAL_VOLUME), 2) + "," +
+                    IntegerToString(openUtc) + "," + DoubleToString(openPx, digits) + "," + IntegerToString(closeUtc) + "," +
+                    DoubleToString(HistoryDealGetDouble(d, DEAL_PRICE), digits) + "," + DoubleToString(sl0, digits) + "," + DoubleToString(tp0, digits) + "," +
+                    DoubleToString(HistoryDealGetDouble(d, DEAL_SL), digits) + "," + DoubleToString(HistoryDealGetDouble(d, DEAL_TP), digits) + "," +
+                    DoubleToString(HistoryDealGetDouble(d, DEAL_PROFIT), 2) + "," + DoubleToString(HistoryDealGetDouble(d, DEAL_SWAP), 2) + "," +
+                    DoubleToString(HistoryDealGetDouble(d, DEAL_COMMISSION) + HistoryDealGetDouble(d, DEAL_FEE), 2) + "," +
+                    ThReason(HistoryDealGetInteger(d, DEAL_REASON)) + "," + IntegerToString((long)mg) + "," + up + "," + dn;
+      if(StringLen(rows) + StringLen(item) + 1 > 3400) { full = true; break; }
+      rows += (put == 0 ? "" : ";") + item;
+      put++;
+   }
+   bool last = !full;
+   g_thSeq++;
+   string js = "{\"source\":\"MT5\",\"type\":\"TRADEHIST\",\"req\":" + IntegerToString(g_thReq) + ",\"seq\":" + IntegerToString(g_thSeq) +
+               ",\"from\":" + IntegerToString(g_thFrom) + ",\"n\":" + IntegerToString(put) + ",\"last\":" + (last ? "true" : "false") +
+               ",\"cur\":\"" + AccountInfoString(ACCOUNT_CURRENCY) + "\",\"rows\":\"" + rows + "\"}";
+   char post[], result[];
+   string resHeaders;
+   string headers = "Content-Type: application/json\r\nPriority: min\r\nFirebase: no\r\nTags: ledger\r\n";
+   StringToCharArray(js, post, 0, StringLen(js), CP_UTF8);
+   int res = PubPost(PUB_STATUS, "TRADEHIST", BtResUrl(), headers, 4000, post, result, resHeaders);
+   g_thLastSent = now;
+   if(res == 200)
+   {
+      g_thCount++;
+      g_thIdx += put;
+      if(last) { Print("TRADEHIST done: ", g_thIdx, " closed trades sent"); g_thFrom = -1; }
+   }
+   else if(res != -2) { Print("TRADEHIST publish failed (HTTP ", res, ")"); g_thSeq--; }
 }
