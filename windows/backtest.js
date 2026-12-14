@@ -247,6 +247,13 @@
         const tr = r.trades.map((t) => ({ side: t.side, entryTime: t.entryTime, entry: t.entry, exitTime: t.exitTime, exit: t.exit, reason: t.reason }));
         rows.push({ m: x.id, tf: x.tf, by: stats(tr, endT), trades: tr.length }); }
     }
+    if (root.FXW && opts && opts.morning) {   // morning setups on every timeframe (WatchOnly.backtestTrades: M5 path, each bar's spread)
+      const WO = root.FXW; const m5 = []; for (let i = 0; i < h.n; i++) m5.push({ t: h.t[i], o: h.o[i], h: h.h[i], l: h.l[i], c: h.c[i], v: h.v[i] });
+      const h1 = WO.h1From(m5);
+      for (const w of WO.LIST) for (const tf of WO.CFG.tfs) { const r = WO.run(w.id, tf, m5, h1, (k) => k < h.n ? h.sp[k] : 0.30);
+        const tr = r.trades.map((t) => ({ side: t.side, entryTime: t.entryTime, entry: t.entry, exitTime: t.exitTime, exit: t.exit, reason: t.reason }));
+        rows.push({ m: 'm_' + w.id, tf, by: stats(tr, endT), trades: tr.length }); }
+    }
     if (root.FXP && opts && opts.pro) {
       let cfrom = 0; while (cfrom < h.n && h.t[cfrom] < endT - (days + 3 + 100) * 86400) cfrom++;
       const cmk = market(h, cfrom);

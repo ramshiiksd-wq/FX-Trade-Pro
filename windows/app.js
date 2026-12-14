@@ -19,10 +19,11 @@ const S = Object.assign({
 }, load('settings', {}));
 ['webhook', 'token', 'secret'].forEach((k) => { if (!S[k] && CFG[k]) S[k] = CFG[k]; });
 const CL = window.FXC;
-const PR = window.FXP; const SX = window.FXS;
+const PR = window.FXP; const SX = window.FXS; const WO = window.FXW;
 const ALL = E.STRATS.concat(CL.METHODS.map((c) => ({ id: c.id, title: c.title, tag: c.tag, tfs: c.tfs, variants: [], defaults: { defaultTF: c.defTF }, classic: c })))
   .concat(PR.LIST.map((p) => ({ id: p.id, title: 'Pro · ' + p.title, tag: 'X', tfs: [p.tf], variants: [], defaults: { defaultTF: p.tf }, pro: p })))
-  .concat(SX.LIST.map((x) => ({ id: x.id, title: x.title, tag: x.tag, tfs: [x.tf], variants: [], defaults: { defaultTF: x.tf }, struct: x })));
+  .concat(SX.LIST.map((x) => ({ id: x.id, title: x.title, tag: x.tag, tfs: [x.tf], variants: [], defaults: { defaultTF: x.tf }, struct: x })))
+  .concat(WO.LIST.map((w) => ({ id: 'm_' + w.id, title: 'Morning · ' + w.title, tag: w.tag, tfs: WO.CFG.tfs, variants: [], defaults: { defaultTF: w.tf }, morning: w })));
 const M = load('methods', {});                      // id -> {on, tf, variant, maxPos}
 for (const s of ALL) M[s.id] = Object.assign({ on: false, tf: s.defaults.defaultTF, variant: 0, maxPos: 1, status: '', hours: s.tag === '2' ? 1 : 0, hStart: 240, hEnd: 660 }, M[s.id] || {});
 const MEM = load('mem', {});
@@ -159,7 +160,7 @@ async function runBacktest(manual) {
   if (btRunning) return; btRunning = true;
   try {
     if (btDirty || !B.h) { B.build(window.FX_SEED, BTX); btDirty = false; save('bt_extra', BTX); }
-    const r = await B.runAll((id) => M[id].variant, 365, (f) => { const e = $('#btProg'); if (e) e.textContent = 'Running… ' + Math.round(f * 100) + '%'; }, { classic: CS, pro: CS, struct: true });
+    const r = await B.runAll((id) => M[id].variant, 365, (f) => { const e = $('#btProg'); if (e) e.textContent = 'Running… ' + Math.round(f * 100) + '%'; }, { classic: CS, pro: CS, struct: true, morning: true });
     if (r) { BTRES = r; save('bt_res', BTRES); event(`Backtest done: history to ${fmtT(r.dataEnd)}`); }
   } catch (e) { event('Backtest error: ' + e.message); }
   btRunning = false; renderBacktest();
@@ -235,6 +236,7 @@ function runMethods() {
   runClassic();
   runPro();
   runStruct();
+  runMorning();
   updateResults();
 }
 /** M5 candles for the Pro setups: the stored M5 history (seed + EA BTHIST) followed by the EA's live 5M candles, last 1499. */
@@ -299,6 +301,45 @@ async function runStruct() {
       m.status = r.open ? `in a ${r.open.side > 0 ? 'BUY' : 'SELL'} since ${E.dubaiHM(r.open.signalOpen + sec)}${r.pendingExit ? ' · exit at the next open' : ''}` : `watching ${E.tfLabel(x.tf)} · last candle ${E.dubaiHM(last.t + sec)}`;
     }
   } finally { structBusy = false; }
+}
+// Morning setups J K Q: ON = "Allow trades" (OFF by default = watch only, the status still shows the signal). No TP (far backstop 10 x stop);
+// the time exit is a signed CLOSE_TAG at the setup's exit time, retried once a minute for up to 1 hour.
+let morningBusy = false;
+async function runMorning() {
+  if (morningBusy) return; morningBusy = true;
+  try {
+    const T = now(); const MS = CST.__morning || (CST.__morning = {});
+    for (const s of ALL.filter((x) => x.morning)) {            // 1) time exits of positions this PC opened
+      const p = MS[s.tag]; if (!p || !p.pos || p.pos.closed || T < p.pos.exitTime) continue;
+      if (p.try && T - p.try.last < 60) continue; const first = p.try ? p.try.first : T; p.try = { first, last: T };
+      const ok = await closeTag(s.tag, p.pos.side);
+      if (ok || T - first >= 3600) { p.pos.closed = true; p.try = null; }
+      event(`${s.title} time exit · CLOSE_TAG ${ok ? 'sent' : (T - first >= 3600 ? 'GAVE UP after 1 h: close it in MT5 yourself' : 'failed, retry in 1 min')}`);
+    }
+    const m5 = (st.series[5] || []).filter((x) => x.t + 300 <= T + 5); const h1all = (structSeries()[60]) || (st.series[60] || []);
+    const h1 = h1all.filter((x) => x.t + 3600 <= T + 5);
+    for (const s of ALL.filter((x) => x.morning)) {
+      const m = M[s.id]; const w = s.morning;
+      if (m5.length <= 40 || h1.length <= 20) { m.status = 'waiting for XM M5 / H1 candles'; continue; }
+      const r = WO.run(w.id, m.tf, m5, h1); let sig = null;
+      if (r.pending) sig = { side: r.pending.side, ref: r.pending.ref, sl: r.pending.sl, so: r.pending.signalOpen, endT: r.pending.endTime, note: r.pending.note };
+      else if (r.open) sig = { side: r.open.side, ref: r.open.entry, sl: r.open.sl, so: r.open.signalOpen, endT: r.open.endTime, note: r.open.note };
+      if (!sig) { m.status = r.watching; continue; }
+      const key = `${w.id}|${m.tf}|${sig.so}|${sig.side}`; const p = MS[s.tag] || (MS[s.tag] = {});
+      const at = sig.so + m.tf * 60;
+      if (p.sent === key || p.alerted === key || T - at > 900 || T >= sig.endT) { m.status = r.watching; continue; }
+      p.alerted = key;
+      const dir = sig.side > 0 ? 'BUY' : 'SELL';
+      if (!m.on) { m.status = `WATCH ONLY: ${dir} signal (${sig.note}) · switch ON to allow trades`; logSignal({ id: uuid(), t: at, method: s.title, tag: s.tag, tf: E.tfLabel(m.tf), side: dir, entry: sig.ref, sl: sig.sl,
+        tp: Math.round((sig.ref + sig.side * 2 * Math.abs(sig.ref - sig.sl)) * 100) / 100, reason: sig.note, status: 'BLOCKED', why: "WATCH ONLY (Allow trades is OFF)", result: 'OPEN', mid: s.id, tfMin: m.tf }); continue; }
+      const live = st.bid; const risk = Math.abs(sig.ref - sig.sl);
+      if (!(live > 0) || !(sig.side * (live - sig.sl) > 0 && Math.abs(live - sig.ref) <= Math.max(risk, 6))) { m.status = `skipped: price ${live.toFixed(2)} too far from the signal price ${sig.ref.toFixed(2)}`; continue; }
+      const slR = Math.round(sig.sl * 100) / 100; const tp = Math.round((live + sig.side * WO.CFG.backstopR * Math.abs(live - slR)) * 100) / 100;
+      const ok = await onSignal(s, m, { side: sig.side, entry: Math.round(live * 100) / 100, sl: slR, tp, reason: sig.note + ' · time exit' }, { t: sig.so }, true, 900);
+      if (ok) { p.sent = key; p.pos = { side: sig.side, exitTime: sig.endT, closed: false }; p.try = null; }
+      m.status = `${dir} · ${ok ? 'sent, time exit ' + E.dubaiHM(sig.endT) : 'not sent (see Signal log)'}`;
+    }
+  } finally { morningBusy = false; }
 }
 function runPro() {
   const on = ALL.filter((x) => x.pro && M[x.id].on); if (!on.length) return;
