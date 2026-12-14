@@ -165,6 +165,47 @@
   };
   BT.market = market;
 
+  // ---------- Pro setups (BTProRunner: last 1499 closed M5, M15 / H1 of the same window, H4 filter, $30 cap, proRR, BE at +1R) ----------
+  BT.replayPro = function (h, mk, id, cfg, from, to, maxPos) {
+    const P = root.FXP; const m5 = mk.tf[5], m15 = mk.tf[15], h1 = mk.tf[60]; const off = mk.from;
+    const st = { fired: [] }; let open = [], queued = []; const trades = []; const end = Math.min(to, h.n - 1);
+    const meta = P.LIST.find((x) => x.id === id);
+    let i15 = 0, i60 = 0, h4Key = -1, h4 = 0;
+    for (let j = from; j < end; j++) {
+      const t0 = h.t[j], sp = h.sp[j], T = t0 + 300; const live = Math.abs(h.t[j + 1] - T) < 1 ? h.o[j + 1] : 0;
+      for (const o of queued) open.push({ side: o.side, entryTime: t0, entry: o.side > 0 ? h.o[j] + sp : h.o[j], sl: o.sl, tp: o.tp, bt: o.be, beMoved: false, until: t0 + o.age, track: true });
+      queued = []; const still = [];
+      for (const q of open) {
+        const bl = h.l[j], bh = h.h[j], al = h.l[j] + sp, ah = h.h[j] + sp; const hsl = q.side > 0 ? bl <= q.sl : ah >= q.sl, htp = q.side > 0 ? bh >= q.tp : al <= q.tp;
+        if (hsl) { trades.push({ side: q.side, entryTime: q.entryTime, entry: q.entry, exitTime: t0, exit: q.side > 0 ? Math.min(q.sl, h.o[j]) : Math.max(q.sl, h.o[j] + sp), reason: q.beMoved ? 'BE' : 'SL' }); continue; }
+        if (htp) { trades.push({ side: q.side, entryTime: q.entryTime, entry: q.entry, exitTime: t0, exit: q.side > 0 ? Math.max(q.tp, h.o[j]) : Math.min(q.tp, h.o[j] + sp), reason: 'TP' }); continue; }
+        if (t0 + 300 - q.entryTime > MAX_HOLD) { trades.push({ side: q.side, entryTime: q.entryTime, entry: q.entry, exitTime: t0 + 300, exit: q.side > 0 ? h.c[j] : h.c[j] + sp, reason: 'END' }); continue; }
+        if (q.track && t0 + 300 > q.until) q.track = false;
+        if (!q.beMoved) { const best = q.side > 0 ? bh - q.entry : q.entry - al; if (q.bt > 0 && best >= q.bt) { q.beMoved = true; q.sl = q.entry; } }
+        still.push(q);
+      }
+      open = still;
+      if (!E.marketClosed(T + 1) && !(meta.tf === 15 && T % 900 >= 1)) {
+        const k = j - off + 1; const w5 = m5.slice(Math.max(0, k - 1499), k);
+        if (w5.length >= 130) {
+          const first = w5[0].t;
+          while (i15 < m15.length && m15[i15].t + 900 <= T + 0.5) i15++; while (i60 < h1.length && h1[i60].t + 3600 <= T + 0.5) i60++;
+          const s15 = m15.slice(Math.max(0, i15 - 520), i15).filter((x) => x.t >= first - 0.5);
+          const s60 = h1.slice(Math.max(0, i60 - 140), i60).filter((x) => x.t >= first - 0.5);
+          const hk = Math.floor(T / 3600); if (hk !== h4Key) { h4Key = hk; h4 = classicBiases(mk, T).h4; }   // H4 bias changes at most once an hour
+          const r = P.step(id, st, { m5: w5, m15: s15, h1: s60 }, live, h4, cfg.proRR || 2, T + 1);
+          if (r && !r.skip) {
+            const openCount = open.filter((p) => p.track && T <= p.until).length + queued.length;
+            if (openCount < maxPos) queued.push({ side: r.side, sl: r.sl, tp: r.tp, be: cfg.beEnabled ? r.risk : 0, age: 8 * 3600 });
+          }
+        }
+      }
+      if (live === 0) queued = [];
+    }
+    for (const q of open) trades.push({ side: q.side, entryTime: q.entryTime, entry: q.entry, exitTime: h.t[end - 1] + 300, exit: q.side > 0 ? h.c[end - 1] : h.c[end - 1] + h.sp[end - 1], reason: 'END' });
+    return trades;
+  };
+
   function stats(trades, endT) {
     const out = {};
     for (const L of BT.LOOKBACKS) { const from = endT - L * 86400; const s = { trades: 0, wins: 0, gw: 0, gl: 0 };
@@ -195,6 +236,15 @@
       for (const meth of root.FXC.METHODS) for (const tf of meth.tfs) {
         const tr = BT.replayClassic(h, cmk, meth, tf, opts.classic, start, h.n, 1);
         rows.push({ m: meth.id, tf, by: stats(tr, endT), trades: tr.length }); await new Promise((r) => setTimeout(r, 0));
+      }
+    }
+    if (root.FXP && opts && opts.pro) {
+      let cfrom = 0; while (cfrom < h.n && h.t[cfrom] < endT - (days + 3 + 100) * 86400) cfrom++;
+      const cmk = market(h, cfrom);
+      for (const meta of root.FXP.LIST) {
+        if (opts.proOnly && !opts.proOnly.includes(meta.id)) continue;
+        const tr = BT.replayPro(h, cmk, meta.id, opts.pro, start, h.n, 1);
+        rows.push({ m: meta.id, tf: meta.tf, by: stats(tr, endT), trades: tr.length }); progress && progress(1); await new Promise((r) => setTimeout(r, 0));
       }
     }
     return { runAt: Date.now() / 1000, dataEnd: endT, rows };

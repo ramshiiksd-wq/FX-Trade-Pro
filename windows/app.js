@@ -19,11 +19,13 @@ const S = Object.assign({
 }, load('settings', {}));
 ['webhook', 'token', 'secret'].forEach((k) => { if (!S[k] && CFG[k]) S[k] = CFG[k]; });
 const CL = window.FXC;
-const ALL = E.STRATS.concat(CL.METHODS.map((c) => ({ id: c.id, title: c.title, tag: c.tag, tfs: c.tfs, variants: [], defaults: { defaultTF: c.defTF }, classic: c })));
+const PR = window.FXP;
+const ALL = E.STRATS.concat(CL.METHODS.map((c) => ({ id: c.id, title: c.title, tag: c.tag, tfs: c.tfs, variants: [], defaults: { defaultTF: c.defTF }, classic: c })))
+  .concat(PR.LIST.map((p) => ({ id: p.id, title: 'Pro · ' + p.title, tag: 'X', tfs: [p.tf], variants: [], defaults: { defaultTF: p.tf }, pro: p })));
 const M = load('methods', {});                      // id -> {on, tf, variant, maxPos}
 for (const s of ALL) M[s.id] = Object.assign({ on: false, tf: s.defaults.defaultTF, variant: 0, maxPos: 1, status: '', hours: s.tag === '2' ? 1 : 0, hStart: 240, hEnd: 660 }, M[s.id] || {});
 const MEM = load('mem', {});
-const CS = Object.assign(CL.defaults(), load('classic', {}));            // Normal / Bounce / Scalp settings (phone defaults)
+const CS = Object.assign(CL.defaults(), { proRR: 2.0 }, load('classic', {}));            // Normal / Bounce / Scalp settings (phone defaults)
 const CST = load('cst', {});                                             // their lock + memory                        // "id|tf" -> confirmation memory
 let LOG = load('log', []);                          // signal log
 const st = { series: {}, recvAt: {}, bid: 0, bidAt: 0, cursor: load('cursor', ''), lastReq: {}, lastAnyReq: 0, reqDay: 0, reqToday: 0,
@@ -156,7 +158,7 @@ async function runBacktest(manual) {
   if (btRunning) return; btRunning = true;
   try {
     if (btDirty || !B.h) { B.build(window.FX_SEED, BTX); btDirty = false; save('bt_extra', BTX); }
-    const r = await B.runAll((id) => M[id].variant, 365, (f) => { const e = $('#btProg'); if (e) e.textContent = 'Running… ' + Math.round(f * 100) + '%'; }, { classic: CS });
+    const r = await B.runAll((id) => M[id].variant, 365, (f) => { const e = $('#btProg'); if (e) e.textContent = 'Running… ' + Math.round(f * 100) + '%'; }, { classic: CS, pro: CS });
     if (r) { BTRES = r; save('bt_res', BTRES); event(`Backtest done: history to ${fmtT(r.dataEnd)}`); }
   } catch (e) { event('Backtest error: ' + e.message); }
   btRunning = false; renderBacktest();
@@ -230,7 +232,30 @@ function runMethods() {
     } else m.status = 'watching';
   }
   runClassic();
+  runPro();
   updateResults();
+}
+/** M5 candles for the Pro setups: the stored M5 history (seed + EA BTHIST) followed by the EA's live 5M candles, last 1499. */
+function m5Long() {
+  const live = st.series[5] || []; if (!B.h || !live.length) return live;
+  const first = live[0].t; const h = B.h; const out = [];
+  let k = h.n - 1; while (k >= 0 && h.t[k] >= first) k--;
+  for (let i = Math.max(0, k - 1500); i <= k; i++) out.push({ t: h.t[i], o: h.o[i], h: h.h[i], l: h.l[i], c: h.c[i], v: h.v[i] });
+  return out.concat(live).slice(-1499);
+}
+function runPro() {
+  const on = ALL.filter((x) => x.pro && M[x.id].on); if (!on.length) return;
+  const live5 = st.series[5] || []; if (!live5.length) { on.forEach((x) => { M[x.id].status = 'waiting for 5M bars'; }); return; }
+  const last = live5[live5.length - 1]; const T = last.t + 300;
+  const prs = CST.__pro || (CST.__pro = { stamp: last.t - 300, st: {} }); if (last.t <= prs.stamp) return; prs.stamp = last.t;
+  const m5 = m5Long(); const mk = PR.market(m5);
+  const h4 = CL.biases((tf) => (st.series[tf] || []).filter((x) => x.t + tf * 60 <= T + 0.5)).h4;
+  for (const s of on) {
+    const ps = prs.st[s.id] || (prs.st[s.id] = { fired: [] });
+    const r = PR.step(s.id, ps, mk, st.bid, h4, CS.proRR || 2, now());
+    M[s.id].status = r && r.skip ? r.skip : (m5.length < 130 ? `syncing M5 history ${m5.length}/130` : 'no setup · checked ' + E.dubaiHM(T));
+    if (r && !r.skip) onSignal(s, M[s.id], { side: r.side, entry: Math.round(r.entry * 100) / 100, sl: r.sl, tp: r.tp, reason: r.reason }, last, true);
+  }
 }
 function runClassic() {
   for (const s of ALL.filter((x) => x.classic)) {
@@ -432,7 +457,7 @@ function renderClassic() {
     num('scalpMinVotes', 'Scalp: votes needed (3-6)', 1, 3, 6) + sw('scalpSmallMode', 'Scalp: fixed small SL / TP') + num('scalpSmallSL', 'Scalp small SL ($)', 0.5, 1.5, 20) +
     num('scalpSmallTP', 'Scalp small TP ($)', 0.5, 1.5, 20) + sw('scalpSessionOnly', 'Scalp: London / NY session only') +
     `<div class="step"><span class="sp">Target</span><select data-cs="tpMode"><option ${CS.tpMode === 'TP1' ? 'selected' : ''}>TP1</option><option ${CS.tpMode === 'TP2' ? 'selected' : ''}>TP2</option></select></div>` +
-    sw('beEnabled', 'Break-even (backtest; the EA moves the stop live)') + num('beN', 'Break-even after $ (Normal)', 0.5, 0, 50) + num('beB', 'Break-even after $ (Bounce)', 0.5, 0, 50) + num('beS', 'Break-even after $ (Scalp)', 0.5, 0, 50);
+    num('proRR', 'Pro setups: target (R)', 0.5, 1, 6) + sw('beEnabled', 'Break-even (backtest; the EA moves the stop live)') + num('beN', 'Break-even after $ (Normal)', 0.5, 0, 50) + num('beB', 'Break-even after $ (Bounce)', 0.5, 0, 50) + num('beS', 'Break-even after $ (Scalp)', 0.5, 0, 50);
   box.querySelectorAll('[data-cs]').forEach((el) => el.addEventListener('change', () => { const k = el.dataset.cs;
     CS[k] = el.type === 'checkbox' ? el.checked : (el.tagName === 'SELECT' ? el.value : +el.value); saveAll(); }));
   const rules = [['h1', 'Normal · 1H trend'], ['m15', 'Normal · 30M confirm'], ['ema20', 'Normal · EMA 50/200'], ['ema50', 'Normal · price vs EMA 50'], ['ema200', 'Normal · price vs EMA 200'],
