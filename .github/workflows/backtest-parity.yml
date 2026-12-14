@@ -3,7 +3,7 @@ name: Backtest parity (Linux)
 on:
   workflow_dispatch:
   push:
-    paths: [ 'Sources/**', 'tests/**', 'BacktestData/**', 'scripts/**', '.github/workflows/backtest-parity.yml' ]
+    paths: [ 'Sources/**', 'tests/**', 'BacktestData/**', 'scripts/**', '.github/workflows/backtest-parity.yml', '!tests/windows/**' ]   # Windows app tests run locally
   pull_request:
     paths: [ 'Sources/**', 'tests/**', 'BacktestData/**', 'scripts/**' ]
 
