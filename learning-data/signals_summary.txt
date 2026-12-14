@@ -1,0 +1,26 @@
+SIGNAL LOG SUMMARY (25 signals, last 120 days)
+group: signals · TP · SL · TP% · price move $
+Analyze · EA Watcher + Gemini · 4H · ANALYZE (blocked by backtest): 1 · 0 TP · 0 SL · 0% · -48.70
+Analyze · EA Watcher + Gemini · 5M · ANALYZE (blocked by backtest): 1 · 0 TP · 1 SL · 0% · -6.47
+Analyze · EMA 9 Cross · 5M · ANALYZE (blocked by backtest): 2 · 1 TP · 1 SL · 50% · +26.83
+Analyze · Engulfing Candle · 1H · ANALYZE (blocked by backtest): 1 · 1 TP · 0 SL · 100% · +27.15
+Analyze · Engulfing Candle · 30M · ANALYZE (blocked by backtest): 1 · 0 TP · 1 SL · 0% · -7.85
+Analyze · Engulfing Candle · 4H · ANALYZE (blocked by backtest): 1 · 0 TP · 0 SL · 0% · +1.90
+Analyze · Engulfing Candle · 5M · ANALYZE (blocked by backtest): 1 · 0 TP · 1 SL · 0% · -3.63
+Analyze · Higher-Low / Lower-High · 15M · ANALYZE (blocked by backtest): 1 · 0 TP · 1 SL · 0% · -15.58
+Analyze · Inside-Bar Breakout · 15M · ANALYZE (blocked by backtest): 1 · 0 TP · 1 SL · 0% · -5.33
+Analyze · Inside-Bar Breakout · 30M · ANALYZE: 1 · 0 TP · 1 SL · 0% · -7.88
+Analyze · Inside-Bar Breakout · 5M · ANALYZE (blocked by backtest): 1 · 0 TP · 1 SL · 0% · -3.48
+Analyze · Momentum Thrust · 4H · ANALYZE (blocked by backtest): 1 · 0 TP · 0 SL · 0% · -68.30
+Analyze · Momentum · 4H · ANALYZE: 1 · 0 TP · 0 SL · 0% · -48.70
+Analyze · Pullback Scalp · 15M · ANALYZE (blocked by backtest): 1 · 1 TP · 0 SL · 100% · +13.04
+Analyze · Pullback Scalp · 1H · ANALYZE (blocked by backtest): 1 · 1 TP · 0 SL · 100% · +28.01
+Analyze · Pullback Scalp · 30M · ANALYZE (blocked by backtest): 1 · 1 TP · 0 SL · 100% · +18.07
+Analyze · Pullback Scalp · 4H · ANALYZE (blocked by backtest): 1 · 0 TP · 1 SL · 0% · -70.97
+Analyze · Pullback Scalp · 5M · ANALYZE (blocked by backtest): 1 · 0 TP · 1 SL · 0% · -7.85
+Analyze · S/R Bounce Scalp · 15M · ANALYZE (blocked by backtest): 1 · 0 TP · 1 SL · 0% · -4.75
+Analyze · S/R Bounce Scalp · 30M · ANALYZE (blocked by backtest): 1 · 1 TP · 0 SL · 100% · +11.10
+Analyze · S/R Bounce Scalp · 4H · ANALYZE (blocked by backtest): 1 · 0 TP · 0 SL · 0% · +97.80
+Analyze · S/R Bounce Scalp · 5M · ANALYZE (blocked by backtest): 1 · 0 TP · 1 SL · 0% · -4.23
+Analyze · Simple Breakout · 5M · ANALYZE (blocked by backtest): 1 · 1 TP · 0 SL · 100% · +19.05
+App · Higher-Low / Lower-High · 15M · BLOCKED: 1 · 0 TP · 0 SL · 0% · +0.00
