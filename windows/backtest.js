@@ -63,6 +63,10 @@
     let lo = 0, hi = b.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (b[mid].t + sec <= T + 0.5) lo = mid + 1; else hi = mid; }
     for (let i = lo - 1; i >= 0 && b[i].t >= T - days * 86400; i--) out.push(b[i].c); return out.reverse(); }
   function biasAt(mk, T) { return E.biases(closedCloses(mk, 60, T, 92), closedCloses(mk, 30, T, 31)); }
+  function closedBars(mk, tf, T, count) { const b = mk.tf[tf]; const sec = tf * 60;
+    let lo = 0, hi = b.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (b[mid].t + sec <= T + 0.5) lo = mid + 1; else hi = mid; }
+    return b.slice(Math.max(0, lo - count), lo); }
+  function ctxAt(mk, T) { const x = biasAt(mk, T); x.closed = (tf, T2) => closedBars(mk, tf, T2, 300); return x; }
   // ---------- simulation of one method on one timeframe (BTSim + BTNewRunner) ----------
   function replay(h, mk, id, tf, p, from, to, maxPos) {
     const bars = mk.tf[tf]; const sec = tf * 60; const mem = E.newMemory();
@@ -94,15 +98,73 @@
       while (k < bars.length && bars[k].t + sec <= T + 0.5) k++;
       if (k < 60) continue;
       const seenAt = T + LIVE_DELAY;
-      if (E.marketClosed(seenAt)) continue;
+      if (E.marketClosed(p.noDelay ? T + 1 : seenAt)) continue;
       const win = bars.slice(Math.max(0, k - 300), k);
-      const sig = E.confirm(id, win, tf, p, mem, id === 'breakout' ? biasAt(mk, T) : null);
+      const sig = E.confirm(id, win, tf, p, mem, (id === 'breakout' || id === 'smalltrend') ? ctxAt(mk, T) : null);
       if (!sig) continue;
       if (open.length + delayed.length >= maxPos) continue;
-      delayed.push({ side: sig.side, notBefore: seenAt, slDist: Math.abs(sig.entry - sig.sl), tpDist: Math.abs(sig.tp - sig.entry), beR: p.beR || 0 });
+      delayed.push({ side: sig.side, notBefore: p.noDelay ? T : seenAt, slDist: Math.abs(sig.entry - sig.sl), tpDist: Math.abs(sig.tp - sig.entry), beR: p.beR || 0 });
     }
     return trades;
   }
+  // ---------- Normal / Bounce / Scalping (BTClassicRunner + BTBiases.at, tests/classic/classic_ref.py) ----------
+  function windowBars(mk, tf, T, days) { const b = mk.tf[tf]; const sec = tf * 60;
+    let lo = 0, hi = b.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (b[mid].t + sec <= T + 0.5) lo = mid + 1; else hi = mid; }
+    const n = lo; const from = T - days * 86400; let a = 0, z = n; while (a < z) { const mid = (a + z) >> 1; if (b[mid].t < from) a = mid + 1; else z = mid; }
+    return b.slice(a, n); }
+  function resampleHours(h1, hours) { const bk = hours * 3600; const out = []; let cur = -1;
+    for (const x of h1) { const st = Math.floor(x.t / bk) * bk; if (st === cur && out.length) { const k = out[out.length - 1]; k.h = Math.max(k.h, x.h); k.l = Math.min(k.l, x.l); k.c = x.c; k.v += x.v; }
+      else { out.push({ t: st, o: x.o, h: x.h, l: x.l, c: x.c, v: x.v }); cur = st; } } return out; }
+  function classicBiases(mk, T) {
+    const days = { 60: 92, 30: 31, 15: 10, 5: 5 };
+    const z = root.FXC.biases((tf) => tf === 240 ? [] : windowBars(mk, tf, T, days[tf]));
+    const h4 = resampleHours(windowBars(mk, 60, T, 92), 4);
+    if (h4.length >= 120) { const cl = h4.map((x) => x.c); const a = E.ema(cl, 50), b = E.ema(cl, 200); z.h4 = a[a.length - 1] > b[b.length - 1] ? 1 : (a[a.length - 1] < b[b.length - 1] ? -1 : 0); } else z.h4 = 0;
+    return z;
+  }
+  BT.replayClassic = function (h, mk, meth, tf, cfg, from, to, maxPos) {
+    const C = root.FXC; const sec = tf * 60; const st = C.newState(); let open = [], queued = []; const trades = [];
+    const end = Math.min(to, h.n - 1);
+    for (let j = from; j < end; j++) {
+      const t0 = h.t[j], sp = h.sp[j], T = t0 + 300;
+      const live = Math.abs(h.t[j + 1] - T) < 1 ? h.o[j + 1] : 0;
+      for (const o of queued) open.push({ side: o.side, entryTime: t0, entry: o.side > 0 ? h.o[j] + sp : h.o[j], sl: o.sl, tp: o.tp, bt: o.be, beMoved: false, until: t0 + o.age, track: true });
+      queued = [];
+      const still = [];
+      for (const q of open) {
+        const bl = h.l[j], bh = h.h[j], al = h.l[j] + sp, ah = h.h[j] + sp;
+        const hsl = q.side > 0 ? bl <= q.sl : ah >= q.sl, htp = q.side > 0 ? bh >= q.tp : al <= q.tp;
+        if (hsl) { trades.push({ side: q.side, entryTime: q.entryTime, entry: q.entry, exitTime: t0, exit: q.side > 0 ? Math.min(q.sl, h.o[j]) : Math.max(q.sl, h.o[j] + sp), reason: q.beMoved ? 'BE' : 'SL' }); continue; }
+        if (htp) { trades.push({ side: q.side, entryTime: q.entryTime, entry: q.entry, exitTime: t0, exit: q.side > 0 ? Math.max(q.tp, h.o[j]) : Math.min(q.tp, h.o[j] + sp), reason: 'TP' }); continue; }
+        if (t0 + 300 - q.entryTime > MAX_HOLD) { trades.push({ side: q.side, entryTime: q.entryTime, entry: q.entry, exitTime: t0 + 300, exit: q.side > 0 ? h.c[j] : h.c[j] + sp, reason: 'END' }); continue; }
+        if (q.track && t0 + 300 > q.until) q.track = false;
+        if (!q.beMoved) { const best = q.side > 0 ? bh - q.entry : q.entry - al; if (q.bt > 0 && best >= q.bt) { q.beMoved = true; q.sl = q.entry; } }
+        still.push(q);
+      }
+      open = still;
+      C.release(meth, st, { t: t0, h: h.h[j], l: h.l[j] }, cfg);
+      if (T % sec < 1 && !E.marketClosed(T + 1)) {
+        const closed = (function () { const b = mk.tf[tf]; let lo = 0, hi = b.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (b[mid].t + sec <= T + 0.5) lo = mid + 1; else hi = mid; } return b.slice(Math.max(0, lo - 319), lo); })();
+        const o = { closed, live, tf, now: T + 1, cfg, bias: classicBiases(mk, T) };
+        cfg.ruleOn = (id) => !(cfg.off || []).includes(id);
+        const r = C[meth.id](Object.assign({}, o, { lock: st.lock, mem: st.mem }));
+        if (r && !r.locked && r.fire) {
+          st.mem.lastBarStamp = r.barStamp; st.mem.lastAlertTimestamp = T + 1; st.mem.lastAlertPrice = r.entryRef;
+          st.lock = { dir: r.direction, entry: r.entry, sl: r.sl, tp1: r.tp1, tp2: r.tp2 };
+          const openCount = open.filter((p) => p.track && T <= p.until).length + queued.length;
+          if (openCount < maxPos) {
+            const be = cfg.beEnabled ? (meth.id === 'normal' ? cfg.beN : (meth.id === 'bounce' ? cfg.beB : cfg.beS)) : 0;
+            queued.push({ side: r.direction === 'BUY' ? 1 : -1, sl: r.sl, tp: cfg.tpMode === 'TP2' ? r.tp2 : r.tp1, be, age: meth.track });
+          }
+        }
+      }
+      if (live === 0) queued = [];
+    }
+    for (const q of open) trades.push({ side: q.side, entryTime: q.entryTime, entry: q.entry, exitTime: h.t[end - 1] + 300, exit: q.side > 0 ? h.c[end - 1] : h.c[end - 1] + h.sp[end - 1], reason: 'END' });
+    return trades;
+  };
+  BT.market = market;
+
   function stats(trades, endT) {
     const out = {};
     for (const L of BT.LOOKBACKS) { const from = endT - L * 86400; const s = { trades: 0, wins: 0, gw: 0, gl: 0 };
@@ -113,7 +175,7 @@
   }
 
   /** Runs every method on every timeframe over the last `days` (+3 warm-up). variantOf(id) = the version picked. */
-  BT.runAll = async function (variantOf, days, progress) {
+  BT.runAll = async function (variantOf, days, progress, opts) {
     const h = BT.h; if (!h || h.n < 1000) return null;
     const endT = h.t[h.n - 1] + 300;
     let from = 0; while (from < h.n && h.t[from] < endT - (days + 3 + 40) * 86400) from++;   // 40 days warm-up for EMAs
@@ -126,6 +188,14 @@
       const tr = replay(h, mk, s.id, tf, p, start, h.n, 1);
       rows.push({ m: s.id, tf, by: stats(tr, endT), trades: tr.length });
       done++; progress && progress(done / total); await new Promise((r) => setTimeout(r, 0));
+    }
+    if (root.FXC && opts && opts.classic) {
+      let cfrom = 0; while (cfrom < h.n && h.t[cfrom] < endT - (days + 3 + 100) * 86400) cfrom++;   // 100 days for the 1H / 4H biases
+      const cmk = market(h, cfrom);
+      for (const meth of root.FXC.METHODS) for (const tf of meth.tfs) {
+        const tr = BT.replayClassic(h, cmk, meth, tf, opts.classic, start, h.n, 1);
+        rows.push({ m: meth.id, tf, by: stats(tr, endT), trades: tr.length }); await new Promise((r) => setTimeout(r, 0));
+      }
     }
     return { runAt: Date.now() / 1000, dataEnd: endT, rows };
   };

@@ -18,13 +18,17 @@ const S = Object.assign({
   power: false, autoTrade: false, chartTF: 15,
 }, load('settings', {}));
 ['webhook', 'token', 'secret'].forEach((k) => { if (!S[k] && CFG[k]) S[k] = CFG[k]; });
+const CL = window.FXC;
+const ALL = E.STRATS.concat(CL.METHODS.map((c) => ({ id: c.id, title: c.title, tag: c.tag, tfs: c.tfs, variants: [], defaults: { defaultTF: c.defTF }, classic: c })));
 const M = load('methods', {});                      // id -> {on, tf, variant, maxPos}
-for (const s of E.STRATS) M[s.id] = Object.assign({ on: false, tf: s.defaults.defaultTF, variant: 0, maxPos: 1, status: '', hours: s.tag === '2' ? 1 : 0, hStart: 240, hEnd: 660 }, M[s.id] || {});
-const MEM = load('mem', {});                        // "id|tf" -> confirmation memory
+for (const s of ALL) M[s.id] = Object.assign({ on: false, tf: s.defaults.defaultTF, variant: 0, maxPos: 1, status: '', hours: s.tag === '2' ? 1 : 0, hStart: 240, hEnd: 660 }, M[s.id] || {});
+const MEM = load('mem', {});
+const CS = Object.assign(CL.defaults(), load('classic', {}));            // Normal / Bounce / Scalp settings (phone defaults)
+const CST = load('cst', {});                                             // their lock + memory                        // "id|tf" -> confirmation memory
 let LOG = load('log', []);                          // signal log
 const st = { series: {}, recvAt: {}, bid: 0, bidAt: 0, cursor: load('cursor', ''), lastReq: {}, lastAnyReq: 0, reqDay: 0, reqToday: 0,
   lastPoll: 0, lastEA: 0, lastOrderAt: 0, sending: false, events: load('events', []) };
-const saveAll = () => { save('settings', S); save('methods', M); save('mem', MEM); save('log', LOG.slice(-3000)); save('cursor', st.cursor); save('events', st.events.slice(-100)); };
+const saveAll = () => { save('classic', CS); save('cst', CST); save('settings', S); save('methods', M); save('mem', MEM); save('log', LOG.slice(-3000)); save('cursor', st.cursor); save('events', st.events.slice(-100)); };
 function event(text) { st.events.push({ t: now(), text }); if (st.events.length > 100) st.events.shift(); renderEvents(); }
 
 // ---------- ntfy ----------
@@ -94,7 +98,7 @@ async function runBacktest(manual) {
   if (btRunning) return; btRunning = true;
   try {
     if (btDirty || !B.h) { B.build(window.FX_SEED, BTX); btDirty = false; save('bt_extra', BTX); }
-    const r = await B.runAll((id) => M[id].variant, 365, (f) => { const e = $('#btProg'); if (e) e.textContent = 'Running… ' + Math.round(f * 100) + '%'; });
+    const r = await B.runAll((id) => M[id].variant, 365, (f) => { const e = $('#btProg'); if (e) e.textContent = 'Running… ' + Math.round(f * 100) + '%'; }, { classic: CS });
     if (r) { BTRES = r; save('bt_res', BTRES); event(`Backtest done: history to ${fmtT(r.dataEnd)}`); }
   } catch (e) { event('Backtest error: ' + e.message); }
   btRunning = false; renderBacktest();
@@ -112,7 +116,7 @@ async function requestBars() {
   const t = now(); if (t - st.lastAnyReq < 120) return;
   const day = Math.floor(t / 86400); if (day !== st.reqDay) { st.reqDay = day; st.reqToday = 0; }
   if (st.reqToday >= 60) return;
-  const wantTF = new Set([S.chartTF, 15, 60, ...E.STRATS.filter((s) => M[s.id].on).map((s) => M[s.id].tf)]);
+  const wantTF = new Set([S.chartTF, 15, 60, ...ALL.filter((s) => M[s.id].on).map((s) => M[s.id].tf)]);
   let mask = 0;
   E.TIMEFRAMES.forEach((tf, i) => {
     const have = (st.series[tf] || []).length >= 60; const age = t - (st.recvAt[tf] || 0); const since = t - (st.lastReq[tf] || 0);
@@ -133,8 +137,8 @@ async function requestBars() {
 // ---------- methods ----------
 /** 1H / 30M trend biases from the EA's closed candles at time T (for Breakout's trend filter). */
 function liveCtx(T) {
-  const cl = (tf) => (st.series[tf] || []).filter((b) => b.t + tf * 60 <= T + 0.5).map((b) => b.c);
-  return E.biases(cl(60), cl(30));
+  const closed = (tf, T2) => (st.series[tf] || []).filter((b) => b.t + tf * 60 <= T2 + 0.5);
+  const x = E.biases(closed(60, T).map((b) => b.c), closed(30, T).map((b) => b.c)); x.closed = closed; return x;
 }
 /** Trading hours of a method (Dubai minutes). 0 = all day, 1 = 04:00-11:00, 2 = custom (over midnight allowed). */
 function hoursOK(m, t) {
@@ -167,7 +171,23 @@ function runMethods() {
       m.status = r.status === 'active' ? `${r.side > 0 ? 'BUY' : 'SELL'} active · entry ${r.entry} SL ${r.sl} TP ${r.tp}` : 'last: ' + r.status;
     } else m.status = 'watching';
   }
+  runClassic();
   updateResults();
+}
+function runClassic() {
+  for (const s of ALL.filter((x) => x.classic)) {
+    const m = M[s.id]; if (!m.on) continue;
+    const bars = st.series[m.tf] || []; const fresh = now() - (st.recvAt[m.tf] || 0) < Math.max(m.tf * 60 * 3, 7200);
+    if (bars.length < 60 || !fresh) { m.status = 'waiting for ' + E.tfLabel(m.tf) + ' bars'; continue; }
+    const cs = CST[s.id] || (CST[s.id] = Object.assign(CL.newState(), { proc: bars[bars.length - 2].t, rel: 0 }));
+    for (const b5 of (st.series[5] || []).filter((x) => x.t > cs.rel)) { CL.release(s.classic, cs, b5, CS); cs.rel = b5.t; }
+    const last = bars[bars.length - 1]; if (last.t <= cs.proc) continue; cs.proc = last.t;
+    const T = last.t + m.tf * 60;
+    const closedAt = (tf) => (st.series[tf] || []).filter((x) => x.t + tf * 60 <= T + 0.5);
+    const sig = CL.step(s.classic, cs, { closed: bars.slice(-319), live: st.bid, tf: m.tf, now: now(), cfg: CS, bias: CL.biases(closedAt) });
+    m.status = cs.lock ? `${cs.lock.dir} locked · entry ${cs.lock.entry.toFixed(2)}` : 'scanning · ' + E.tfLabel(m.tf) + ' closed ' + E.dubaiHM(T);
+    if (sig) onSignal(s, m, { side: sig.side, entry: sig.entry, sl: sig.sl, tp: sig.tp, reason: sig.reason }, last, true);
+  }
 }
 function logSignal(rec) { LOG.push(rec); if (LOG.length > 3000) LOG = LOG.slice(-3000); renderLog(); }
 async function onSignal(s, m, sig, bar, isNewest) {
@@ -200,11 +220,11 @@ async function sendOrder(rec, s, m) {
   while (st.sending || now() - st.lastOrderAt < 5) await new Promise((r) => setTimeout(r, 500));
   st.sending = true; st.lastOrderAt = now();
   try {
-    const p = E.liveParams(s.id, m.variant);
+    const p = s.classic ? {} : E.liveParams(s.id, m.variant);
     const body = await E.orderBody({ id: uuid(), login: S.login, server: S.server, timeframe: m.tf + 'M', side: rec.side, symbol: S.symbol,
       volume: Math.round(S.lot * 100) / 100, entry: rec.entry, sl: rec.sl, tp: rec.tp, accountType: S.accountType, tag: s.tag,
       maxPositions: m.maxPos || 1, secret: S.secret, ts: Math.floor(now()) });
-    if (s.id !== 'ns_volume' && s.id !== 'ns_momentum' && s.id !== 'ns_breakout' && s.id !== 'ns_ema9') body.beR = p.beR || 0;
+    if (s.id.startsWith('ns_') && !['ns_volume', 'ns_momentum', 'ns_breakout', 'ns_ema9'].includes(s.id)) body.beR = p.beR || 0;
     const r = await fetch(S.webhook, { method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json', Title: `XAU Gold Pro Order (${m.tf}M)`, Priority: 'high' }),
       body: JSON.stringify(body) });
     if (r.ok) { event(`${rec.side} ${s.title} ${E.tfLabel(m.tf)} sent to the EA (entry ${rec.entry}, SL ${rec.sl}, TP ${rec.tp})`); return { ok: true, why: 'order sent to MT5' }; }
@@ -281,12 +301,12 @@ function renderTop() {
   const today = LOG.filter((r) => fmtT(r.t).slice(0, 6) === fmtT(now()).slice(0, 6));
   const tp = today.filter((r) => r.result === 'TP').length, sl = today.filter((r) => r.result === 'SL').length, sent = today.filter((r) => r.status === 'SENT').length;
   $('#todaySum').innerHTML = `<span>${today.length} signals</span><span style="color:var(--accent)">${sent} sent</span><span class="pos">${tp} TP</span><span class="neg">${sl} SL</span>`;
-  const on = E.STRATS.filter((s) => M[s.id].on);
+  const on = ALL.filter((s) => M[s.id].on);
   $('#onList').innerHTML = on.length ? on.map((s) => `<div>${s.title} · ${E.tfLabel(M[s.id].tf)}${A.isOwned(s.id) ? ' <span style="color:var(--green);font-weight:700">AUTO</span>' : ''}</div>`).join('') : 'None. Switch methods ON in Signals, or turn Auto Pick ON in Analyze.';
 }
 function renderMethods() {
   const box = $('#methods'); box.innerHTML = '';
-  for (const s of E.STRATS) {
+  for (const s of ALL) {
     const m = M[s.id]; const row = document.createElement('div'); row.className = 'm' + (m.on ? ' on' : ''); row.dataset.id = s.id;
     const vsel = s.variants.length ? `<select data-k="variant">${s.variants.map((v, i) => `<option value="${i}" ${i === m.variant ? 'selected' : ''}>${v}</option>`).join('')}</select>` : '';
     row.innerHTML = `<label class="sw sm"><input type="checkbox" data-k="on" ${m.on ? 'checked' : ''}><span></span></label>
@@ -343,13 +363,34 @@ function renderAnalyze() {
   $('#asetups').innerHTML = activeSetups.filter((x) => x.tf === aTF).map((x) => `<div class="res"><span class="badge SENT">${x.s.tag}</span><div class="bd"><div><b>${x.s.title}</b> <span class="${x.setup.side > 0 ? 'buy' : 'sell'}">${x.setup.side > 0 ? 'LONG' : 'SHORT'}</span> ${M[x.s.id].on && M[x.s.id].tf === aTF ? '<span style="color:var(--green);font-weight:700">TRADING</span>' : '<span class="mut">NOT TRADING</span>'}</div>
     <div class="l2">entry ${x.setup.entry} · SL ${x.setup.sl} · TP ${x.setup.tp}</div></div><div class="mut small">${x.setup.reason}</div></div>`).join('') || 'No active setups on this timeframe.';
 }
+function renderClassic() {
+  const box = $('#classicSet'); if (!box) return;
+  const num = (k, label, step, min, max) => `<div class="step"><span class="sp">${label}</span><input type="number" data-cs="${k}" value="${CS[k]}" step="${step}" min="${min}" max="${max}" style="width:110px"></div>`;
+  const sw = (k, label) => `<div class="step"><span class="sp">${label}</span><label class="sw sm"><input type="checkbox" data-cs="${k}" ${CS[k] ? 'checked' : ''}><span></span></label></div>`;
+  box.innerHTML = num('consensusPct', 'Consensus % (Bounce; Normal min 80)', 5, 50, 100) + sw('pullbackOnly', 'Normal: pullback entries only') + sw('sessionOnly', 'Normal: London / NY session only') +
+    num('bounceTP1', 'Bounce TP1 ($)', 0.5, 1, 30) + num('bounceTP2', 'Bounce TP2 ($)', 0.5, 1, 30) + sw('scalpCounterTrend', 'Scalp: both directions (trend rules off)') +
+    num('scalpMinVotes', 'Scalp: votes needed (3-6)', 1, 3, 6) + sw('scalpSmallMode', 'Scalp: fixed small SL / TP') + num('scalpSmallSL', 'Scalp small SL ($)', 0.5, 1.5, 20) +
+    num('scalpSmallTP', 'Scalp small TP ($)', 0.5, 1.5, 20) + sw('scalpSessionOnly', 'Scalp: London / NY session only') +
+    `<div class="step"><span class="sp">Target</span><select data-cs="tpMode"><option ${CS.tpMode === 'TP1' ? 'selected' : ''}>TP1</option><option ${CS.tpMode === 'TP2' ? 'selected' : ''}>TP2</option></select></div>` +
+    sw('beEnabled', 'Break-even (backtest; the EA moves the stop live)') + num('beN', 'Break-even after $ (Normal)', 0.5, 0, 50) + num('beB', 'Break-even after $ (Bounce)', 0.5, 0, 50) + num('beS', 'Break-even after $ (Scalp)', 0.5, 0, 50);
+  box.querySelectorAll('[data-cs]').forEach((el) => el.addEventListener('change', () => { const k = el.dataset.cs;
+    CS[k] = el.type === 'checkbox' ? el.checked : (el.tagName === 'SELECT' ? el.value : +el.value); saveAll(); }));
+  const rules = [['h1', 'Normal · 1H trend'], ['m15', 'Normal · 30M confirm'], ['ema20', 'Normal · EMA 50/200'], ['ema50', 'Normal · price vs EMA 50'], ['ema200', 'Normal · price vs EMA 200'],
+    ['vwap', 'Normal · VWAP'], ['rsi', 'Normal · RSI'], ['macd', 'Normal · MACD'], ['adx', 'Normal · ADX'], ['breakout', 'Normal · sweep / FVG'],
+    ['b_ext', 'Bounce · stretch'], ['b_rsi', 'Bounce · RSI extreme'], ['b_bb', 'Bounce · Bollinger'], ['b_turn', 'Bounce · reversal candle'], ['b_macd', 'Bounce · MACD turn'], ['b_sweep', 'Bounce · sweep'], ['b_level', 'Bounce · S/R level'],
+    ['s_15', 'Scalp · 15M trend'], ['s_5', 'Scalp · 5M confirm'], ['s_ema', 'Scalp · EMA 9/21'], ['s_rsi', 'Scalp · RSI'], ['s_macd', 'Scalp · MACD'], ['s_break', 'Scalp · 3-bar breakout']];
+  $('#classicRules').innerHTML = rules.map(([id, label]) => { const on = CS.flags[id] !== undefined ? CS.flags[id] : !CS.off.includes(id);
+    return `<div class="step"><span class="sp">${label}</span><label class="sw sm"><input type="checkbox" data-rule="${id}" ${on ? 'checked' : ''}><span></span></label></div>`; }).join('');
+  $('#classicRules').querySelectorAll('[data-rule]').forEach((el) => el.addEventListener('change', () => { const id = el.dataset.rule;
+    if (CS.flags[id] !== undefined) CS.flags[id] = el.checked; else { CS.off = CS.off.filter((x) => x !== id); if (!el.checked) CS.off.push(id); } saveAll(); }));
+}
 function renderBacktest() {
   const box = $('#btBody'); if (!box) return;
   const L = S.gatePeriod || 365;
   $('#btInfo').textContent = BTRES ? `Last run ${fmtT(BTRES.runAt)} · history to ${fmtT(BTRES.dataEnd)} · ${B.h ? B.h.n.toLocaleString() : '?'} M5 bars` : 'No run yet.';
   if (!btRunning && $('#btProg')) $('#btProg').textContent = '';
   document.querySelectorAll('#btPeriod button').forEach((b) => b.classList.toggle('sel', +b.dataset.l === L));
-  box.innerHTML = !BTRES ? '' : E.STRATS.map((s) => {
+  box.innerHTML = !BTRES ? '' : ALL.map((s) => {
     const cells = E.TIMEFRAMES.map((tf) => { const r = BTRES.rows.find((x) => x.m === s.id && x.tf === tf); const st = r && r.by[L];
       if (!st || !st.trades) return '<td class="mut">—</td>';
       return `<td><span class="${st.green ? 'pos' : 'neg'}">${st.green ? '●' : '○'}</span> ${st.trades} · ${st.winPct.toFixed(0)}% · PF ${isFinite(st.pf) ? st.pf.toFixed(2) : 'inf'}<div class="${st.net >= 0 ? 'pos' : 'neg'} small">${money(st.net)}</div></td>`; }).join('');
@@ -422,7 +463,7 @@ async function tick() {
 }
 window.addEventListener('load', () => {
   try { B.build(window.FX_SEED, BTX); } catch (e) { event('History load failed: ' + e.message); }
-  initChart(); bind(); initSettings(); renderMethods(); renderLog(); renderEvents(); renderTop(); renderAnalyze(); renderBacktest();
+  initChart(); bind(); initSettings(); renderMethods(); renderLog(); renderEvents(); renderTop(); renderAnalyze(); renderBacktest(); renderClassic();
   showPage(load('page', 'market'));
   if (!S.webhook) { showPage('connect'); setStatus('Set the ntfy webhook URL first'); }
   tick(); setInterval(tick, 15000);

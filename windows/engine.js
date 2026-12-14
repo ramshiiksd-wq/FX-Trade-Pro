@@ -64,6 +64,28 @@
     }
     return out;
   }
+  function adxSeries(b, period = 14) {     // SmallTrend.adxSeries (Wilder)
+    const n = b.length; const adx = new Array(n).fill(NAN), plus = new Array(n).fill(NAN), minus = new Array(n).fill(NAN);
+    if (n <= period * 2 + 1) return { adx, plus, minus };
+    const tr = new Array(n).fill(0), pdm = new Array(n).fill(0), mdm = new Array(n).fill(0);
+    for (let i = 1; i < n; i++) { const up = b[i].h - b[i - 1].h, dn = b[i - 1].l - b[i].l;
+      pdm[i] = (up > dn && up > 0) ? up : 0; mdm[i] = (dn > up && dn > 0) ? dn : 0;
+      tr[i] = Math.max(b[i].h - b[i].l, Math.abs(b[i].h - b[i - 1].c), Math.abs(b[i].l - b[i - 1].c)); }
+    let sTR = 0, sP = 0, sM = 0; for (let i = 1; i <= period; i++) { sTR += tr[i]; sP += pdm[i]; sM += mdm[i]; }
+    const dxs = [];
+    const push = (bar) => { if (sTR <= 0) { dxs.push(0); return; } const pdi = 100 * sP / sTR, mdi = 100 * sM / sTR; plus[bar] = pdi; minus[bar] = mdi; const z = pdi + mdi; dxs.push(z > 0 ? 100 * Math.abs(pdi - mdi) / z : 0); };
+    push(period);
+    for (let i = period + 1; i < n; i++) { sTR = sTR - sTR / period + tr[i]; sP = sP - sP / period + pdm[i]; sM = sM - sM / period + mdm[i]; push(i); }
+    if (dxs.length < period) return { adx, plus, minus };
+    let a = 0; for (let k = 0; k < period; k++) a += dxs[k]; a /= period; adx[2 * period - 1] = a;
+    for (let k = period; k < dxs.length; k++) { a = (a * (period - 1) + dxs[k]) / period; adx[period + k] = a; }
+    return { adx, plus, minus };
+  }
+  function stBias(bars) {                  // SmallTrend.bias: EMA20/50 + close side; null under 60 bars
+    if (!bars || bars.length < 60) return null; const c = bars.map((x) => x.c); const n = c.length;
+    const e20 = ema(c, 20)[n - 1], e50 = ema(c, 50)[n - 1]; const l = c[n - 1];
+    return e20 > e50 && l > e20 ? 1 : (e20 < e50 && l < e20 ? -1 : 0);
+  }
   function swingSeries(b, k) {
     const n = b.length;
     const o = { lastHigh: new Array(n).fill(NAN), prevHigh: new Array(n).fill(NAN), lastLow: new Array(n).fill(NAN), prevLow: new Array(n).fill(NAN),
@@ -106,7 +128,8 @@
     ['ns_engulf', 'Engulfing Candle', '9', P(0, 0, 0.1, 2.0, 1, false, 15, { instant: true, trendFilter: true }), ['Engulfing', 'Pin bar']],
     ['ns_rsifade', 'RSI Fade (high win rate)', 'U', P(14, 15, 2.0, 0.5, 1, false, 15, { instant: true }), []],
     ['ns_srbounce', 'S/R Bounce Scalp', 'Y', P(10, 0, 0.25, 2.0, 1, false, 15, { instant: true }), ['Bounce', 'Breakout']],
-    ['breakout', 'Breakout (Donchian 20)', 'H', P(20, 0, 3.0, 2.0, 0, false, 30, { instant: true, cooldownBars: 0 }), [], [5, 15, 30]],
+    ['breakout', 'Breakout (Donchian 20)', 'H', P(20, 0, 3.0, 2.0, 0, false, 30, { instant: true, noDelay: true }), [], [5, 15, 30]],
+    ['smalltrend', 'Small Trend', 'E', P(10, 25, 3.0, 2.0, 0, true, 15, { instant: true, noDelay: true }), [], [5, 15]],
   ].map(([id, title, tag, defaults, variants, tfs]) => ({ id, title, tag, defaults, variants, tfs: tfs || [5, 15, 30, 60, 240] }));
   const byId = Object.fromEntries(STRATS.map((s) => [s.id, s]));
 
@@ -363,6 +386,22 @@
         riskO = Math.max(3 * atr, 2.0);
         break;
       }
+      case 'smalltrend': {        // SmallTrend.evaluate (3 ATR stop, min $4.5, cap 28 x sqrt(tf/5), 2R) + 1H / 30M "not against" filter
+        if (n < 150) return null;
+        const h = dubaiHour(closeTime); if (!(h >= 11 && h <= 21)) return null;
+        if (!ctx || !ctx.closed) return null;
+        const b5 = stBias(ctx.closed(5, closeTime)), b15 = stBias(ctx.closed(15, closeTime));
+        if (b5 === null || b15 === null || b5 === 0 || b5 !== b15) return null;
+        const d = b5; const ax = adxSeries(b); const i = n - 1;
+        if (!(fin(ax.adx[i]) && fin(ax.plus[i]) && fin(ax.minus[i])) || ax.adx[i] < 25) return null;
+        if (!(d > 0 ? ax.plus[i] > ax.minus[i] : ax.minus[i] > ax.plus[i])) return null;
+        const hi = maxOf(b, n - 11, n - 1, (x) => x.h), lo = minOf(b, n - 11, n - 1, (x) => x.l);
+        if (d > 0 ? !(last.c > hi) : !(last.c < lo)) return null;
+        if ((d > 0 && (ctx.h1 < 0 || ctx.m30 < 0)) || (d < 0 && (ctx.h1 > 0 || ctx.m30 > 0))) return null;
+        side = d; riskO = Math.min(Math.max(atr * 3, 4.5), 28 * Math.sqrt(tf / 5));
+        reason = `5M + 15M trend ${d > 0 ? 'up' : 'down'}, ADX ${ax.adx[i].toFixed(0)}, close beyond the 10-bar ${d > 0 ? 'high' : 'low'}`;
+        break;
+      }
       default: return null;
     }
     if (side === 0) return null;
@@ -509,6 +548,6 @@
     if (m30c && m30c.length >= 205) { const a = ema(m30c, 50), z = ema(m30c, 200), n = m30c.length; m30 = a[n - 1] > z[n - 1] ? 1 : -1; }
     return { h1, m30 };
   }
-  root.FXE = { biases, STRATS, byId, liveParams, evaluate, levels, confirm, newMemory, resolveSetup, decodeSeries, orderBody, hmacHex,
+  root.FXE = { biases, adxSeries, STRATS, byId, liveParams, evaluate, levels, confirm, newMemory, resolveSetup, decodeSeries, orderBody, hmacHex,
     ema, atrSeries, rsiSeries, swingSeries, marketClosed, dubaiHM, dubaiHour, tfLabel, riskCap, TIMEFRAMES: [5, 15, 30, 60, 240] };
 })(typeof window !== 'undefined' ? window : globalThis);

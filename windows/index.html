@@ -135,7 +135,11 @@
   <!-- 4 PRO -->
   <section class="page" id="p-pro" hidden>
     <div class="title">Pro</div>
-    <div class="card" style="max-width:760px;margin:0 auto"><div class="cap">Coming next</div><div class="mut">Pro strategies, Level Scalper, Normal / Scalp / Bounce, Structure and morning setups are being ported from the phone app. Until then use them on the phone.</div></div>
+    <div class="grid2">
+      <div class="card"><div class="cap y">Normal · Bounce · Scalping settings (same as the phone)</div><div id="classicSet"></div></div>
+      <div class="card"><div class="cap">Rules that vote</div><div id="classicRules"></div>
+        <div class="mut small" style="margin-top:8px">Switch Normal, Bounce and Scalping ON / OFF with their timeframe in the Signals tab. Backtest: 0 differences against the phone's reference.</div></div>
+    </div>
   </section>
 
   <!-- 5 ANALYZE -->
@@ -201,6 +205,7 @@
 <script src="lightweight-charts.standalone.production.js"></script>
 <script src="config.js" onerror="void 0"></script>
 <script src="engine.js"></script>
+<script src="classic.js"></script>
 <script src="seed.js"></script>
 <script src="backtest.js"></script>
 <script src="analyze.js"></script>
