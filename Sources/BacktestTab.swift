@@ -213,6 +213,36 @@ final class BacktestModel: ObservableObject {
         }
     }
 
+    /// 4.6.3: Auto Pick starting stats. Replays the Auto Pick methods (Backtest Picks + the four simple ones) on every timeframe over
+    /// the last `days` days of the stored XM M5 history and adds each closed trade to the Auto Pick counts (marked as backtest rows).
+    func autoPickSeed(_ engine: RealtimeGoldEngine, days: Int, done: @escaping (Int) -> Void) {
+        guard historyLoaded, history.count > 1000 else { done(-1); return }
+        let settings = engine.backtestSettings()
+        let h = history
+        Task.detached(priority: .utility) {
+            let market = h.market(lastDays: days + 40)           // warm-up for EMAs / H1 bias
+            guard let last = market.m5.last else { await MainActor.run { done(-1) }; return }
+            let endT = last.time.timeIntervalSince1970 + 300
+            let from = BacktestEngine.index(market, atOrAfter: endT - Double(days) * 86400)
+            let to = market.m5.count
+            let shift = max(0, Date().timeIntervalSince1970 - endT)   // history may end days ago (fresh install): count its last N days as the last N days
+            var rows: [TPStatRow] = []
+            for tf in NewStrategies.timeframes {
+                let ms = NewStrategy.allCases.map { BTMethod.of($0) }.filter { $0.supports(tf) }
+                let res = BacktestEngine.replayMany(ms, tf: tf, market: market, settings: settings, from: from, to: to)
+                for s in NewStrategy.allCases {
+                    guard let key = AutoPick.analyzeKey(s), let trades = res[BTMethod.of(s)] else { continue }
+                    for t in trades where t.reason != "END" {
+                        rows.append(TPStatRow(id: "bt|\(key)|\(tf)|\(Int(t.entryTime))|\(t.side)", m: key, tf: tf,
+                                              o: t.pnl > 0 ? "TP" : "SL", pnl: (t.pnl * 100).rounded() / 100, t: shift + t.exitTime))
+                    }
+                }
+            }
+            AnalyzeTPStats.shared.recordRows(rows)
+            await MainActor.run { done(rows.count) }
+        }
+    }
+
     private func publish(_ r: BTResults) {
         results = r
         BacktestResultsStore.shared.results = r

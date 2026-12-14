@@ -24,6 +24,16 @@ final class AnalyzeTPStats {
         if let d = UserDefaults.standard.data(forKey: key), let a = try? JSONDecoder().decode([TPStatRow].self, from: d) { rows = a }
     }
 
+    /// 4.6.3: backtest seed rows (ids start with "bt|"); a fresh seed replaces the old one.
+    func recordRows(_ list: [TPStatRow]) {
+        lock.lock(); defer { lock.unlock() }
+        rows = rows.filter { !$0.id.hasPrefix("bt|") } + list
+        rows.sort { $0.t < $1.t }
+        if rows.count > 8000 { rows = Array(rows.suffix(8000)) }
+        if let d = try? JSONEncoder().encode(rows) { UserDefaults.standard.set(d, forKey: key) }
+    }
+    var hasSeed: Bool { lock.lock(); defer { lock.unlock() }; return rows.contains { $0.id.hasPrefix("bt|") } }
+
     func record(_ list: [AnalyzeLogEntry]) {
         guard !list.isEmpty else { return }
         lock.lock(); defer { lock.unlock() }
@@ -33,7 +43,7 @@ final class AnalyzeTPStats {
         }
         let cutoff = Date().timeIntervalSince1970 - 90 * 86400
         rows = rows.filter { $0.t >= cutoff }
-        if rows.count > 5000 { rows = Array(rows.suffix(5000)) }
+        if rows.count > 8000 { rows = Array(rows.suffix(8000)) }
         if let d = try? JSONEncoder().encode(rows) { UserDefaults.standard.set(d, forKey: key) }
     }
 
@@ -175,6 +185,18 @@ struct AutoPickCard: View {
     @State private var showMethods = false
     @State private var share: APShare?
     @State private var source = AutoPick.source
+    @State private var seedNote = ""
+    @State private var seeding = false
+
+    private func seed() {
+        seeding = true; seedNote = "Running the backtest for the last \(days) days…"
+        BacktestModel.shared.autoPickSeed(engine, days: days) { n in
+            seeding = false
+            seedNote = n < 0 ? "No price history yet (open the Backtest tab once so it loads), then try again."
+                             : "Added \(n) backtest results (last \(days) days). Live Analyze results add on top."
+            engine.analyzeAutoPickApply(); tick += 1
+        }
+    }
 
     private func exportResults() {
         let f = DateFormatter(); f.timeZone = TimeZone(identifier: "Asia/Dubai"); f.dateFormat = "yyyy-MM-dd_HHmm"
@@ -245,6 +267,9 @@ struct AutoPickCard: View {
                     }
                 }
             }
+            Button { seed() } label: { Text(seeding ? "Backtesting…" : "Fill from backtest (last \(days) days)").font(.caption2.bold()) }
+                .buttonStyle(.bordered).disabled(seeding)
+            if !seedNote.isEmpty { Text(seedNote).font(.caption2).foregroundColor(Theme.muted) }
             Button { exportResults() } label: { Text("Export Analyze results (CSV)").font(.caption2.bold()) }
                 .buttonStyle(.bordered)
             if let l = AutoPick.log.first { Text("Last: " + l).font(.caption2).foregroundColor(Theme.muted) }
@@ -253,6 +278,7 @@ struct AutoPickCard: View {
         }
         .id(tick)
         .sheet(item: $share) { APShareSheet(urls: $0.urls) }
+        .onAppear { if AutoPick.on && !AnalyzeTPStats.shared.hasSeed && !seeding { seed() } }   // 4.6.3: first start fills itself
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.05)))
     }

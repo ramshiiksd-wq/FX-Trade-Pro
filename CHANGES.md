@@ -1,5 +1,10 @@
 # Changes (untested on a device: no Xcode/MT5 available when written)
 
+## 4.6.3 (62): Auto Pick starts from the backtest
+- Auto Pick card: **Fill from backtest (last N days)** replays the Auto Pick methods on every timeframe over the Look back period of
+  the stored XM M5 history and adds the results to the Auto Pick counts, so methods can qualify at once after a fresh install.
+  Runs by itself the first time the card opens with Auto Pick ON. Live Analyze results add on top; a new fill replaces the old one.
+
 ## 4.6.2 (61): battery (automatic, no setting)
 - Screen stays on with Auto Trade only while charging; on battery it locks normally (trading keeps running in the background).
 - Poll cycle: 1.5 s open (3 s in Low Power Mode), 8 s in the background / locked (12 s Low Power). Was 1.5 s always.
