@@ -1,5 +1,11 @@
 # Changes (untested on a device: no Xcode/MT5 available when written)
 
+## 4.8.0 (65): Daily learning upload (for the daily Claude learning run)
+- Signals tab, under Trade History: **DAILY LEARNING UPLOAD** (default OFF). Every 6 h it saves learning-data/signals.csv,
+  signals_summary.txt, trades.csv and analyze_results.csv to your private GitHub repo. Needs a fine-grained GitHub token
+  (only this repo, Contents: Read and write), typed in the app, never in the code. "Save token + upload now" tests it.
+- LEARNINGS.md: the learning run's long-term notes (market behaviour, method results, new method ideas, proposals).
+
 ## 4.7.0 (64): Signal log (every signal, sent or blocked, with why and TP / SL result)
 - Every method's signal is logged: **SENT** (order went to MT5) or **BLOCKED** + the reason (gate red, Auto Trade OFF, max positions,
   Max SL, conflict, Sniper / Layers rules, …), plus orders the **EA refused** (EA REJECT + reason) and every **Analyze** tab setup.

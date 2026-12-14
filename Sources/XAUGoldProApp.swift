@@ -1773,6 +1773,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
         if analyzeMT5Stamp != abarsBefore, morningNeedsPoll { await morningPoll() }         // 3.2.40: morning setups (J K Q) when allowed
         TradeHistoryStore.shared.ingest(fromNtfy: text)   // 4.5.0: TRADEHIST (closed trades) from bridge v3.54
         await tradeHistoryAutoSyncIfDue()
+        await LearningUpload.dueAndRun()   // 4.8.0
         await analyzeAutoPickIfDue()                      // 4.6.0: Analyze Auto Pick (5-min scan, switches methods)
         BacktestModel.shared.ingest(fromNtfy: text)   // 3.2.34: BTHIST (M5 history) + BTRES (EA backtest) from bridge v3.42
         if text.contains("BTRES") { DispatchQueue.main.async { self.applyAutoTimeframes(reason: "EA backtest result") } }   // 3.2.40: auto timeframe (EA Watcher rows)
@@ -8141,6 +8142,7 @@ struct RealtimeSignalsTab: View {
 
                     LevelScalperCard(engine: engine)   // 4.1.0: EA-side Level Scalper (tag P)
                     TradeHistoryCard(engine: engine)   // 4.5.0: closed-trade history + CSV export (bridge v3.54)
+                    LearningUploadCard()               // 4.8.0: daily upload to GitHub for the Claude learning run
                     NewStrategyCards(engine: engine)   // 3.2.39: Momentum, Volume spike, Simple Breakout, EMA9 cross (moved from the Pro tab, same switches)
 
                     modeCard(
