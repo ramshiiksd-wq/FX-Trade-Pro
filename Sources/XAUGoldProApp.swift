@@ -6075,7 +6075,8 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
         guard isMT5Connected else { return "SIGNAL ONLY (MT5 not connected)" }
         guard lastExecutedTags[tag] != signalTag else { return "already sent" }
         guard riskAllowsNewTrade(tag) else { return "SIGNAL ONLY (\(riskStatus))" }
-        if let gate = backtestGateBlock(BTMethod.of(s)) { return "SIGNAL ONLY (\(gate))" }
+        let autoPicked = AutoPick.on && AutoPick.owned.contains(s.rawValue)   // 4.6.4: Auto Pick's recent TP check replaces the 1-year gate
+        if !autoPicked, let gate = backtestGateBlock(BTMethod.of(s)) { return "SIGNAL ONLY (\(gate))" }
         if let skip = maxSLSkip(entry: entry, sl: sl, tp: tp, method: BTMethod.of(s)) { return skip }   // 3.2.41 Max SL / 3.2.42 Small SL
         if let c = conflictBlock(BTMethod.of(s), tfLabel: BTConfig.tfLabel(tf), direction: direction) { return "SIGNAL ONLY (\(c))" }
         let bridgeFeed = usesBridgeChart

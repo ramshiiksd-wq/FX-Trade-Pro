@@ -1,5 +1,13 @@
 # Changes (untested on a device: no Xcode/MT5 available when written)
 
+## 4.6.4 (63): Auto Pick picks the TP leaders per timeframe and takes the trades
+- For each timeframe (5M, 15M, 30M, 1H, 4H) Auto Pick now switches ON the method(s) with the highest TP rate there
+  (Min results, Min TP rate, net > 0), sets that timeframe on the card itself. New: **Methods per timeframe** (1-3, default 1).
+- Methods Auto Pick switched ON skip the 1-year backtest gate (they were "blocked"); their recent TP rate is the check.
+  Your own (manual) ON methods are unchanged and still use the gate.
+- Min TP rate can go down to 30% (was 50%).
+- New **TP LEADERS** list on the card: top 3 methods per timeframe with TP %, green when it qualifies.
+
 ## 4.6.3 (62): Auto Pick starts from the backtest
 - Auto Pick card: **Fill from backtest (last N days)** replays the Auto Pick methods on every timeframe over the Look back period of
   the stored XM M5 history and adds the results to the Auto Pick counts, so methods can qualify at once after a fresh install.

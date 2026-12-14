@@ -108,13 +108,44 @@ enum AutoPick {
 
     static func analyzeKey(_ s: NewStrategy) -> String? { AnalyzeStrategy.allCases.first { $0.newStrategy == s }?.rawValue }
 
-    /// Best qualifying timeframe of one method (nil = none qualifies). Keeps `current` unless another beats it by 5+ TP points.
-    static func best(_ s: NewStrategy, stats: [String: [Int: AnalyzeTPStats.Stat]], current: Int) -> (tf: Int, stat: AnalyzeTPStats.Stat)? {
-        guard let k = analyzeKey(s), let per = stats[k] else { return nil }
-        let ok = per.filter { NewStrategies.timeframes.contains($0.key) && $0.value.n >= minTrades && $0.value.tpPct >= Double(minTP) && $0.value.net > 0 }
-        guard let top = ok.max(by: { a, b in a.value.tpPct != b.value.tpPct ? a.value.tpPct < b.value.tpPct : a.value.net < b.value.net }) else { return nil }
-        if let cur = ok[current], top.value.tpPct - cur.tpPct < 5 { return (current, cur) }
-        return (top.key, top.value)
+    /// 4.6.4: how many methods may be ON per timeframe (5M, 15M, 30M, 1H, 4H), the ones hitting TP most there.
+    static var perTF: Int { get { let v = d.integer(forKey: "ap_per_tf"); return v > 0 ? v : 1 } set { d.set(newValue, forKey: "ap_per_tf") } }
+
+    static func qualifies(_ x: AnalyzeTPStats.Stat) -> Bool { x.n >= minTrades && x.tpPct >= Double(minTP) && x.net > 0 }
+
+    /// One method's stat on one timeframe (nil = no results).
+    static func stat(_ s: NewStrategy, _ tf: Int, _ stats: [String: [Int: AnalyzeTPStats.Stat]]) -> AnalyzeTPStats.Stat? {
+        guard let k = analyzeKey(s) else { return nil }
+        return stats[k]?[tf]
+    }
+
+    /// 4.6.4: the picks. For every timeframe the methods with the highest TP rate there (Min results, Min TP rate, net > 0),
+    /// at most `perTF` per timeframe and one timeframe per method (a method card has one timeframe). A method Auto Pick already
+    /// runs keeps its timeframe unless another beats it by 5+ TP points (no flip-flopping). `skip` = methods not to pick.
+    static func plan(stats: [String: [Int: AnalyzeTPStats.Stat]], current: [NewStrategy: Int], skip: Set<NewStrategy>) -> [NewStrategy: (tf: Int, stat: AnalyzeTPStats.Stat)] {
+        struct C { let s: NewStrategy; let tf: Int; let st: AnalyzeTPStats.Stat; let score: Double }
+        var cands: [C] = []
+        for s in NewStrategy.allCases where !skip.contains(s) {
+            for tf in NewStrategies.timeframes {
+                guard let x = stat(s, tf, stats), qualifies(x) else { continue }
+                cands.append(C(s: s, tf: tf, st: x, score: x.tpPct + (current[s] == tf ? 5 : 0)))
+            }
+        }
+        cands.sort { $0.score != $1.score ? $0.score > $1.score : $0.st.net > $1.st.net }
+        var out: [NewStrategy: (tf: Int, stat: AnalyzeTPStats.Stat)] = [:]
+        var used: [Int: Int] = [:]
+        for c in cands where out[c.s] == nil && used[c.tf, default: 0] < perTF {
+            out[c.s] = (c.tf, c.st); used[c.tf, default: 0] += 1
+        }
+        return out
+    }
+
+    /// 4.6.4: top methods by TP rate on one timeframe (for the card), qualifying or not.
+    static func leaders(_ tf: Int, stats: [String: [Int: AnalyzeTPStats.Stat]], top: Int = 3) -> [(s: NewStrategy, stat: AnalyzeTPStats.Stat)] {
+        NewStrategy.allCases.compactMap { s in stat(s, tf, stats).map { (s, $0) } }
+            .filter { $0.1.n > 0 }
+            .sorted { $0.1.tpPct != $1.1.tpPct ? $0.1.tpPct > $1.1.tpPct : $0.1.n > $1.1.n }
+            .prefix(top).map { $0 }
     }
 }
 
@@ -124,23 +155,29 @@ extension RealtimeGoldEngine {
     func analyzeAutoPickApply() {
         let stats = AnalyzeTPStats.shared.stats(days: AutoPick.days)
         var owned = AutoPick.owned
+        var skip = Set<NewStrategy>()
+        var current: [NewStrategy: Int] = [:]
         for s in NewStrategy.allCases {
             let mine = owned.contains(s.rawValue)
             if !AutoPick.on || !AutoPick.allowed(s) {
                 if mine { setNewStrategyOn(s, false); owned.remove(s.rawValue); AutoPick.note("\(s.title) OFF (Auto Pick \(AutoPick.on ? "not allowed" : "OFF"))") }
-                continue
+                skip.insert(s); continue
             }
-            let userOn = newStrategyOn(s) && !mine
-            if userOn { continue }                                   // your own switch wins
-            if let b = AutoPick.best(s, stats: stats, current: newStrategyTF(s)) {
-                if newStrategyTF(s) != b.tf { setNewStrategyTF(s, b.tf) }
+            if newStrategyOn(s) && !mine { skip.insert(s); continue }   // your own switch wins (manual pick)
+            if mine { current[s] = newStrategyTF(s) }
+        }
+        let picks = AutoPick.plan(stats: stats, current: current, skip: skip)
+        for s in NewStrategy.allCases where !skip.contains(s) {
+            let mine = owned.contains(s.rawValue)
+            if let b = picks[s] {
+                if newStrategyTF(s) != b.tf { setNewStrategyTF(s, b.tf); if mine { AutoPick.note("\(s.title) moved to \(AnalyzeTF.label(b.tf))") } }
                 if !newStrategyOn(s) {
                     setNewStrategyOn(s, true); owned.insert(s.rawValue)
                     AutoPick.note("\(s.title) ON \(AnalyzeTF.label(b.tf)): \(b.stat.tp) TP / \(b.stat.sl) SL (\(Int(b.stat.tpPct))%)")
                 }
             } else if mine {
                 setNewStrategyOn(s, false); owned.remove(s.rawValue)
-                AutoPick.note("\(s.title) OFF: no timeframe with \(AutoPick.minTP)%+ TP on \(AutoPick.minTrades)+ results any more")
+                AutoPick.note("\(s.title) OFF: not a top TP method on any timeframe any more")
             }
         }
         AutoPick.owned = owned
@@ -185,6 +222,7 @@ struct AutoPickCard: View {
     @State private var showMethods = false
     @State private var share: APShare?
     @State private var source = AutoPick.source
+    @State private var perTF = AutoPick.perTF
     @State private var seedNote = ""
     @State private var seeding = false
 
@@ -207,7 +245,7 @@ struct AutoPickCard: View {
     }
 
     private func changed() { let wasOnly = AutoPick.analyzeOnly; defer { if wasOnly != AutoPick.analyzeOnly { Task { await engine.publishBridgeConfigIfNeeded(force: true) } } }
-        AutoPick.on = on; AutoPick.minTrades = minN; AutoPick.minTP = minTP; AutoPick.days = days; engine.analyzeAutoPickApply(); tick += 1 }
+        AutoPick.on = on; AutoPick.minTrades = minN; AutoPick.minTP = minTP; AutoPick.days = days; AutoPick.perTF = perTF; engine.analyzeAutoPickApply(); tick += 1 }
 
     private func stepper(_ title: String, _ value: String, minus: @escaping () -> Void, plus: @escaping () -> Void) -> some View {
         HStack {
@@ -222,6 +260,7 @@ struct AutoPickCard: View {
     var body: some View {
         let stats = AnalyzeTPStats.shared.stats(days: days)
         let owned = AutoPick.owned
+        let picks = AutoPick.plan(stats: stats, current: [:], skip: [])
         return VStack(alignment: .leading, spacing: 8) {
             Toggle(isOn: Binding(get: { on }, set: { on = $0; changed() })) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -239,15 +278,34 @@ struct AutoPickCard: View {
                              : "Both: Auto Pick methods trade AND every other option you switched ON keeps trading as before.")
                 .font(.caption2).foregroundColor(Theme.muted)
             stepper("Min results", "\(minN)", minus: { minN = max(3, minN - 1); changed() }, plus: { minN = min(50, minN + 1); changed() })
-            stepper("Min TP rate", "\(minTP)%", minus: { minTP = max(50, minTP - 5); changed() }, plus: { minTP = min(95, minTP + 5); changed() })
+            stepper("Min TP rate", "\(minTP)%", minus: { minTP = max(30, minTP - 5); changed() }, plus: { minTP = min(95, minTP + 5); changed() })
             stepper("Look back", "\(days) days", minus: { days = max(3, days - 1); changed() }, plus: { days = min(90, days + 1); changed() })
 
+            stepper("Methods per timeframe", "\(perTF)", minus: { perTF = max(1, perTF - 1); changed() }, plus: { perTF = min(3, perTF + 1); changed() })
+            // 4.6.4: TP leaders per timeframe, so you see what Auto Pick sees (green = qualifies)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("TP LEADERS · last \(days) days").font(.caption2.bold()).foregroundColor(.yellow)
+                ForEach(NewStrategies.timeframes, id: \.self) { tf in
+                    let top = AutoPick.leaders(tf, stats: stats)
+                    HStack(alignment: .top, spacing: 6) {
+                        Text(AnalyzeTF.label(tf)).font(.caption2.bold().monospacedDigit()).foregroundColor(.white).frame(width: 30, alignment: .leading)
+                        if top.isEmpty { Text("no results yet").font(.caption2).foregroundColor(Theme.muted) }
+                        else {
+                            Text(top.map { "\($0.s.title) \(Int($0.stat.tpPct))% (\($0.stat.tp)/\($0.stat.n))" }.joined(separator: " · "))
+                                .font(.caption2.monospacedDigit())
+                                .foregroundColor(AutoPick.qualifies(top[0].stat) ? .green : Theme.muted)
+                        }
+                    }
+                }
+                Text("A method turns ON when it leads a timeframe with \(minTP)%+ TP on \(minN)+ results and a profit. None green = nothing hits TP that often yet: lower Min TP rate or wait for more results.")
+                    .font(.caption2).foregroundColor(Theme.muted)
+            }
             Button { showMethods.toggle() } label: {
                 Text(showMethods ? "Hide methods" : "Methods (\(owned.count) ON by Auto Pick)").font(.caption2.bold())
             }.buttonStyle(.plain).foregroundColor(.yellow)
             if showMethods {
                 ForEach(NewStrategy.allCases) { s in
-                    let b = AutoPick.best(s, stats: stats, current: engine.newStrategyTF(s))
+                    let b = picks[s]
                     let per = AutoPick.analyzeKey(s).flatMap { stats[$0] } ?? [:]
                     let total = per.values.reduce(into: AnalyzeTPStats.Stat()) { $0.tp += $1.tp; $0.sl += $1.sl; $0.net += $1.net }
                     let state = owned.contains(s.rawValue) ? "AUTO ON \(AnalyzeTF.label(engine.newStrategyTF(s)))"
@@ -273,7 +331,7 @@ struct AutoPickCard: View {
             Button { exportResults() } label: { Text("Export Analyze results (CSV)").font(.caption2.bold()) }
                 .buttonStyle(.bordered)
             if let l = AutoPick.log.first { Text("Last: " + l).font(.caption2).foregroundColor(Theme.muted) }
-            Text("Orders still need Power, Auto Trade and MT5, and follow each method's max positions, backtest gate and trading hours. A method you switched ON yourself is never changed. Past paper results are no promise.")
+            Text("Orders still need Power, Auto Trade and MT5, and follow each method's max positions, backtest gate and trading hours. Methods Auto Pick switched ON skip the 1-year backtest gate (their recent TP rate is the check). A method you switched ON yourself is never changed. Past paper results are no promise.")
                 .font(.caption2).foregroundColor(Theme.muted)
         }
         .id(tick)
