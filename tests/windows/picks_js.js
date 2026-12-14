@@ -20,7 +20,7 @@ function agg(tf) { const s = tf * 60; const out = []; let cur = null;
     else { cur.h = Math.max(cur.h, b.h); cur.l = Math.min(cur.l, b.l); cur.c = b.c; cur.v += b.v; } }
   cur && out.push(cur); return out; }
 const sig = ['pick,variant,tf,open,side,risk,tp']; let total = 0;
-const picks = E.STRATS.slice(4);
+const picks = E.STRATS.slice(4).filter((s) => s.id.startsWith('ns_'));
 for (const tf of [15, 30, 60]) {
   const all = agg(tf);
   fs.writeFileSync(`${out}/bars_${tf}.csv`, ['open,o,h,l,c', ...all.map((b) => `${b.t},${b.o.toFixed(2)},${b.h.toFixed(2)},${b.l.toFixed(2)},${b.c.toFixed(2)}`)].join('\n'));

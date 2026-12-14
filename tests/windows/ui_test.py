@@ -31,7 +31,7 @@ with sync_playwright() as pw:
         if r.method == "POST": orders.append(json.loads(r.post_data)); route.fulfill(status=200, body="{}")
         else: route.fulfill(status=200, body=line + "\n")
     pg.route("https://ntfy.test/**", handle)
-    pg.add_init_script(f"localStorage.setItem('fx_settings', JSON.stringify({{webhook:'https://ntfy.test/topic', token:'', secret:'{SECRET}', accountType:'DEMO', symbol:'GOLDmicro', lot:0.1, maxSL:50, power:true, autoTrade:true, chartTF:15}}));"
+    pg.add_init_script(f"localStorage.setItem('fx_settings', JSON.stringify({{webhook:'https://ntfy.test/topic', token:'', secret:'{SECRET}', accountType:'DEMO', symbol:'GOLDmicro', lot:0.1, maxSL:50, power:true, autoTrade:true, chartTF:15, gateOff:['{sys.argv[3]}']}}));"
                        f"localStorage.setItem('fx_methods', JSON.stringify({{{sys.argv[3]!r}: {{on:true, tf:15, variant:{sys.argv[4]}, maxPos:1}}}}));"
                        f"localStorage.setItem('fx_mem', JSON.stringify({{{(sys.argv[3] + '|15|' + sys.argv[4])!r}: {{pending:null, setup:null, lastTrigger:0, processed:{win[-2][0]}}}}}));")
     pg.goto((ROOT / "windows/index.html").as_uri())

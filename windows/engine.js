@@ -106,7 +106,8 @@
     ['ns_engulf', 'Engulfing Candle', '9', P(0, 0, 0.1, 2.0, 1, false, 15, { instant: true, trendFilter: true }), ['Engulfing', 'Pin bar']],
     ['ns_rsifade', 'RSI Fade (high win rate)', 'U', P(14, 15, 2.0, 0.5, 1, false, 15, { instant: true }), []],
     ['ns_srbounce', 'S/R Bounce Scalp', 'Y', P(10, 0, 0.25, 2.0, 1, false, 15, { instant: true }), ['Bounce', 'Breakout']],
-  ].map(([id, title, tag, defaults, variants]) => ({ id, title, tag, defaults, variants }));
+    ['breakout', 'Breakout (Donchian 20)', 'H', P(20, 0, 3.0, 2.0, 0, false, 30, { instant: true, cooldownBars: 0 }), [], [5, 15, 30]],
+  ].map(([id, title, tag, defaults, variants, tfs]) => ({ id, title, tag, defaults, variants, tfs: tfs || [5, 15, 30, 60, 240] }));
   const byId = Object.fromEntries(STRATS.map((s) => [s.id, s]));
 
   function liveParams(id, variant) {          // NewStrategy.liveParams
@@ -177,7 +178,7 @@
   }
 
   /** NewStrategies.evaluate: the LAST closed candle of `b` (timeframe tf). null = no signal. */
-  function evaluate(id, b, tf, p) {
+  function evaluate(id, b, tf, p, ctx) {
     const n = b.length; if (n < 60) return null;
     const last = b[n - 1]; const closeTime = last.t + tf * 60;
     if (marketClosed(closeTime)) return null;
@@ -353,6 +354,15 @@
         reason = `RSI(${Math.trunc(p.p1)}) ${r.toFixed(0)}, fading the extreme`;
         break;
       }
+      case 'breakout': {          // BreakoutDonchian.swift + the 1H / 30M EMA50/200 trend filter (SmallTrend.trendBlocks)
+        const N = 20; const hi = maxOf(b, n - 1 - N, n - 1, (x) => x.h), lo = minOf(b, n - 1 - N, n - 1, (x) => x.l);
+        if (last.c > hi) { side = 1; reason = `close above the 20-bar high ${f2(hi)}`; }
+        else if (last.c < lo) { side = -1; reason = `close below the 20-bar low ${f2(lo)}`; }
+        const h1 = ctx ? ctx.h1 : 0, m30 = ctx ? ctx.m30 : 0;
+        if ((side > 0 && (h1 < 0 || m30 < 0)) || (side < 0 && (h1 > 0 || m30 > 0))) side = 0;
+        riskO = Math.max(3 * atr, 2.0);
+        break;
+      }
       default: return null;
     }
     if (side === 0) return null;
@@ -440,9 +450,9 @@
   }
   const SETUP_EXPIRY = 24 * 3600;
   /** NewStrategies.confirm: one call per closed candle. Returns {side, entry, sl, tp, reason} when a signal is issued on b's last candle. */
-  function confirm(id, b, tf, p, mem) {
+  function confirm(id, b, tf, p, mem, ctx) {
     const last = b[b.length - 1]; if (!last) return null;
-    const sig = evaluate(id, b, tf, p);
+    const sig = evaluate(id, b, tf, p, ctx);
     if (!p.confirm) {
       if (!sig || !(last.t > mem.lastTrigger)) return null;
       if (mem.lastTrigger > 0 && (last.t - mem.lastTrigger) / (tf * 60) < Math.max(1, p.cooldownBars) - 0.001) return null;
@@ -491,6 +501,14 @@
     return body;
   }
 
-  root.FXE = { STRATS, byId, liveParams, evaluate, levels, confirm, newMemory, resolveSetup, decodeSeries, orderBody, hmacHex,
+  /** 1H bias: EMA50 > EMA200 and close > EMA50 = +1 (mirror -1, else 0); 30M: EMA50 vs EMA200. Needs 205 closed bars, else 0. */
+  function biases(h1c, m30c) {
+    let h1 = 0, m30 = 0;
+    if (h1c && h1c.length >= 205) { const a = ema(h1c, 50), z = ema(h1c, 200), n = h1c.length, l = h1c[n - 1];
+      h1 = (a[n - 1] > z[n - 1] && l > a[n - 1]) ? 1 : ((a[n - 1] < z[n - 1] && l < a[n - 1]) ? -1 : 0); }
+    if (m30c && m30c.length >= 205) { const a = ema(m30c, 50), z = ema(m30c, 200), n = m30c.length; m30 = a[n - 1] > z[n - 1] ? 1 : -1; }
+    return { h1, m30 };
+  }
+  root.FXE = { biases, STRATS, byId, liveParams, evaluate, levels, confirm, newMemory, resolveSetup, decodeSeries, orderBody, hmacHex,
     ema, atrSeries, rsiSeries, swingSeries, marketClosed, dubaiHM, dubaiHour, tfLabel, riskCap, TIMEFRAMES: [5, 15, 30, 60, 240] };
 })(typeof window !== 'undefined' ? window : globalThis);

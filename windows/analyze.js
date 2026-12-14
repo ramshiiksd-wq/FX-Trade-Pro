@@ -31,13 +31,14 @@
   AN.step = function (series) {
     const active = [];
     for (const s of E.STRATS) for (const tf of E.TIMEFRAMES) {
+      if (!s.tfs.includes(tf)) continue;
       const bars = series[tf] || []; if (bars.length < 60) continue;
       const p = E.liveParams(s.id, AN.variant ? AN.variant(s.id) : 0);
       const key = s.id + '|' + tf; const mem = AN.mem[key] || (AN.mem[key] = E.newMemory());
       if (!mem.processed) mem.processed = bars[bars.length - 2].t;
       const startIdx = bars.findIndex((b) => b.t > mem.processed);
       for (let k = startIdx < 0 ? bars.length : Math.max(startIdx, bars.length - 3); k < bars.length; k++)
-        E.confirm(s.id, bars.slice(Math.max(0, k - 299), k + 1), tf, p, mem);
+        E.confirm(s.id, bars.slice(Math.max(0, k - 299), k + 1), tf, p, mem, AN.ctx ? AN.ctx(bars[k].t + tf * 60) : null);
       if (mem.setup) {
         const r = E.resolveSetup(mem.setup, bars);
         if (r.status !== 'active') {
@@ -56,11 +57,11 @@
     const out = []; let done = 0; const total = E.STRATS.length * E.TIMEFRAMES.length;
     for (const s of E.STRATS) for (const tf of E.TIMEFRAMES) {
       const bars = series[tf] || []; done++;
-      if (bars.length < 80) continue;
+      if (bars.length < 80 || !s.tfs.includes(tf)) continue;
       const p = E.liveParams(s.id, AN.variant ? AN.variant(s.id) : 0); const mem = E.newMemory();
       for (let k = 60; k < bars.length; k++) {
         const win = bars.slice(Math.max(0, k - 299), k + 1);
-        E.confirm(s.id, win, tf, p, mem);
+        E.confirm(s.id, win, tf, p, mem, AN.ctx ? AN.ctx(win[win.length - 1].t + tf * 60) : null);
         if (mem.setup && !mem.setup.recorded) {
           const r = E.resolveSetup(mem.setup, win);
           if (r.status !== 'active') {
@@ -99,7 +100,7 @@
   AN.plan = function (stats, current, skip) {
     const c = [];
     for (const s of E.STRATS) { if (skip.has(s.id)) continue;
-      for (const tf of E.TIMEFRAMES) { const x = (stats[s.id] || {})[tf]; if (!qualifies(x)) continue;
+      for (const tf of s.tfs) { const x = (stats[s.id] || {})[tf]; if (!qualifies(x)) continue;
         c.push({ id: s.id, tf, x, score: x.tpPct + (current[s.id] === tf ? 5 : 0) }); } }
     c.sort((a, b) => a.score !== b.score ? b.score - a.score : b.x.net - a.x.net);
     const out = {}; const used = {};

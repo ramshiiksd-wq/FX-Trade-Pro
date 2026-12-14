@@ -19,7 +19,7 @@ const S = Object.assign({
 }, load('settings', {}));
 ['webhook', 'token', 'secret'].forEach((k) => { if (!S[k] && CFG[k]) S[k] = CFG[k]; });
 const M = load('methods', {});                      // id -> {on, tf, variant, maxPos}
-for (const s of E.STRATS) M[s.id] = Object.assign({ on: false, tf: s.defaults.defaultTF, variant: 0, maxPos: 1, status: '' }, M[s.id] || {});
+for (const s of E.STRATS) M[s.id] = Object.assign({ on: false, tf: s.defaults.defaultTF, variant: 0, maxPos: 1, status: '', hours: s.tag === '2' ? 1 : 0, hStart: 240, hEnd: 660 }, M[s.id] || {});
 const MEM = load('mem', {});                        // "id|tf" -> confirmation memory
 let LOG = load('log', []);                          // signal log
 const st = { series: {}, recvAt: {}, bid: 0, bidAt: 0, cursor: load('cursor', ''), lastReq: {}, lastAnyReq: 0, reqDay: 0, reqToday: 0,
@@ -131,6 +131,19 @@ async function requestBars() {
 }
 
 // ---------- methods ----------
+/** 1H / 30M trend biases from the EA's closed candles at time T (for Breakout's trend filter). */
+function liveCtx(T) {
+  const cl = (tf) => (st.series[tf] || []).filter((b) => b.t + tf * 60 <= T + 0.5).map((b) => b.c);
+  return E.biases(cl(60), cl(30));
+}
+/** Trading hours of a method (Dubai minutes). 0 = all day, 1 = 04:00-11:00, 2 = custom (over midnight allowed). */
+function hoursOK(m, t) {
+  if (!m.hours) return true;
+  const s0 = m.hours === 1 ? 240 : m.hStart, e0 = m.hours === 1 ? 660 : m.hEnd;
+  const mins = Math.floor(((((t + 4 * 3600) % 86400) + 86400) % 86400) / 60);
+  return s0 <= e0 ? (mins >= s0 && mins < e0) : (mins >= s0 || mins < e0);
+}
+const hm = (v) => String(Math.floor(v / 60)).padStart(2, '0') + ':' + String(v % 60).padStart(2, '0');
 function runMethods() {
   for (const s of E.STRATS) {
     const m = M[s.id]; if (!m.on) continue;
@@ -145,7 +158,7 @@ function runMethods() {
     const startIdx = bars.findIndex((b) => b.t > mem.processed);
     for (let k = startIdx < 0 ? bars.length : Math.max(startIdx, bars.length - 3); k < bars.length; k++) {
       const win = bars.slice(Math.max(0, k - 299), k + 1);
-      const sig = E.confirm(s.id, win, m.tf, p, mem);
+      const sig = E.confirm(s.id, win, m.tf, p, mem, liveCtx(win[win.length - 1].t + m.tf * 60));
       const isNewest = k === bars.length - 1;
       if (sig) onSignal(s, m, sig, win[win.length - 1], isNewest);
     }
@@ -176,6 +189,7 @@ function orderBlock(rec, isNewest) {
   const isBuy = rec.side === 'BUY';
   if (!(isBuy ? rec.sl < rec.entry && rec.tp > rec.entry : rec.sl > rec.entry && rec.tp < rec.entry)) return 'invalid SL / TP';
   if (Math.abs(rec.entry - rec.sl) < 1 || Math.abs(rec.tp - rec.entry) < 1) return 'stop or target closer than $1';
+  { const m = M[rec.mid]; if (m && !hoursOK(m, now())) return `outside its trading hours ${m.hours === 1 ? '04:00-11:00' : hm(m.hStart) + '-' + hm(m.hEnd)} Dubai`; }
   { const g = gateBlock(rec.mid, rec.tfMin); if (g) return g; }
   if (S.maxSL > 0 && Math.abs(rec.entry - rec.sl) > S.maxSL + 0.0001) return `SL $${Math.abs(rec.entry - rec.sl).toFixed(2)} > Max SL $${S.maxSL}`;
   if (!(S.lot >= 0.01)) return 'lot not set';
@@ -218,6 +232,7 @@ function updateResults() {          // TP / SL / expired from the same candles (
 // ---------- UI (same layout as the iPhone app: 7 tabs in a floating pill bar) ----------
 const A = window.FXA;
 A.variant = (id) => M[id].variant;
+A.ctx = (T) => liveCtx(T);
 let chart, candles, lines = [], achart, acandles, alines = [], aTF = load('aTF', 15), activeSetups = [];
 const fmtT = (t) => new Date(t * 1000).toLocaleString('en-GB', { timeZone: 'Asia/Dubai', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 const money = (v) => (v < 0 ? '−$' : '+$') + Math.abs(v).toFixed(2);
@@ -276,8 +291,10 @@ function renderMethods() {
     const vsel = s.variants.length ? `<select data-k="variant">${s.variants.map((v, i) => `<option value="${i}" ${i === m.variant ? 'selected' : ''}>${v}</option>`).join('')}</select>` : '';
     row.innerHTML = `<label class="sw sm"><input type="checkbox" data-k="on" ${m.on ? 'checked' : ''}><span></span></label>
       <div class="nm"><b>${s.title}</b><span class="tag">tag ${s.tag}</span>${A.isOwned(s.id) ? '<span class="auto">AUTO PICK</span>' : ''}<div class="st">${m.on ? (m.status || '') : 'OFF'}</div></div>
-      <select data-k="tf">${E.TIMEFRAMES.map((tf) => `<option value="${tf}" ${tf === m.tf ? 'selected' : ''}>${E.tfLabel(tf)}</option>`).join('')}</select>
-      ${vsel}<label class="mx">max <input type="number" min="1" max="10" data-k="maxPos" value="${m.maxPos}"></label>`;
+      <select data-k="tf">${s.tfs.map((tf) => `<option value="${tf}" ${tf === m.tf ? 'selected' : ''}>${E.tfLabel(tf)}</option>`).join('')}</select>
+      ${vsel}<label class="mx">max <input type="number" min="1" max="10" data-k="maxPos" value="${m.maxPos}"></label>
+      <select data-k="hours" title="Trading hours (Dubai)"><option value="0" ${m.hours === 0 ? 'selected' : ''}>All day</option><option value="1" ${m.hours === 1 ? 'selected' : ''}>04:00-11:00</option><option value="2" ${m.hours === 2 ? 'selected' : ''}>Custom</option></select>
+      ${m.hours === 2 ? `<select data-k="hStart">${Array.from({ length: 48 }, (_, i) => `<option value="${i * 30}" ${i * 30 === m.hStart ? 'selected' : ''}>${hm(i * 30)}</option>`).join('')}</select>–<select data-k="hEnd">${Array.from({ length: 48 }, (_, i) => `<option value="${i * 30}" ${i * 30 === m.hEnd ? 'selected' : ''}>${hm(i * 30)}</option>`).join('')}</select>` : ''}`;
     row.querySelectorAll('[data-k]').forEach((el) => el.addEventListener('change', () => {
       const k = el.dataset.k; m[k] = el.type === 'checkbox' ? el.checked : +el.value;
       if (k === 'on' && A.isOwned(s.id)) { A.ap.owned = A.ap.owned.filter((x) => x !== s.id); A.persist(); }   // your switch takes over

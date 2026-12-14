@@ -59,6 +59,10 @@
     return { tf, from };
   }
 
+  function closedCloses(mk, tf, T, days) { const b = mk.tf[tf]; const sec = tf * 60; const out = [];
+    let lo = 0, hi = b.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (b[mid].t + sec <= T + 0.5) lo = mid + 1; else hi = mid; }
+    for (let i = lo - 1; i >= 0 && b[i].t >= T - days * 86400; i--) out.push(b[i].c); return out.reverse(); }
+  function biasAt(mk, T) { return E.biases(closedCloses(mk, 60, T, 92), closedCloses(mk, 30, T, 31)); }
   // ---------- simulation of one method on one timeframe (BTSim + BTNewRunner) ----------
   function replay(h, mk, id, tf, p, from, to, maxPos) {
     const bars = mk.tf[tf]; const sec = tf * 60; const mem = E.newMemory();
@@ -92,7 +96,7 @@
       const seenAt = T + LIVE_DELAY;
       if (E.marketClosed(seenAt)) continue;
       const win = bars.slice(Math.max(0, k - 300), k);
-      const sig = E.confirm(id, win, tf, p, mem);
+      const sig = E.confirm(id, win, tf, p, mem, id === 'breakout' ? biasAt(mk, T) : null);
       if (!sig) continue;
       if (open.length + delayed.length >= maxPos) continue;
       delayed.push({ side: sig.side, notBefore: seenAt, slDist: Math.abs(sig.entry - sig.sl), tpDist: Math.abs(sig.tp - sig.entry), beR: p.beR || 0 });
@@ -117,6 +121,7 @@
     let start = from; while (start < h.n && h.t[start] < endT - (days + 3) * 86400) start++;
     const rows = []; let done = 0; const total = E.STRATS.length * E.TIMEFRAMES.length;
     for (const tf of E.TIMEFRAMES) for (const s of E.STRATS) {
+      if (!s.tfs.includes(tf)) { done++; continue; }
       const p = E.liveParams(s.id, variantOf(s.id));
       const tr = replay(h, mk, s.id, tf, p, start, h.n, 1);
       rows.push({ m: s.id, tf, by: stats(tr, endT), trades: tr.length });
