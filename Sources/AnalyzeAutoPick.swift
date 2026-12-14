@@ -142,10 +142,15 @@ enum AutoPick {
 
     /// 4.6.4: top methods by TP rate on one timeframe (for the card), qualifying or not.
     static func leaders(_ tf: Int, stats: [String: [Int: AnalyzeTPStats.Stat]], top: Int = 3) -> [(s: NewStrategy, stat: AnalyzeTPStats.Stat)] {
-        NewStrategy.allCases.compactMap { s in stat(s, tf, stats).map { (s, $0) } }
-            .filter { $0.1.n > 0 }
-            .sorted { $0.1.tpPct != $1.1.tpPct ? $0.1.tpPct > $1.1.tpPct : $0.1.n > $1.1.n }
-            .prefix(top).map { $0 }
+        var list: [(s: NewStrategy, stat: AnalyzeTPStats.Stat)] = []
+        for s in NewStrategy.allCases {
+            if let x = stat(s, tf, stats), x.n > 0 { list.append((s: s, stat: x)) }
+        }
+        list.sort { (a: (s: NewStrategy, stat: AnalyzeTPStats.Stat), b: (s: NewStrategy, stat: AnalyzeTPStats.Stat)) -> Bool in
+            if a.stat.tpPct != b.stat.tpPct { return a.stat.tpPct > b.stat.tpPct }
+            return a.stat.n > b.stat.n
+        }
+        return Array(list.prefix(top))
     }
 }
 
