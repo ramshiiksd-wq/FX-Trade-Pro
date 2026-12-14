@@ -19,9 +19,10 @@ const S = Object.assign({
 }, load('settings', {}));
 ['webhook', 'token', 'secret'].forEach((k) => { if (!S[k] && CFG[k]) S[k] = CFG[k]; });
 const CL = window.FXC;
-const PR = window.FXP;
+const PR = window.FXP; const SX = window.FXS;
 const ALL = E.STRATS.concat(CL.METHODS.map((c) => ({ id: c.id, title: c.title, tag: c.tag, tfs: c.tfs, variants: [], defaults: { defaultTF: c.defTF }, classic: c })))
-  .concat(PR.LIST.map((p) => ({ id: p.id, title: 'Pro · ' + p.title, tag: 'X', tfs: [p.tf], variants: [], defaults: { defaultTF: p.tf }, pro: p })));
+  .concat(PR.LIST.map((p) => ({ id: p.id, title: 'Pro · ' + p.title, tag: 'X', tfs: [p.tf], variants: [], defaults: { defaultTF: p.tf }, pro: p })))
+  .concat(SX.LIST.map((x) => ({ id: x.id, title: x.title, tag: x.tag, tfs: [x.tf], variants: [], defaults: { defaultTF: x.tf }, struct: x })));
 const M = load('methods', {});                      // id -> {on, tf, variant, maxPos}
 for (const s of ALL) M[s.id] = Object.assign({ on: false, tf: s.defaults.defaultTF, variant: 0, maxPos: 1, status: '', hours: s.tag === '2' ? 1 : 0, hStart: 240, hEnd: 660 }, M[s.id] || {});
 const MEM = load('mem', {});
@@ -158,7 +159,7 @@ async function runBacktest(manual) {
   if (btRunning) return; btRunning = true;
   try {
     if (btDirty || !B.h) { B.build(window.FX_SEED, BTX); btDirty = false; save('bt_extra', BTX); }
-    const r = await B.runAll((id) => M[id].variant, 365, (f) => { const e = $('#btProg'); if (e) e.textContent = 'Running… ' + Math.round(f * 100) + '%'; }, { classic: CS, pro: CS });
+    const r = await B.runAll((id) => M[id].variant, 365, (f) => { const e = $('#btProg'); if (e) e.textContent = 'Running… ' + Math.round(f * 100) + '%'; }, { classic: CS, pro: CS, struct: true });
     if (r) { BTRES = r; save('bt_res', BTRES); event(`Backtest done: history to ${fmtT(r.dataEnd)}`); }
   } catch (e) { event('Backtest error: ' + e.message); }
   btRunning = false; renderBacktest();
@@ -233,6 +234,7 @@ function runMethods() {
   }
   runClassic();
   runPro();
+  runStruct();
   updateResults();
 }
 /** M5 candles for the Pro setups: the stored M5 history (seed + EA BTHIST) followed by the EA's live 5M candles, last 1499. */
@@ -242,6 +244,61 @@ function m5Long() {
   let k = h.n - 1; while (k >= 0 && h.t[k] >= first) k--;
   for (let i = Math.max(0, k - 1500); i <= k; i++) out.push({ t: h.t[i], o: h.o[i], h: h.h[i], l: h.l[i], c: h.c[i], v: h.v[i] });
   return out.concat(live).slice(-1499);
+}
+/** Closed 15M / 1H candles for the structure methods: the stored M5 history aggregated, then the EA's own candles (StructEngine.merge). */
+let structBase = null, structBaseN = -1;
+function structSeries() {
+  if (B.h && B.h.n !== structBaseN) { const m5 = []; for (let i = 0; i < B.h.n; i++) m5.push({ t: B.h.t[i], o: B.h.o[i], h: B.h.h[i], l: B.h.l[i], c: B.h.c[i], v: B.h.v[i] });
+    structBase = { 15: SX.resample(m5, 900), 60: SX.resample(m5, 3600) }; structBaseN = B.h.n; }
+  const out = {}; const t = now();
+  for (const tf of [15, 60]) { const recent = (st.series[tf] || []).filter((x) => x.t + tf * 60 <= t + 5); const base = structBase ? structBase[tf].slice(0, -1) : [];
+    const m = SX.merge(base, recent); if (m) out[tf] = m; }
+  return out;
+}
+async function closeTag(tag, side) {   // signed CLOSE_TAG (bridge v3.44): closes this strategy's open trade in MT5
+  const id = uuid(), ts = Math.floor(now()); const sideL = side > 0 ? 'BUY' : 'SELL';
+  const body = { id, login: S.login, server: S.server, action: 'CLOSE_TAG', side: sideL, symbol: S.symbol, accountType: S.accountType, tag, ts };
+  if (S.secret.trim()) body.sig = await E.hmacHex(S.secret.trim(), [id, 'CLOSE_TAG', sideL, S.symbol, S.accountType, String(ts)].join('|'));
+  try { const r = await fetch(S.webhook, { method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json', Title: 'XAU Gold Pro Strategy Exit', Priority: 'high' }), body: JSON.stringify(body) }); return r.ok; }
+  catch (e) { return false; }
+}
+let structBusy = false;
+async function runStruct() {
+  const on = ALL.filter((x) => x.struct && M[x.id].on); if (!on.length || structBusy) return; structBusy = true;
+  try {
+    const inputs = SX.inputs(structSeries()); const T = now(); const STS = CST.__struct || (CST.__struct = {});
+    for (const s of on) {
+      const x = s.struct; const m = M[x.id]; const inp = inputs[x.id]; const ss = STS[x.tag] || (STS[x.tag] = { sent: '', closed: '', alerted: '', closeFirst: 0, closeLast: 0 });
+      if (!inp) { m.status = 'waiting for enough 15M / 1H candles (history + EA)'; continue; }
+      const r = SX.run(x, inp.bars, inp.d1, { spread: () => 0, slip: 0 }, true); const last = inp.bars[inp.bars.length - 1]; const sec = x.tf * 60;
+      // 1) dynamic exit of the position this PC opened (flip / structure break): CLOSE_TAG, retried once a minute for up to 1 h
+      if (x.exit !== null && !(x.exit && x.exit.fixedR) && ss.sent && ss.closed !== ss.sent && S.power) {
+        const [so, sd] = ss.sent.split('|').map(Number); let why = null;
+        if (r.open && Math.abs(r.open.signalOpen - so) < 1 && r.open.side === sd) { if (r.pendingExit) why = r.pendingExitWhy; }
+        else { const t = [...r.trades].reverse().find((q) => Math.abs(q.signalOpen - so) < 1 && q.side === sd); if (t && t.reason === 'SIG') why = t.why + ' (late)'; }
+        if (why && T - ss.closeLast >= 60) {
+          if (!ss.closeFirst) ss.closeFirst = T; ss.closeLast = T; const ok = await closeTag(x.tag, sd);
+          if (ok || T - ss.closeFirst >= 3600) { ss.closed = ss.sent; ss.closeFirst = 0; }
+          event(`${x.title} EXIT ${sd > 0 ? 'BUY' : 'SELL'} · ${why} · CLOSE_TAG ${ok ? 'sent' : 'failed (retry in 1 min)'}`);
+        }
+      }
+      // 2) new entry on the last closed candle
+      if (r.pendingEntry) {
+        const sg = r.pendingEntry; const key = `${last.t}|${sg.side}`;
+        if (ss.sent !== key && ss.alerted !== key && T - (last.t + sec) <= 2400) {
+          ss.alerted = key; const live = st.bid; const sl = sg.sl !== null ? sg.sl : sg.safetySL; const risk = Math.abs(sg.ref - sl);
+          if (!(live > 0)) { m.status = 'no XM price yet'; continue; }
+          if (!(sg.side * (live - sl) > 0 && Math.abs(live - sg.ref) <= Math.max(risk, 6))) { m.status = `skipped: price ${live.toFixed(2)} too far from the signal close ${sg.ref.toFixed(2)}`; continue; }
+          const slR = Math.round(sl * 100) / 100; let tp = x.exit && x.exit.fixedR ? sg.ref + sg.side * x.exit.fixedR * risk : SX.orderTP(sg.side, live, slR, x); tp = Math.round(tp * 100) / 100;
+          if (!(sg.side * (tp - live) > 0)) { m.status = 'skipped: price already beyond the target'; continue; }
+          const ok = await onSignal(s, m, { side: sg.side, entry: Math.round(live * 100) / 100, sl: slR, tp, reason: sg.reason }, last, true, 2400);
+          if (ok) { ss.sent = key; ss.closed = ''; }
+          m.status = `${sg.side > 0 ? 'BUY' : 'SELL'} signal · ${ok ? 'sent' : 'not sent (see Signal log)'}`; continue;
+        }
+      }
+      m.status = r.open ? `in a ${r.open.side > 0 ? 'BUY' : 'SELL'} since ${E.dubaiHM(r.open.signalOpen + sec)}${r.pendingExit ? ' · exit at the next open' : ''}` : `watching ${E.tfLabel(x.tf)} · last candle ${E.dubaiHM(last.t + sec)}`;
+    }
+  } finally { structBusy = false; }
 }
 function runPro() {
   const on = ALL.filter((x) => x.pro && M[x.id].on); if (!on.length) return;
@@ -273,18 +330,18 @@ function runClassic() {
   }
 }
 function logSignal(rec) { LOG.push(rec); if (LOG.length > 3000) LOG = LOG.slice(-3000); renderLog(); }
-async function onSignal(s, m, sig, bar, isNewest) {
+async function onSignal(s, m, sig, bar, isNewest, maxLate) {
   const rec = { id: uuid(), t: bar.t + m.tf * 60, method: s.title, tag: s.tag, tf: E.tfLabel(m.tf), side: sig.side > 0 ? 'BUY' : 'SELL',
-    entry: sig.entry, sl: sig.sl, tp: sig.tp, reason: sig.reason, status: '', why: '', result: 'OPEN', mid: s.id, tfMin: m.tf, key: s.id + '|' + m.tf + '|' + m.variant, signalOpen: bar.t };
+    entry: sig.entry, sl: sig.sl, tp: sig.tp, reason: sig.reason, status: '', why: '', result: 'OPEN', mid: s.id, tfMin: m.tf, key: s.id + '|' + m.tf + '|' + m.variant, signalOpen: bar.t, maxLate: maxLate || 900 };
   const block = orderBlock(rec, isNewest);
-  if (block) { rec.status = 'BLOCKED'; rec.why = block; logSignal(rec); return; }
+  if (block) { rec.status = 'BLOCKED'; rec.why = block; logSignal(rec); return false; }
   rec.status = 'SENDING'; logSignal(rec);
   const ok = await sendOrder(rec, s, m);
-  rec.status = ok.ok ? 'SENT' : 'BLOCKED'; rec.why = ok.why; renderLog(); saveAll();
+  rec.status = ok.ok ? 'SENT' : 'BLOCKED'; rec.why = ok.why; renderLog(); saveAll(); return ok.ok;
 }
 function orderBlock(rec, isNewest) {
   if (!isNewest) return 'old candle (app was closed)';
-  if (now() - rec.t > 15 * 60) return 'signal older than 15 min';
+  if (now() - rec.t > (rec.maxLate || 900)) return `signal older than ${Math.round((rec.maxLate || 900) / 60)} min`;
   if (!S.power) return 'Power is OFF (view only)';
   if (!S.autoTrade) return 'Auto Trade is OFF';
   if (window.FXA.analyzeOnly() && !window.FXA.isOwned(rec.mid)) return 'Analyze only: only Auto Pick methods trade';

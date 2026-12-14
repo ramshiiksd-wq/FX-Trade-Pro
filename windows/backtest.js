@@ -238,6 +238,15 @@
         rows.push({ m: meth.id, tf, by: stats(tr, endT), trades: tr.length }); await new Promise((r) => setTimeout(r, 0));
       }
     }
+    if (root.FXS && opts && opts.struct) {     // structure methods on the whole history (their own simulator, each M5 bar's spread, no slip)
+      const SS = root.FXS; const m5 = []; for (let i = 0; i < h.n; i++) m5.push({ t: h.t[i], o: h.o[i], h: h.h[i], l: h.l[i], c: h.c[i], v: h.v[i] });
+      const inp = SS.inputs({ 15: SS.resample(m5, 900), 60: SS.resample(m5, 3600) });
+      for (const x of SS.LIST) { const i = inp[x.id]; if (!i) continue;
+        const spAt = (bars) => (k) => { const t = bars[k].t; let lo = 0, hi = h.n; while (lo < hi) { const mid = (lo + hi) >> 1; if (h.t[mid] < t) lo = mid + 1; else hi = mid; } return lo < h.n ? h.sp[lo] : 0.3; };
+        const r = SS.run(x, i.bars, i.d1, { spread: spAt(i.bars), slip: 0 }, true);
+        const tr = r.trades.map((t) => ({ side: t.side, entryTime: t.entryTime, entry: t.entry, exitTime: t.exitTime, exit: t.exit, reason: t.reason }));
+        rows.push({ m: x.id, tf: x.tf, by: stats(tr, endT), trades: tr.length }); }
+    }
     if (root.FXP && opts && opts.pro) {
       let cfrom = 0; while (cfrom < h.n && h.t[cfrom] < endT - (days + 3 + 100) * 86400) cfrom++;
       const cmk = market(h, cfrom);
