@@ -583,7 +583,7 @@ int OnInit()
    g_bridgeLastMs = GetTickCount64();
    LoadGoldGates();
    LoadPairsState();
-   Print("XAUGoldPro Bridge v3.53 gold-only started | Account type: ", AccountTypeText(),
+   Print("XAUGoldPro Bridge v3.54 gold-only started | Account type: ", AccountTypeText(),
          " | Signature required: ", (InpRequireSignature ? "YES" : "NO"),
          " | GOLD24-7 signal feed: ", (SigAllowed() ? "ON" : "OFF"), " | price stream: ", (StreamAllowed() ? "ON" : "OFF"),
          " | ntfy published (24 h): ", PubCount24(TimeGMT()), " | publishing paused until: ", (g_pubPauseTo > TimeGMT() ? PubDubai(g_pubPauseTo) : "no"),
