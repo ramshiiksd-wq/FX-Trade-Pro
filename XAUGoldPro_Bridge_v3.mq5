@@ -3,7 +3,7 @@
 //|                                  Copyright 2026, XAUGoldPro App  |
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, XAUGoldPro"
-#property version   "3.54"
+#property version   "3.55"
 #property strict
 
 #include <Trade\Trade.mqh>
@@ -583,7 +583,7 @@ int OnInit()
    g_bridgeLastMs = GetTickCount64();
    LoadGoldGates();
    LoadPairsState();
-   Print("XAUGoldPro Bridge v3.54 gold-only started | Account type: ", AccountTypeText(),
+   Print("XAUGoldPro Bridge v3.55 gold-only started | Account type: ", AccountTypeText(),
          " | Signature required: ", (InpRequireSignature ? "YES" : "NO"),
          " | GOLD24-7 signal feed: ", (SigAllowed() ? "ON" : "OFF"), " | price stream: ", (StreamAllowed() ? "ON" : "OFF"),
          " | ntfy published (24 h): ", PubCount24(TimeGMT()), " | publishing paused until: ", (g_pubPauseTo > TimeGMT() ? PubDubai(g_pubPauseTo) : "no"),
@@ -8635,6 +8635,12 @@ void ThTick()
       if(din > 0)
       {
          tag = TagFromComment(HistoryDealGetString(din, DEAL_COMMENT));
+         if(tag == "")                                                 // v3.55: the broker may change the deal comment: try the order's
+         {
+            ulong ord = (ulong)HistoryDealGetInteger(din, DEAL_ORDER);
+            if(ord > 0 && HistoryOrderSelect(ord)) tag = TagFromComment(HistoryOrderGetString(ord, ORDER_COMMENT));
+         }
+         if(tag == "") tag = RecallPosTag((ulong)pos);
          if(tag == "" && HistoryDealGetInteger(din, DEAL_MAGIC) == 0) tag = "MANUAL";
          openUtc = BtServerToUtc((long)HistoryDealGetInteger(din, DEAL_TIME));
          openPx = HistoryDealGetDouble(din, DEAL_PRICE);

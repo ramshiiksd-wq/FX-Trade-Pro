@@ -35,7 +35,7 @@ struct TradeRecord: Codable, Identifiable, Equatable {
     var priceMove: Double { openPx > 0 ? (side == "BUY" ? closePx - openPx : openPx - closePx) : 0 }
     var strategyName: String {
         switch tag {
-        case "": return "UNTAGGED"
+        case "": return magic == 0 ? "MANUAL" : "EA (no tag)"
         case "MANUAL": return "MANUAL"
         case "A": return "EA WATCHER"
         case "R": return "GOLD R"
