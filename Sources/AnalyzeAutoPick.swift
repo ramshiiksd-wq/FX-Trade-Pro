@@ -142,7 +142,8 @@ extension RealtimeGoldEngine {
         guard AutoPick.on || !AutoPick.owned.isEmpty else { return }
         let now = Date().timeIntervalSince1970
         let last = UserDefaults.standard.double(forKey: "ap_last_scan")
-        guard now - last >= 300 else { return }
+        let active = UIApplication.shared.applicationState == .active
+        guard now - last >= (active ? 300 : 900) else { return }   // 4.6.2 battery: every 15 min in the background
         UserDefaults.standard.set(now, forKey: "ap_last_scan")
         if AutoPick.on {
             let loaded = await analyzeLoadCandlesMT5()

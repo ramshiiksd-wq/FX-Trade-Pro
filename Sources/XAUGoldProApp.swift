@@ -900,6 +900,29 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     static func strategyName(_ s: String) -> String { s == "S" ? "SCALP" : (s == "B" ? "BOUNCE" : (s == "L" ? "LAYERS" : (s == "F" ? "FAST LAYERS" : (s == "P" ? "LEVEL SCALPER" : (s == "X" ? "PRO" : (s == "H" ? "BREAKOUT" : (s == "E" ? "SMALL TREND" : (s == "G" ? "LEVEL BOUNCE" : (StructStrategy.of(tag: s)?.title.uppercased() ?? NewStrategy.allCases.first { $0.tag == s }?.title.uppercased() ?? "NORMAL"))))))))) }
 
     private var pollingTimer: Timer?
+    private var lastPollTickAt: TimeInterval = 0     // 4.6.2 battery: last full poll cycle
+    private var batteryObserver: NSObjectProtocol?
+    /// 4.6.2 battery: the screen stays on (Auto Trade) only while the iPhone is charging; on battery it may lock as normal.
+    /// Trading keeps running in the background (24/7 guard), so nothing is missed by letting the screen lock.
+    func applyKeepScreenOn() {
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        let st = UIDevice.current.batteryState
+        let charging = st == .charging || st == .full
+        UIApplication.shared.isIdleTimerDisabled = masterPowerOn && isAutoTradeEnabled && charging
+        if batteryObserver == nil {
+            batteryObserver = NotificationCenter.default.addObserver(forName: UIDevice.batteryStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+                self?.applyKeepScreenOn()
+            }
+        }
+    }
+    /// 4.6.2 battery: seconds between poll cycles. Open + screen on: 1.5 s (Low Power Mode 3 s). Background / locked: 8 s
+    /// (strategies act on closed candles, MT5 positions every 10 s and ntfy every 15-60 s anyway).
+    private var pollCycleSeconds: Double {
+        let active = UIApplication.shared.applicationState == .active
+        let low = ProcessInfo.processInfo.isLowPowerModeEnabled
+        if !active { return low ? 12 : 8 }
+        return low ? 3 : 1.5
+    }
     private var isPollTickRunning = false          // FIX: one poll cycle at a time (no overlapping ticks)
     private var spotFailCount = 0                  // FIX: LIVE badge goes back to SYNCING when the feed is dead
     private var lastGapReload: TimeInterval = 0    // FIX: reload history after the app slept (candle gap)
@@ -1184,7 +1207,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
             start247BackgroundGuard()
         }
         if isAutoTradeEnabled {
-            UIApplication.shared.isIdleTimerDisabled = true
+            applyKeepScreenOn()
         }
         startRealSpotPoller()
         loadPersistedLogsIfNeeded()
@@ -2392,7 +2415,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
         if isAutoTradeEnabled {
             keepAlive247 = true
             start247BackgroundGuard()
-            UIApplication.shared.isIdleTimerDisabled = true
+            applyKeepScreenOn()
             activeLockedSignal = ""
             lastAlertTimestamp = 0
             lastExecutedSignalTag = ""
@@ -3116,6 +3139,9 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
                 self.start247BackgroundGuard()
             }
             guard !self.isPollTickRunning else { return }
+            let nowTick = Date().timeIntervalSince1970
+            guard nowTick - self.lastPollTickAt >= self.pollCycleSeconds - 0.05 else { return }   // 4.6.2 battery
+            self.lastPollTickAt = nowTick
             self.isPollTickRunning = true
             Task { @MainActor in
                 defer { self.isPollTickRunning = false }

@@ -1,5 +1,10 @@
 # Changes (untested on a device: no Xcode/MT5 available when written)
 
+## 4.6.2 (61): battery (automatic, no setting)
+- Screen stays on with Auto Trade only while charging; on battery it locks normally (trading keeps running in the background).
+- Poll cycle: 1.5 s open (3 s in Low Power Mode), 8 s in the background / locked (12 s Low Power). Was 1.5 s always.
+- Auto Pick background scan every 15 min instead of 5 when the app is not on screen.
+
 ## 4.6.1 (60): Auto Pick "Trades from" picker (Analyze only / Both)
 - Analyze tab, Auto Pick card: **Analyze only** = while Auto Pick is ON only the methods it switched ON send orders; every other
   option is refused in the order path, and the EA-side Level Scalper, Level Bounce and Gold R are switched off in AI_CONFIG
