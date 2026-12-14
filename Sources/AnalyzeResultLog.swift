@@ -77,11 +77,14 @@ final class AnalyzeResultLog {
         lock.lock(); defer { lock.unlock() }
         var have = Set(items.map(\.id))
         var added = false
+        var fresh: [AnalyzeLogEntry] = []
         for e in list where !have.contains(e.id) {
             items.append(e)
             have.insert(e.id)
             added = true
+            fresh.append(e)
         }
+        AnalyzeTPStats.shared.record(fresh)   // 4.6.0: long-term TP / SL counts for Auto Pick (the list here keeps only 50)
         guard added else { return false }
         items.sort { $0.endedAt > $1.endedAt }
         if items.count > Self.keep { items = Array(items.prefix(Self.keep)) }

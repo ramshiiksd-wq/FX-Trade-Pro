@@ -492,6 +492,7 @@ struct AnalyzeTab: View {
                     header
                     tfChips
                     chartCard
+                    AutoPickCard(engine: engine)   // 4.6.0: Auto Pick TP methods + Analyze results export
                     resultsLog
                     focusCard
                     strategyList

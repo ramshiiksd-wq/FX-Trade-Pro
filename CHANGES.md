@@ -1,5 +1,14 @@
 # Changes (untested on a device: no Xcode/MT5 available when written)
 
+## 4.6.0 (59): Analyze Auto Pick (TP methods) + Analyze results export
+- Analyze tab, under the chart: **AUTO PICK TP METHODS** (default OFF). Counts the Analyze paper results per method + timeframe
+  (kept 90 days, not only the last 50) and, for methods whose best timeframe has Min results (5) with Min TP rate (60%) and net > 0
+  over Look back (14 days), switches the method ON on its card and sets that timeframe. It switches them OFF when they stop qualifying.
+  Each method has its own Allow switch. A method you switched ON yourself is never changed. Covers the Backtest Picks + Volume spike,
+  Momentum, Simple Breakout, EMA 9 cross. While ON, the Analyze scan also runs every 5 min with the tab closed (app open).
+  Orders still go through the normal path (Power, Auto Trade, MT5, max positions, backtest gate, trading hours).
+- **Export Analyze results (CSV)**: every logged Analyze result (time, method, timeframe, TP / SL, side, $ move) + the Auto Pick log.
+
 ## 4.5.0 (58) / Bridge v3.54: trade history export (past + future trades)
 - Signals tab, under the Level Scalper: **TRADE HISTORY** card.
   - **Get past trades** (7 / 30 / 90 days / 1 year / All): the EA reads MT5's deal history and sends every closed trade of this EA
