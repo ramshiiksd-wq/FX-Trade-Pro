@@ -82,7 +82,7 @@ async function requestBars() {
   E.TIMEFRAMES.forEach((tf, i) => {
     const have = (st.series[tf] || []).length >= 60; const age = t - (st.recvAt[tf] || 0); const since = t - (st.lastReq[tf] || 0);
     const refresh = Math.max(tf * 60, 600); const maxAge = Math.max(tf * 60 * 3, 7200);
-    const wanted = wantTF.has(tf) || age >= maxAge * 0.6;
+    const wanted = wantTF.has(tf) || (A.ap.on && tf === aTF) || age >= maxAge * 0.6;
     const due = have ? (!E.marketClosed(t) && wanted && age >= refresh && since >= refresh) : since >= 600;
     if (due) mask |= (1 << i);
   });
@@ -124,7 +124,7 @@ function runMethods() {
 function logSignal(rec) { LOG.push(rec); if (LOG.length > 3000) LOG = LOG.slice(-3000); renderLog(); }
 async function onSignal(s, m, sig, bar, isNewest) {
   const rec = { id: uuid(), t: bar.t + m.tf * 60, method: s.title, tag: s.tag, tf: E.tfLabel(m.tf), side: sig.side > 0 ? 'BUY' : 'SELL',
-    entry: sig.entry, sl: sig.sl, tp: sig.tp, reason: sig.reason, status: '', why: '', result: 'OPEN', key: s.id + '|' + m.tf + '|' + m.variant, signalOpen: bar.t };
+    entry: sig.entry, sl: sig.sl, tp: sig.tp, reason: sig.reason, status: '', why: '', result: 'OPEN', mid: s.id, key: s.id + '|' + m.tf + '|' + m.variant, signalOpen: bar.t };
   const block = orderBlock(rec, isNewest);
   if (block) { rec.status = 'BLOCKED'; rec.why = block; logSignal(rec); return; }
   rec.status = 'SENDING'; logSignal(rec);
@@ -136,6 +136,7 @@ function orderBlock(rec, isNewest) {
   if (now() - rec.t > 15 * 60) return 'signal older than 15 min';
   if (!S.power) return 'Power is OFF (view only)';
   if (!S.autoTrade) return 'Auto Trade is OFF';
+  if (window.FXA.analyzeOnly() && !window.FXA.isOwned(rec.mid)) return 'Analyze only: only Auto Pick methods trade';
   if (!S.webhook) return 'no ntfy webhook set';
   const isBuy = rec.side === 'BUY';
   if (!(isBuy ? rec.sl < rec.entry && rec.tp > rec.entry : rec.sl > rec.entry && rec.tp < rec.entry)) return 'invalid SL / TP';
@@ -178,51 +179,72 @@ function updateResults() {          // TP / SL / expired from the same candles (
   if (changed) renderLog();
 }
 
-// ---------- UI ----------
-let chart, candles, lines = [];
-function setStatus(t) { $('#status').textContent = t; }
-function initChart() {
+// ---------- UI (same layout as the iPhone app: 7 tabs in a floating pill bar) ----------
+const A = window.FXA;
+A.variant = (id) => M[id].variant;
+let chart, candles, lines = [], achart, acandles, alines = [], aTF = load('aTF', 15), activeSetups = [];
+const fmtT = (t) => new Date(t * 1000).toLocaleString('en-GB', { timeZone: 'Asia/Dubai', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+const money = (v) => (v < 0 ? '−$' : '+$') + Math.abs(v).toFixed(2);
+function setStatus(t) { const e = $('#status'); if (e) e.textContent = t; }
+function mkChart(el) {
   const LWC = window.LightweightCharts;
-  chart = LWC.createChart($('#chart'), { layout: { background: { color: '#0b0e14' }, textColor: '#c9d1d9' }, grid: { vertLines: { color: '#1b2230' }, horzLines: { color: '#1b2230' } },
-    timeScale: { timeVisible: true, secondsVisible: false }, autoSize: true });
-  candles = chart.addSeries(LWC.CandlestickSeries, { upColor: '#26a69a', downColor: '#ef5350', wickUpColor: '#26a69a', wickDownColor: '#ef5350', borderVisible: false });
+  const c = LWC.createChart(el, { layout: { background: { color: 'transparent' }, textColor: '#c9d1e3', attributionLogo: true },
+    grid: { vertLines: { color: 'rgba(255,255,255,.06)' }, horzLines: { color: 'rgba(255,255,255,.06)' } },
+    timeScale: { timeVisible: true, secondsVisible: false, borderColor: 'rgba(255,255,255,.1)' }, rightPriceScale: { borderColor: 'rgba(255,255,255,.1)' }, autoSize: true });
+  const s = c.addSeries(LWC.CandlestickSeries, { upColor: '#2ee6a6', downColor: '#ff5c73', wickUpColor: '#2ee6a6', wickDownColor: '#ff5c73', borderVisible: false });
+  return [c, s];
 }
-function renderChart() {
-  const bars = st.series[S.chartTF] || [];
-  candles.setData(bars.map((b) => ({ time: b.t + 4 * 3600, open: b.o, high: b.h, low: b.l, close: b.c })));
-  lines.forEach((l) => candles.removePriceLine(l)); lines = [];
-  for (const s of E.STRATS) {
-    const m = M[s.id]; if (!m.on || m.tf !== S.chartTF) continue;
-    const mem = MEM[s.id + '|' + m.tf + '|' + m.variant]; if (!mem || !mem.setup) continue;
-    const r = E.resolveSetup(mem.setup, bars); if (r.status !== 'active') continue;
-    lines.push(candles.createPriceLine({ price: r.entry, color: '#f5c75c', lineWidth: 1, title: s.tag + ' entry' }));
-    lines.push(candles.createPriceLine({ price: r.tp, color: '#26a69a', lineWidth: 1, title: s.tag + ' TP' }));
-    lines.push(candles.createPriceLine({ price: r.sl, color: '#ef5350', lineWidth: 1, title: s.tag + ' SL' }));
+function initChart() { [chart, candles] = mkChart($('#chart')); [achart, acandles] = mkChart($('#achart')); }
+const toLW = (bars) => bars.map((b) => ({ time: b.t + 4 * 3600, open: b.o, high: b.h, low: b.l, close: b.c }));
+function setLines(series, store, setups) {
+  store.forEach((l) => series.removePriceLine(l)); store.length = 0;
+  for (const x of setups) {
+    store.push(series.createPriceLine({ price: x.entry, color: '#f5c75c', lineWidth: 1, title: x.label + ' entry' }));
+    store.push(series.createPriceLine({ price: x.tp, color: '#2ee6a6', lineWidth: 1, title: x.label + ' TP' }));
+    store.push(series.createPriceLine({ price: x.sl, color: '#ff5c73', lineWidth: 1, title: x.label + ' SL' }));
   }
 }
+function renderChart() {
+  const bars = st.series[S.chartTF] || []; candles.setData(toLW(bars));
+  const ups = [];
+  for (const s of E.STRATS) { const m = M[s.id]; if (!m.on || m.tf !== S.chartTF) continue;
+    const mem = MEM[s.id + '|' + m.tf + '|' + m.variant]; if (!mem || !mem.setup) continue;
+    const r = E.resolveSetup(mem.setup, bars); if (r.status === 'active') ups.push({ label: s.tag, entry: r.entry, tp: r.tp, sl: r.sl }); }
+  setLines(candles, lines, ups);
+  const ab = st.series[aTF] || []; acandles.setData(toLW(ab));
+  setLines(acandles, alines, activeSetups.filter((x) => x.tf === aTF).map((x) => ({ label: '#' + x.s.tag, entry: x.setup.entry, tp: x.setup.tp, sl: x.setup.sl })));
+}
 function renderTop() {
-  $('#price').textContent = st.bid ? st.bid.toFixed(2) : '—';
+  const px = st.bid ? st.bid.toFixed(2) : '—'; $('#price').textContent = px; $('#aprice').textContent = px;
   $('#power').checked = S.power; $('#auto').checked = S.autoTrade;
   $('#powerLbl').textContent = S.power ? 'POWER ON · this PC trades' : 'POWER OFF · view only';
-  $('#powerLbl').className = S.power ? 'on' : 'off';
-  const ea = st.lastEA ? Math.round((now() - st.lastEA) / 60) + ' min ago' : 'no message yet';
+  $('#powerLbl').style.color = S.power ? 'var(--green)' : '#fff';
+  const eaAge = st.lastEA ? Math.round((now() - st.lastEA) / 60) : null;
+  $('#feedPill').textContent = eaAge === null ? 'Waiting for the EA…' : (eaAge <= 20 ? `EA live · last message ${eaAge} min ago` : `EA quiet · last message ${eaAge} min ago`);
+  $('#symLine').textContent = 'XM MT5 · ' + S.symbol + ' · ' + S.accountType + ' · lot ' + S.lot;
   const ages = E.TIMEFRAMES.map((tf) => E.tfLabel(tf) + ' ' + ((st.series[tf] || []).length ? Math.round((now() - (st.recvAt[tf] || 0)) / 60) + 'm' : '—')).join(' · ');
-  setStatus(`EA last message ${ea} · bars age ${ages}${E.marketClosed(now()) ? ' · market closed' : ''}`);
+  setStatus('Bars age ' + ages + (E.marketClosed(now()) ? ' · market closed' : ''));
+  $('#aclosed').textContent = 'Closed candles: ' + E.TIMEFRAMES.map((tf) => E.tfLabel(tf) + ' ' + (st.series[tf] || []).length).join(' · ') + ' · ' + E.dubaiHM(now()) + ' Dubai';
   document.querySelectorAll('#tfs button').forEach((b) => b.classList.toggle('sel', +b.dataset.tf === S.chartTF));
+  document.querySelectorAll('#atfs button').forEach((b) => b.classList.toggle('sel', +b.dataset.tf === aTF));
+  const today = LOG.filter((r) => fmtT(r.t).slice(0, 6) === fmtT(now()).slice(0, 6));
+  const tp = today.filter((r) => r.result === 'TP').length, sl = today.filter((r) => r.result === 'SL').length, sent = today.filter((r) => r.status === 'SENT').length;
+  $('#todaySum').innerHTML = `<span>${today.length} signals</span><span style="color:var(--accent)">${sent} sent</span><span class="pos">${tp} TP</span><span class="neg">${sl} SL</span>`;
+  const on = E.STRATS.filter((s) => M[s.id].on);
+  $('#onList').innerHTML = on.length ? on.map((s) => `<div>${s.title} · ${E.tfLabel(M[s.id].tf)}${A.isOwned(s.id) ? ' <span style="color:var(--green);font-weight:700">AUTO</span>' : ''}</div>`).join('') : 'None. Switch methods ON in Signals, or turn Auto Pick ON in Analyze.';
 }
 function renderMethods() {
   const box = $('#methods'); box.innerHTML = '';
   for (const s of E.STRATS) {
-    const m = M[s.id];
-    const row = document.createElement('div'); row.className = 'method' + (m.on ? ' isOn' : '');
+    const m = M[s.id]; const row = document.createElement('div'); row.className = 'm' + (m.on ? ' on' : ''); row.dataset.id = s.id;
     const vsel = s.variants.length ? `<select data-k="variant">${s.variants.map((v, i) => `<option value="${i}" ${i === m.variant ? 'selected' : ''}>${v}</option>`).join('')}</select>` : '';
-    row.dataset.id = s.id;
-    row.innerHTML = `<label class="sw"><input type="checkbox" data-k="on" ${m.on ? 'checked' : ''}><span></span></label>
-      <div class="mname"><b>${s.title}</b> <small>tag ${s.tag}</small><div class="mstat">${m.on ? (m.status || '') : 'OFF'}</div></div>
+    row.innerHTML = `<label class="sw sm"><input type="checkbox" data-k="on" ${m.on ? 'checked' : ''}><span></span></label>
+      <div class="nm"><b>${s.title}</b><span class="tag">tag ${s.tag}</span>${A.isOwned(s.id) ? '<span class="auto">AUTO PICK</span>' : ''}<div class="st">${m.on ? (m.status || '') : 'OFF'}</div></div>
       <select data-k="tf">${E.TIMEFRAMES.map((tf) => `<option value="${tf}" ${tf === m.tf ? 'selected' : ''}>${E.tfLabel(tf)}</option>`).join('')}</select>
-      ${vsel}<label class="mp">max <input type="number" min="1" max="10" data-k="maxPos" value="${m.maxPos}"></label>`;
+      ${vsel}<label class="mx">max <input type="number" min="1" max="10" data-k="maxPos" value="${m.maxPos}"></label>`;
     row.querySelectorAll('[data-k]').forEach((el) => el.addEventListener('change', () => {
       const k = el.dataset.k; m[k] = el.type === 'checkbox' ? el.checked : +el.value;
+      if (k === 'on' && A.isOwned(s.id)) { A.ap.owned = A.ap.owned.filter((x) => x !== s.id); A.persist(); }   // your switch takes over
       if (k === 'tf' || k === 'variant') m.status = '';
       saveAll(); renderMethods(); tick();
     }));
@@ -230,33 +252,62 @@ function renderMethods() {
   }
 }
 function renderMethodStatus() {
-  document.querySelectorAll('.method').forEach((row) => { const m = M[row.dataset.id]; const el = row.querySelector('.mstat'); if (m && el) el.textContent = m.on ? (m.status || '') : 'OFF'; });
+  document.querySelectorAll('.m').forEach((row) => { const m = M[row.dataset.id]; const el = row.querySelector('.st'); if (m && el) el.textContent = m.on ? (m.status || '') : 'OFF'; });
+}
+function resRow(badge, title, line2, right, rightCls, when) {
+  return `<div class="res"><span class="badge ${badge.split(' ')[0]}">${badge}</span><div class="bd"><div>${title}</div><div class="l2">${line2}</div></div>
+    <div style="text-align:right"><div class="${rightCls}">${right}</div><div class="l2 mut small">${when}</div></div></div>`;
 }
 function renderLog() {
-  const tb = $('#logBody'); if (!tb) return;
-  const rows = LOG.slice(-200).reverse();
-  tb.innerHTML = rows.map((r) => `<tr class="${r.status === 'SENT' ? 'sent' : (r.status.startsWith('BLOCK') || r.status === 'EA REJECT' ? 'blk' : '')}">
-    <td>${new Date(r.t * 1000).toLocaleString('en-GB', { timeZone: 'Asia/Dubai', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
-    <td>${r.method}</td><td>${r.tf}</td><td class="${r.side === 'BUY' ? 'buy' : 'sell'}">${r.side}</td><td>${r.entry}</td><td>${r.sl}</td><td>${r.tp}</td>
-    <td>${r.status}</td><td>${r.why || ''}</td><td class="res${r.result}">${r.result}</td></tr>`).join('');
+  const list = $('#logList'); if (!list) return;
+  list.innerHTML = LOG.slice(-150).reverse().map((r) => resRow(r.result !== 'OPEN' ? r.result : (r.status === 'SENT' ? 'SENT' : (r.status === 'EA REJECT' ? 'EA' : 'BLOCKED')),
+    `<b>${r.method}</b> <span class="mut">${r.tf}</span> <span class="${r.side === 'BUY' ? 'buy' : 'sell'}">${r.side}</span> <span class="mut small">${r.status}</span>`,
+    `Entry ${r.entry} · SL ${r.sl} · TP ${r.tp}${r.why ? ' · ' + r.why : ''}`, r.result === 'TP' ? money(Math.abs(r.tp - r.entry)) : r.result === 'SL' ? money(-Math.abs(r.entry - r.sl)) : '',
+    r.result === 'TP' ? 'pos' : 'neg', fmtT(r.t))).join('') || '<div class="mut">No signals yet.</div>';
   const done = LOG.filter((r) => r.result === 'TP' || r.result === 'SL'); const tp = done.filter((r) => r.result === 'TP').length;
-  $('#logSum').textContent = `${LOG.length} signals · ${tp} TP / ${done.length - tp} SL${done.length ? ` (${Math.round(tp * 100 / done.length)}% TP)` : ''}`;
+  $('#logSum').innerHTML = `<span>${LOG.length} signals</span><span class="pos">${tp} TP</span><span class="neg">${done.length - tp} SL</span>${done.length ? `<span>${Math.round(tp * 100 / done.length)}% win</span>` : ''}`;
 }
-function renderEvents() { const e = $('#events'); if (!e) return; e.innerHTML = st.events.slice(-30).reverse().map((x) => `<div>${E.dubaiHM(x.t)} · ${x.text}</div>`).join(''); }
+function renderEvents() { const e = $('#events'); if (!e) return; e.innerHTML = st.events.slice(-30).reverse().map((x) => `<div>${E.dubaiHM(x.t)} · ${x.text}</div>`).join('') || 'Nothing yet.'; }
+function renderAnalyze() {
+  const ap = A.ap; const stats = A.stats(ap.days);
+  $('#apOn').checked = ap.on; $('#apTitle').textContent = 'AUTO PICK TP METHODS ' + (ap.on ? 'ON' : 'OFF'); $('#apTitle').style.color = ap.on ? 'var(--green)' : '#fff';
+  document.querySelectorAll('.seg [data-src]').forEach((b) => b.classList.toggle('sel', +b.dataset.src === ap.source));
+  $('#srcNote').textContent = ap.source === 1 ? 'Analyze only: only the methods Auto Pick switched ON take trades on this PC.' : 'Both: Auto Pick methods trade AND every other method you switched ON keeps trading as before.';
+  for (const k of ['minN', 'minTP', 'days', 'perTF']) $('#v-' + k).textContent = k === 'minTP' ? ap[k] + '%' : k === 'days' ? ap[k] + ' days' : ap[k];
+  $('#apMethods').textContent = `Methods (${ap.owned.length} ON by Auto Pick)`;
+  $('#leaders').innerHTML = '<div class="cap" style="margin-top:6px">TP leaders · last ' + ap.days + ' days</div>' + E.TIMEFRAMES.map((tf) => {
+    const top = A.leaders(tf, stats);
+    return `<div class="lead"><b>${E.tfLabel(tf)}</b><span class="${top.length && A.qualifies(top[0].x) ? 'q' : 'mut'}">${top.length ? top.map((z) => `${z.s.title} ${Math.round(z.x.tpPct)}% (${z.x.tp}/${z.x.n})`).join(' · ') : 'no results yet'}</span></div>`;
+  }).join('') + `<div class="mut small">A method turns ON when it leads a timeframe with ${ap.minTP}%+ TP on ${ap.minN}+ results and a profit.</div>`;
+  $('#apLast').textContent = ap.log[0] ? 'Last: ' + ap.log[0] : '';
+  const rows = [...A.rows].filter((r) => r.tf === aTF || $('#aAll')).sort((a, b) => b.t - a.t);
+  const all = A.rows.filter((r) => r.t > now() - ap.days * 86400);
+  const tp = all.filter((r) => r.o === 'TP').length, sl = all.filter((r) => r.o === 'SL').length, ex = all.length - tp - sl, net = all.reduce((a, r) => a + r.pnl, 0);
+  $('#aSum').innerHTML = `<span class="pos">${tp} TP</span><span class="neg">${sl} SL</span><span class="mut">${ex} expired</span><span>${tp + sl ? Math.round(tp * 100 / (tp + sl)) : 0}% win</span><span class="${net >= 0 ? 'pos' : 'neg'}">Net ${money(net)}</span>`;
+  $('#aList').innerHTML = rows.slice(0, 60).map((r) => resRow(r.o, `<b>${E.byId[r.m] ? E.byId[r.m].title : r.m}</b> <span class="mut">${E.tfLabel(r.tf)}</span>`,
+    r.id.startsWith('fill|') ? 'candle replay' : 'live', money(r.pnl), r.pnl >= 0 ? 'pos' : 'neg', fmtT(r.t))).join('') || '<div class="mut">No results on ' + E.tfLabel(aTF) + ' yet. Tap "Fill from candles".</div>';
+  $('#acap').textContent = E.tfLabel(aTF) + ' chart · ' + activeSetups.filter((x) => x.tf === aTF).length + ' setups';
+  $('#asetups').innerHTML = activeSetups.filter((x) => x.tf === aTF).map((x) => `<div class="res"><span class="badge SENT">${x.s.tag}</span><div class="bd"><div><b>${x.s.title}</b> <span class="${x.setup.side > 0 ? 'buy' : 'sell'}">${x.setup.side > 0 ? 'LONG' : 'SHORT'}</span> ${M[x.s.id].on && M[x.s.id].tf === aTF ? '<span style="color:var(--green);font-weight:700">TRADING</span>' : '<span class="mut">NOT TRADING</span>'}</div>
+    <div class="l2">entry ${x.setup.entry} · SL ${x.setup.sl} · TP ${x.setup.tp}</div></div><div class="mut small">${x.setup.reason}</div></div>`).join('') || 'No active setups on this timeframe.';
+}
+function exportFile(name, text) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' })); a.download = name; a.click(); }
 function exportCSV() {
   const q = (s) => /[",]/.test(String(s)) ? '"' + String(s).replace(/"/g, '""') + '"' : String(s);
   const out = ['Signal time (Dubai),Source,Method,Timeframe,Side,Entry,SL,TP,Status,Why blocked / note,Result,Ended (Dubai)'];
-  for (const r of [...LOG].reverse()) out.push([new Date(r.t * 1000).toLocaleString('en-GB', { timeZone: 'Asia/Dubai' }), 'Windows', r.method, r.tf, r.side, r.entry, r.sl, r.tp,
-    r.status, r.why || '', r.result, r.ended ? new Date(r.ended * 1000).toLocaleString('en-GB', { timeZone: 'Asia/Dubai' }) : ''].map(q).join(','));
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([out.join('\n') + '\n'], { type: 'text/csv' }));
-  a.download = 'Signals_Windows_' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.csv'; a.click();
+  for (const r of [...LOG].reverse()) out.push([fmtT(r.t), 'Windows', r.method, r.tf, r.side, r.entry, r.sl, r.tp, r.status, r.why || '', r.result, r.ended ? fmtT(r.ended) : ''].map(q).join(','));
+  exportFile('Signals_Windows_' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.csv', out.join('\n') + '\n');
 }
 function initSettings() {
   const f = $('#settings');
   for (const k of ['webhook', 'token', 'secret', 'login', 'server', 'symbol', 'lot', 'maxSL', 'accountType']) {
     const el = f.querySelector(`[name=${k}]`); el.value = S[k];
-    el.addEventListener('change', () => { S[k] = el.type === 'number' ? +el.value : el.value.trim(); saveAll(); });
+    el.addEventListener('change', () => { S[k] = el.type === 'number' ? +el.value : el.value.trim(); saveAll(); renderTop(); });
   }
+}
+function showPage(p) {
+  document.querySelectorAll('#tabbar button').forEach((x) => x.classList.toggle('sel', x.dataset.p === p));
+  document.querySelectorAll('.page').forEach((x) => x.hidden = x.id !== 'p-' + p);
+  save('page', p); window.scrollTo(0, 0);
 }
 function bind() {
   $('#power').addEventListener('change', (e) => {
@@ -264,28 +315,42 @@ function bind() {
     S.power = e.target.checked; saveAll(); renderTop(); event('Power ' + (S.power ? 'ON' : 'OFF')); tick();
   });
   $('#auto').addEventListener('change', (e) => { S.autoTrade = e.target.checked; saveAll(); renderTop(); event('Auto Trade ' + (S.autoTrade ? 'ON' : 'OFF')); });
-  document.querySelectorAll('#tfs button').forEach((b) => b.addEventListener('click', () => { S.chartTF = +b.dataset.tf; saveAll(); renderTop(); renderChart(); }));
-  document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => {
-    document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('sel', x === b));
-    document.querySelectorAll('.page').forEach((p) => p.hidden = p.id !== b.dataset.page);
-    if (b.dataset.page === 'trade') chart && chart.timeScale().fitContent();
-  }));
+  document.querySelectorAll('#tfs button').forEach((b) => b.addEventListener('click', () => { S.chartTF = +b.dataset.tf; saveAll(); renderTop(); renderChart(); chart.timeScale().fitContent(); }));
+  document.querySelectorAll('#atfs button').forEach((b) => b.addEventListener('click', () => { aTF = +b.dataset.tf; save('aTF', aTF); renderTop(); renderChart(); renderAnalyze(); achart.timeScale().fitContent(); }));
+  document.querySelectorAll('#tabbar button').forEach((b) => b.addEventListener('click', () => showPage(b.dataset.p)));
+  const pages = ['market', 'chart', 'signals', 'connect', 'pro', 'analyze', 'backtest'];
+  window.addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return; const i = +e.key; if (i >= 1 && i <= 7) showPage(pages[i - 1]); });   // keys 1-7 = tabs
   $('#export').addEventListener('click', exportCSV);
+  $('#aexport').addEventListener('click', () => exportFile('AnalyzeResults_Windows_' + new Date().toISOString().slice(0, 10) + '.csv', A.csv()));
+  $('#apOn').addEventListener('change', (e) => { A.ap.on = e.target.checked; A.apply(M); saveAll(); renderMethods(); renderAnalyze(); renderTop(); });
+  document.querySelectorAll('.seg [data-src]').forEach((b) => b.addEventListener('click', () => { A.ap.source = +b.dataset.src; A.persist(); renderAnalyze(); }));
+  const lim = { minN: [3, 50], minTP: [30, 95], days: [3, 90], perTF: [1, 3] };
+  document.querySelectorAll('[data-st]').forEach((b) => b.addEventListener('click', () => {
+    const k = b.dataset.st; A.ap[k] = Math.min(lim[k][1], Math.max(lim[k][0], A.ap[k] + +b.dataset.d)); A.apply(M); saveAll(); renderAnalyze(); renderMethods(); renderTop();
+  }));
+  $('#fill').addEventListener('click', async () => {
+    $('#fill').disabled = true; $('#fillNote').textContent = 'Replaying the candles…';
+    const n = await A.fill(st.series, (f) => { $('#fillNote').textContent = 'Replaying the candles… ' + Math.round(f * 100) + '%'; });
+    $('#fillNote').textContent = n ? `Added ${n} results from the candles on this PC. Live results add on top.` : 'Not enough candles yet: wait for the EA bars (Power ON asks for them).';
+    $('#fill').disabled = false; A.apply(M); saveAll(); renderAnalyze(); renderMethods();
+  });
 }
-
 let busy = false;
 async function tick() {
   if (busy) return; busy = true;
   try {
     await poll();
     await requestBars();
+    activeSetups = A.step(st.series);
+    A.apply(M);
     runMethods();
-    renderTop(); renderChart(); renderMethodStatus(); saveAll();
+    renderTop(); renderChart(); renderMethodStatus(); renderAnalyze(); saveAll();
   } catch (e) { event('Error: ' + e.message); }
   busy = false;
 }
 window.addEventListener('load', () => {
-  initChart(); bind(); initSettings(); renderMethods(); renderLog(); renderEvents(); renderTop();
-  if (!S.webhook) { document.querySelector('nav [data-page=settings]').click(); setStatus('Set the ntfy webhook URL in Settings first'); }
+  initChart(); bind(); initSettings(); renderMethods(); renderLog(); renderEvents(); renderTop(); renderAnalyze();
+  showPage(load('page', 'market'));
+  if (!S.webhook) { showPage('connect'); setStatus('Set the ntfy webhook URL first'); }
   tick(); setInterval(tick, 15000);
 });
