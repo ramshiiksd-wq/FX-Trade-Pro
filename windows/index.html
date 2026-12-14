@@ -100,7 +100,7 @@
   <section class="page" id="p-chart" hidden>
     <div class="title">Chart</div>
     <div class="card"><div class="chips" id="tfs"><button data-tf="5">5M</button><button data-tf="15">15M</button><button data-tf="30">30M</button><button data-tf="60">1H</button><button data-tf="240">4H</button></div>
-      <div id="chart"></div><div class="mut small" style="margin-top:8px">XM MT5 candles from your EA · Dubai time · lines = active setups of methods ON on this timeframe</div></div>
+      <div style="position:relative"><div id="chart"></div><div id="chartWait" class="pill y" style="position:absolute;left:16px;top:16px" hidden></div></div><div class="mut small" style="margin-top:8px">XM MT5 candles from your EA · Dubai time · lines = active setups of methods ON on this timeframe</div></div>
   </section>
 
   <!-- 2 SIGNALS -->
@@ -161,7 +161,7 @@
     <div class="chips" id="atfs"><button data-tf="5">5M</button><button data-tf="15">15M</button><button data-tf="30">30M</button><button data-tf="60">1H</button><button data-tf="240">4H</button></div>
     <div class="grid2">
       <div>
-        <div class="card"><div class="row"><div class="cap" id="acap">Chart</div></div><div id="achart"></div>
+        <div class="card"><div class="row"><div class="cap" id="acap">Chart</div></div><div style="position:relative"><div id="achart"></div><div id="achartWait" class="pill y" style="position:absolute;left:16px;top:16px" hidden></div></div>
           <div class="mut small" style="margin-top:8px">Green = entry to TP, red = entry to SL of each active paper setup on this timeframe.</div></div>
         <div class="card"><div class="cap">Active setups</div><div id="asetups" class="mut"></div></div>
       </div>

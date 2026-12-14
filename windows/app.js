@@ -91,7 +91,7 @@ function ingestTradeHist(m) {
   TRADES = [...byId.values()].sort((a, b) => a.closeUtc - b.closeUtc); save('trades', TRADES); if (added) event(`Trade history: ${added} new closed trades`); renderTrades();
 }
 async function requestTrades(from, manual) {
-  if (!S.webhook) return; if (!manual && (!S.power || now() - lastTHReq < 1800)) return;
+  if (!S.webhook) return; if (!manual && now() - lastTHReq < 1800) return;
   lastTHReq = now(); save('th_req', lastTHReq);
   try { await fetch(S.webhook, { method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json', Priority: 'min', Firebase: 'no' }),
     body: JSON.stringify({ action: 'TRADEHIST', source: 'APP', from: Math.floor(Math.max(0, from)), ts: Math.floor(now()) }) }); if (manual) event('Asked the EA for closed trades'); }
@@ -145,7 +145,7 @@ function ingestBTHIST(m) {
 }
 function histEnd() { const ext = BTX.length ? BTX[BTX.length - 1][0] : 0; return Math.max(ext, B.h ? B.h.t[B.h.n - 1] : 0); }
 async function requestHistory() {               // asks the EA for the M5 bars after the newest one held (read-only, like the phone)
-  if (!S.power || !S.webhook || now() - lastHistReq < 6 * 3600) return;
+  if (!S.webhook || now() - lastHistReq < 6 * 3600) return;
   const end = histEnd(); if (!end || now() - end < 3 * 3600) return;
   lastHistReq = now(); save('bt_histreq', lastHistReq);
   try { await fetch(S.webhook, { method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json', Priority: 'min', Firebase: 'no' }),
@@ -170,7 +170,7 @@ function gateBlock(id, tf) {
 // Ask the EA for closed bars (same rules as the phone: refresh per timeframe, max 60 requests a day). Skipped when fresh bars
 // already arrive (e.g. the phone asked), so both devices together do not use more of the EA's budget.
 async function requestBars() {
-  if (!S.power || !S.webhook) return;
+  if (!S.webhook) return;   // read-only request: also with Power OFF, so the charts / Analyze fill on this PC
   const t = now(); if (t - st.lastAnyReq < 120) return;
   const day = Math.floor(t / 86400); if (day !== st.reqDay) { st.reqDay = day; st.reqToday = 0; }
   if (st.reqToday >= 60) return;
@@ -335,6 +335,8 @@ function setLines(series, store, setups) {
 }
 function renderChart() {
   const bars = st.series[S.chartTF] || []; candles.setData(toLW(bars));
+  for (const [id, tf, n] of [['#chartWait', S.chartTF, bars.length], ['#achartWait', aTF, (st.series[aTF] || []).length]]) {
+    const e = $(id); if (e) { e.hidden = n > 0; e.textContent = `Waiting for ${E.tfLabel(tf)} candles from the EA… (asked automatically, up to a few minutes)`; } }
   const ups = [];
   for (const s of E.STRATS) { const m = M[s.id]; if (!m.on || m.tf !== S.chartTF) continue;
     const mem = MEM[s.id + '|' + m.tf + '|' + m.variant]; if (!mem || !mem.setup) continue;
