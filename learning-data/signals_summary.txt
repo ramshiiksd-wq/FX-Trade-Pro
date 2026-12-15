@@ -1,4 +1,4 @@
-SIGNAL LOG SUMMARY (54 signals, last 120 days)
+SIGNAL LOG SUMMARY (55 signals, last 120 days)
 group: signals · TP · SL · TP% · price move $
 Analyze · EA Watcher + Gemini · 15M · ANALYZE (blocked by backtest): 1 · 1 TP · 0 SL · 100% · +20.25
 Analyze · EA Watcher + Gemini · 30M · ANALYZE (blocked by backtest): 1 · 0 TP · 1 SL · 0% · -15.27
@@ -36,4 +36,5 @@ Analyze · Scalping · 15M · ANALYZE (blocked by backtest): 1 · 0 TP · 0 SL �
 Analyze · Simple Breakout · 5M · ANALYZE (blocked by backtest): 2 · 2 TP · 0 SL · 100% · +31.33
 App · Higher-Low / Lower-High · 15M · BLOCKED: 1 · 0 TP · 0 SL · 0% · +0.00
 App · Morning · Tokyo 30-min follow · 5M · BLOCKED: 1 · 0 TP · 0 SL · 0% · +0.00
+App · Pullback Scalp · 15M · BLOCKED: 1 · 0 TP · 0 SL · 0% · +0.00
 App · S/R Bounce Scalp · 30M · BLOCKED: 1 · 0 TP · 0 SL · 0% · +0.00
