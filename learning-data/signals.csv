@@ -1,6 +1,14 @@
 Signal time (Dubai),Source,Method,Timeframe,Side,Entry,SL,TP,Status,Why blocked / note,Result,Ended (Dubai),Price move $
+2026-12-15 20:15:00,Analyze,Pullback Scalp,5M,BUY,3703.57,3693.76,3723.18,ANALYZE (blocked by backtest),,SL,2026-12-15 20:35:01,-9.81
+2026-12-15 20:15:00,Analyze,Inside-Bar Breakout,5M,BUY,3703.57,3693.75,3723.22,ANALYZE (blocked by backtest),,SL,2026-12-15 20:35:10,-9.82
+2026-12-15 19:30:00,Analyze,S/R Bounce Scalp,15M,BUY,3692.50,3688.29,3700.92,ANALYZE (blocked by backtest),,TP,2026-12-15 19:52:06,8.42
+2026-12-15 19:05:00,Analyze,Engulfing Candle,5M,BUY,3696.15,3687.31,3713.84,ANALYZE (blocked by backtest),,SL,2026-12-15 19:33:27,-8.84
+2026-12-15 19:05:00,Analyze,Pullback Scalp,5M,BUY,3696.15,3685.43,3717.59,ANALYZE (blocked by backtest),,SL,2026-12-15 19:34:57,-10.72
+2026-12-15 19:00:35,App,Engulfing Candle,15M,BUY,3693.87,3680.37,3720.87,BLOCKED,"SIGNAL ONLY (Backtest gate: 15M 1y is red (PF 0.92 < 1.0, net $-167))",OPEN,,
+2026-12-15 18:50:00,Analyze,EA Watcher + Gemini,5M,BUY,3696.63,3688.51,3710.16,ANALYZE (blocked by backtest),,SL,2026-12-15 19:05:00,-8.12
 2026-12-15 18:45:51,App,Pullback Scalp,15M,SELL,3684.73,3697.68,3658.84,BLOCKED,"SIGNAL ONLY (Backtest gate: 15M 1y is red (PF 0.96 < 1.0, net $-357))",OPEN,,
 2026-12-15 18:45:00,Analyze,S/R Bounce Scalp,5M,BUY,3692.85,3690.67,3697.21,ANALYZE (blocked by backtest),,TP,2026-12-15 18:51:33,4.36
+2026-12-15 18:45:00,Analyze,S/R Bounce Scalp,15M,BUY,3694.79,3688.31,3707.75,ANALYZE (blocked by backtest),,SL,2026-12-15 19:00:00,-6.48
 2026-12-15 18:40:00,Analyze,Pullback Scalp,5M,SELL,3683.33,3692.78,3664.42,ANALYZE (blocked by backtest),,SL,2026-12-15 18:49:18,-9.45
 2026-12-15 18:30:00,Analyze,EA Watcher + Gemini,15M,SELL,3683.33,3693.24,3666.82,ANALYZE (blocked by backtest),,SL,2026-12-15 18:49:18,-9.91
 2026-12-15 18:30:00,Analyze,Pullback Scalp,15M,SELL,3683.33,3696.28,3657.44,ANALYZE (blocked by backtest),,SL,2026-12-15 18:51:33,-12.95
