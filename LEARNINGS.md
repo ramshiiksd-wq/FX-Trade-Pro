@@ -23,4 +23,5 @@ A finding needs evidence (counts, TP %, dates). Nothing here changes the app by 
   (19-20h alone was +$146 OOS). Hour filter does not hold out-of-sample. Live 19h losses likely news/US-open, not a stable hour edge.
 
 ## Proposed changes waiting for the owner
+- 2026-12-15 OWNER: will try Simple Breakout 5M on demo/0.01 lot for 2 weeks (to ~2026-12-29). Each run: report its TP/SL/net. Also tested TP 1x/1.5x/2x SL on Engulfing 5M with $0.30 spread: wins 49%/39%/32% (newest 40% of data), all lose -> smaller TP alone does not fix it.
 - 2026-12-15: review "blocked by backtest" rule: blocked signals had better TP % (27%) than allowed ones (16%) this week. Watch 1 more week before changing.
