@@ -1,4 +1,5 @@
 Signal time (Dubai),Source,Method,Timeframe,Side,Entry,SL,TP,Status,Why blocked / note,Result,Ended (Dubai),Price move $
+2026-12-15 06:15:15,App,Pullback Scalp,15M,BUY,3673.46,3661.45,3697.49,BLOCKED,SIGNAL ONLY (Auto Trade OFF),OPEN,,
 2026-12-15 05:30:00,Analyze,Inside-Bar Breakout,5M,BUY,3674.32,3670.96,3681.05,ANALYZE (blocked by backtest),,SL,2026-12-15 05:36:37,-3.36
 2026-12-15 04:45:00,Analyze,Inside-Bar Breakout,5M,BUY,3680.08,3674.88,3690.49,ANALYZE (blocked by backtest),,SL,2026-12-15 05:02:41,-5.20
 2026-12-15 04:40:00,Analyze,Momentum Thrust,5M,BUY,3677.02,3667.55,3700.70,ANALYZE (blocked by backtest),,SL,2026-12-15 05:40:45,-9.47
