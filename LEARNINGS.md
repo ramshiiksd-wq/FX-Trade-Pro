@@ -4,15 +4,23 @@ Read this first on every run. Add dated findings at the top of the right section
 A finding needs evidence (counts, TP %, dates). Nothing here changes the app by itself: code changes are proposed, the owner approves.
 
 ## Market behaviour (XAUUSD, Dubai time)
-- (none yet)
+- 2026-12-15: gold weak, ~3780 (Dec 10) -> ~3690-3705 (Dec 15, US PPI day). Fed hiked Dec 9 (4.00-4.25%). Central-bank week: BoE/ECB Thu, BoJ Fri.
 
 ## Method results (from learning-data/signals.csv, trades.csv, analyze_results.csv)
 - 2026-12-14 baseline: Analyze results log 7 TP / 18 SL (28% win), net −$267. 1y backtest: Momentum 5M 36% win PF 0.79,
   Simple Breakout 5M 33% PF 0.99, EMA 9 Cross 5M 24% PF 0.93, Momentum Thrust 5M 28% PF 0.97 (all red).
   With Min TP 60% Auto Pick switched nothing ON (4.6.4 added per-timeframe TP leaders).
+- 2026-12-15 signals.csv (Dec 10-15, 142 closed TP/SL): 32 TP (23%), net -$756 move. Blocked: 85 sig, 23 TP (27%), -$323;
+  not blocked: 57 sig, 9 TP (16%), -$433 -> backtest block is NOT removing the worst signals.
+  Best (n>=4): Simple Breakout 5M 3/5 TP +$34.8, Engulfing 5M 5/9 +$28.7, S/R Bounce 15M 2/4 +$8.2.
+  Worst: Pullback Scalp 5M 3/16 -$47.1, Breakout 5M 0/4 -$46.2, Momentum Thrust 5M 0/5 -$45.5, EA Watcher+Gemini 5M 0/7 -$35.9.
+  By Dubai hour: 19:00 worst (14 sig, 3 TP, -$159), 16-20h = 63 sig -$376. SELL 16/76 -$447, BUY 16/66 -$308. Small sample (5 days).
+  trades.csv since Dec 8: MANUAL 305 trades +$184.5 net; LEVEL SCALPER 34 trades -$2.44 (11 wins); LEVEL BOUNCE 3 -$11.39.
 
 ## New method ideas (tested / pending / rejected)
-- (none yet)
+- 2026-12-15 REJECTED: skip 5M signals 19:00-20:59 Dubai. Test: Engulfing 5M, SL=2-candle extreme (risk $2-15), TP 2R,
+  XM M5 seed Jul-2025..Nov-2026, 60/40 split, no spread. IS: all +$521, skip19-21 +$683. OOS: all -$769, skip -$914
+  (19-20h alone was +$146 OOS). Hour filter does not hold out-of-sample. Live 19h losses likely news/US-open, not a stable hour edge.
 
 ## Proposed changes waiting for the owner
-- (none yet)
+- 2026-12-15: review "blocked by backtest" rule: blocked signals had better TP % (27%) than allowed ones (16%) this week. Watch 1 more week before changing.
