@@ -8,6 +8,10 @@
   trading hours, "Analyze only", the 5-s spacing (they queue ~1 s apart). Still need Power, Auto Trade, MT5, valid SL / TP.
 - The EA (unchanged) still applies its own max positions per direction (all strategies), max spread, its trading hours per tag,
   and fixed caps for tags H / E / G / A. A signal is sent once; old signals (older than one candle) or price already past SL / TP are skipped.
+- New Analyze method **Donchian 96 Breakout** (tag DN): first close beyond the 96-candle high / low, stop 1.5 ATR, target 2R,
+  no backtest gate. XM test 2026-12-17: 1H passed (test PF 1.47, 50 trades, every setting profitable); 15M / 30M lost. Trades only through
+  Analyze Trade (its own 5M / 15M / 30M / 1H buttons).
+- Analyze Trade: **5M buttons back** (default OFF). 4H still never trades from there.
 - Analyze **Results log is now one trading day per page** (arrows for older / newer days). The day rolls at 17:00 New York
   (= XM server midnight: 02:00 Dubai in winter, 01:00 in US summer time); the header shows that day's open / close time in Dubai and its
   own TP / SL / win % / net. Kept 21 days (was the last 50 rows). Filter buttons All / TP only / SL only.

@@ -8,11 +8,11 @@ import UIKit
 // max positions, the app's trading-hours rule, "Analyze only" and the one-order-per-5-s spacing (orders queue ~1 s apart).
 // Still required: Power ON, Auto Trade ON, MT5 connected, a valid SL / TP. The EA keeps its own safety limits
 // (max per direction of all strategies, max spread, its own caps for a few tags).
-// 5M and 4H never trade from here. Auto Pick and every other option are unchanged.
+// 4H never trades from here; 5M has its own buttons (default OFF). Auto Pick and every other option are unchanged.
 
 enum AnalyzeTrade {
     static let d = UserDefaults.standard
-    static let tfs = [15, 30, 60]
+    static let tfs = [5, 15, 30, 60]          // 4.9.0: 5M added back as its own ON/OFF (default OFF); 4H never
     static var on: Bool { get { d.bool(forKey: "at_on") } set { d.set(newValue, forKey: "at_on") } }
     static func key(_ st: AnalyzeStrategy, _ tf: Int) -> String { "at_allow_\(st.rawValue)_\(tf)" }
     static func allowed(_ st: AnalyzeStrategy, _ tf: Int) -> Bool { tfs.contains(tf) && d.bool(forKey: key(st, tf)) }
@@ -83,7 +83,7 @@ extension RealtimeGoldEngine {
                 AnalyzeTrade.note("\(name) skipped: price \(String(format: "%.2f", live)) already past SL / TP"); continue
             }
             let ok = await executeMT5Trade(direction: side, entry: live > 0 ? live : s.entry, sl: s.sl, tp: s.tp,
-                                           timeframe: AnalyzeTF.label(s.tf), strategyTag: s.st.btMethod.tag, direct: true)
+                                           timeframe: AnalyzeTF.label(s.tf), strategyTag: s.st == .donchian96 ? "DN" : s.st.btMethod.tag, direct: true)
             AnalyzeTrade.note("\(name) " + (ok ? "SENT · SL \(String(format: "%.2f", s.sl)) TP \(String(format: "%.2f", s.tp))" : "NOT sent: " + lastOrderAttempt))
         }
         objectWillChange.send()
@@ -122,8 +122,8 @@ struct AnalyzeTradeCard: View {
             Toggle(isOn: Binding(get: { on }, set: { on = $0; AnalyzeTrade.on = $0; tick += 1
                 if $0 { Task { await engine.analyzeTradeIfDue(force: true) } } })) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("ANALYZE TRADE 15M · 30M · 1H \(on ? "ON" : "OFF")").font(.caption.bold()).foregroundColor(on ? .green : .white)
-                    Text("Every signal of the methods you switch ON below goes to MT5 at once, even when the backtest is red. No Max SL, no max positions. 5M and 4H never trade from here.")
+                    Text("ANALYZE TRADE 5M · 15M · 30M · 1H \(on ? "ON" : "OFF")").font(.caption.bold()).foregroundColor(on ? .green : .white)
+                    Text("Every signal of the methods you switch ON below goes to MT5 at once, even when the backtest is red. No Max SL, no max positions. 4H never trades from here. 5M loses in the 1-year test: use it with care.")
                         .font(.caption2).foregroundColor(Theme.muted)
                 }
             }.tint(.green)

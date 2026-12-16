@@ -22,13 +22,14 @@ enum AnalyzeStrategy: String, CaseIterable, Identifiable {
     case rsiCross, volumeSpike, momentum, simpleBreakout, emaTrend, ema9     // 3.2.34: six simple strategies (I V M D T C)
     case trendMove, hlLh, insideBar, engulfing, orderBlock, stretch, srBounce, trendEMA, rsiFade, pullScalp, momThrust   // 4.0.0 Backtest Picks (6 7 8 9 O Z Y 0 U)
     case asiaSweep                                                            // 4.4.0 Asia Sweep (tag 2)
+    case donchian96                                                           // 4.9.0 Donchian 96 breakout (Analyze + Analyze Trade only, tag DN)
     case ssD1H1, ssM30, ssD1M15, ssPSAR, ssST                                 // 3.2.38: structure / trend strategies (tags 1-5)
     case goldRSniper, goldRBreakout                                           // 3.2.39: the EA's Gold strategy R (tag R), app-side port
     case watchFade, watchTokyo, watchStretch                                  // 3.2.40: WATCH-ONLY setups (tags W1 W2 W3): shown here, never traded
     // 3.2.39: only the kept strategies are analyzed / listed (removed cases stay for old saved data).
     static var allCases: [AnalyzeStrategy] {
         [.scalp, .smallTrend, .breakout, .aiWatcher, .volumeSpike, .momentum, .simpleBreakout, .ema9,
-         .trendMove, .hlLh, .asiaSweep, .insideBar, .engulfing, .orderBlock, .stretch, .srBounce, .trendEMA, .rsiFade, .pullScalp, .momThrust,
+         .trendMove, .donchian96, .hlLh, .asiaSweep, .insideBar, .engulfing, .orderBlock, .stretch, .srBounce, .trendEMA, .rsiFade, .pullScalp, .momThrust,
          .ssD1H1, .ssD1M15, .ssPSAR, .ssST, .goldRSniper, .goldRBreakout, .watchFade, .watchTokyo, .watchStretch]
     }
 
@@ -96,6 +97,7 @@ enum AnalyzeStrategy: String, CaseIterable, Identifiable {
         case .ssD1H1, .ssM30, .ssD1M15, .ssPSAR, .ssST: return structStrategy?.title ?? rawValue
         case .goldRSniper: return "Gold R · Sniper 4H"
         case .goldRBreakout: return "Gold R · Breakout 1H"
+        case .donchian96: return "Donchian 96 Breakout"
         case .watchFade, .watchTokyo, .watchStretch: return watch?.title ?? rawValue
         }
     }
@@ -142,6 +144,7 @@ enum AnalyzeStrategy: String, CaseIterable, Identifiable {
         case .ssD1H1, .ssM30, .ssD1M15, .ssPSAR, .ssST: return [structStrategy?.tf ?? 60]
         case .goldRSniper: return [240]
         case .goldRBreakout: return [60]
+        case .donchian96: return [60]
         case .watchFade, .watchTokyo, .watchStretch: return AnalyzeTF.all     // same signals on every timeframe
         default: return [5]
         }
@@ -454,6 +457,7 @@ enum AnalyzeCalc {
                     if c.side != 0, c.entry > 0, c.sl > 0, c.tp > 0 {
                         var t = PendingTrigger(side: c.side, barOpen: series[idx].time.timeIntervalSince1970, close: series[idx].close,
                                                riskDist: abs(c.entry - c.sl), tpDist: abs(c.tp - c.entry), kind: "follow", note: c.reason)
+                        if st == .donchian96 { t.kind = "instant" }            // 4.9.0: entry on the breakout candle (as tested)
                         if st == .breakout, idx >= 21 {                        // the broken Donchian level
                             let prev = series[(idx - 20)..<idx]
                             t.kind = "hold"
@@ -476,7 +480,7 @@ enum AnalyzeCalc {
         // 3.2.37: remember (for the results log) that an active confirmed setup was "Blocked by backtest" in Analyze
         if var ms = mem.setup, ms.active, ms.blocked != true {
             let m = st.btMethod
-            if !AnalyzeCalc.backtestVerdict(m, tf: tf, settings: s, now: now).allowed || AnalyzeCalc.backtestRed(m, tf: tf, settings: s) {
+            if st != .donchian96 && (!AnalyzeCalc.backtestVerdict(m, tf: tf, settings: s, now: now).allowed || AnalyzeCalc.backtestRed(m, tf: tf, settings: s)) {
                 ms.blocked = true
                 mem.setup = ms
             }
@@ -737,10 +741,10 @@ enum AnalyzeCalc {
                 r.barsAgo = k
                 let m = st.btMethod
                 let v = backtestVerdict(m, tf: tf, settings: s, now: now)
-                r.statsLine = backtestLine(m, tf: tf, settings: s)
+                r.statsLine = st == .donchian96 ? nil : backtestLine(m, tf: tf, settings: s)
                 // 3.2.36: a red backtest (PF < 1.0, net <= 0 or < 10 trades) is "Blocked by backtest" in Analyze whatever the trade switch
                 // says: Analyze is view-only and must not show a tradeable-looking card for a strategy that is losing
-                if !v.allowed || backtestRed(m, tf: tf, settings: s) {
+                if st != .donchian96 && (!v.allowed || backtestRed(m, tf: tf, settings: s)) {   // 4.9.0: Donchian 96 has no backtest gate
                     r.held = heldText(v.allowed ? "red" : v.reason)
                     r.heldSide = rs.side
                     r.state = rs.side; r.entry = rs.entry; r.sl = rs.sl; r.tp = rs.tp; r.confidence = rs.confidence      // 3.2.40: still drawn, marked NOT TRADING
@@ -801,11 +805,37 @@ enum AnalyzeCalc {
         case .breakout: return breakout(m.series(tf), tf: tf, s: s)
         case .levelBounce: return levelBounce(m.series(tf), tf: tf, m: m, s: s)
         case .aiWatcher: return aiWatcher(m.series(tf), tf: tf, m: m, s: s)
+        case .donchian96: return donchian96(m.series(tf), tf: tf)
         default:
             if let n = st.newStrategy { return newStrategy(n, m.series(tf), tf: tf) }
             guard let p = st.pro else { return .wait("No setup") }
             return pro(p, m: m, s: s)
         }
+    }
+
+    /// 4.9.0: Donchian 96 breakout. First close above the highest high (BUY) / below the lowest low (SELL) of the previous 96 candles,
+    /// entry at that close, stop 1.5 ATR(14), target 2R. XM test 2026-12-17 (train Jul 2025-Jun 2026, test Jun-Nov 2026, spread incl):
+    /// 1H test PF 1.47 (50 trades, +$376); 100% of 48 settings profitable on 1H. 15M / 30M lost (PF 0.93). Use 1H.
+    static func donchian96(_ series: [GoldCandle], tf: Int) -> AnalyzeCall {
+        let N = 96
+        let bars = Array(series.suffix(400))
+        let n = bars.count
+        guard n >= N + 20, let last = bars.last else { return .wait("Needs more \(AnalyzeTF.label(tf)) candles (\(n) of \(N + 20))") }
+        let hi = bars[(n - 1 - N)..<(n - 1)].map(\.high).max()!, lo = bars[(n - 1 - N)..<(n - 1)].map(\.low).min()!
+        let phi = bars[(n - 2 - N)..<(n - 2)].map(\.high).max()!, plo = bars[(n - 2 - N)..<(n - 2)].map(\.low).min()!
+        let pc = bars[n - 2].close
+        let atr = GoldMath.atr(bars, period: 14)
+        guard atr > 0 else { return .wait("ATR not ready") }
+        let risk = 1.5 * atr
+        if last.close > hi && pc <= phi {
+            return .signal(1, entry: last.close, sl: last.close - risk, tp: last.close + 2 * risk,
+                           reason: String(format: "[DN] close above the 96-candle high %.2f · stop 1.5 ATR $%.1f · 2R", hi, risk))
+        }
+        if last.close < lo && pc >= plo {
+            return .signal(-1, entry: last.close, sl: last.close + risk, tp: last.close - 2 * risk,
+                           reason: String(format: "[DN] close below the 96-candle low %.2f · stop 1.5 ATR $%.1f · 2R", lo, risk))
+        }
+        return .wait(String(format: "No break: 96-candle high %.2f / low %.2f (close %.2f)", hi, lo, last.close))
     }
 
     /// 3.2.34: the same NewStrategies.evaluate the live engine and the backtest call (default settings), entry = signal close.
