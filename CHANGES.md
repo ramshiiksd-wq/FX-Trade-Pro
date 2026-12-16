@@ -14,6 +14,7 @@
 - Signal log: Analyze Trade orders are logged as source **Analyze Trade** with the method name and timeframe, SENT or BLOCKED
   with why (Auto Trade OFF, MT5 not connected, price already past SL / TP, ...), followed to TP / SL like every app signal. EA refusals
   come in as EA REJECT as before. No manual trades in the Signal log.
+- Trade History: **Export app trades only** button: the trade CSV / summary without manual trades (+ the Signal log files).
 - Analyze Trade: **5M buttons back** (default OFF). 4H still never trades from there.
 - Analyze **Results log is now one trading day per page** (arrows for older / newer days). The day rolls at 17:00 New York
   (= XM server midnight: 02:00 Dubai in winter, 01:00 in US summer time); the header shows that day's open / close time in Dubai and its
