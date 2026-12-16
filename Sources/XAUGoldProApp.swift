@@ -2791,7 +2791,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     @MainActor
     func executeMT5Trade(direction: String, entry: Double, sl: Double, tp: Double, timeframe: String = "", isTest: Bool = false, volume: Double? = nil, isSecondLeg: Bool = false, account: String? = nil, symbolOverride: String? = nil, strategyTag: String = "", layers: Int = 1, lotStep: Double = 0, layerMaxLot: Double = 0, extras: [String: Any] = [:], direct: Bool = false) async -> Bool {
         let ok = await executeMT5TradeCore(direction: direction, entry: entry, sl: sl, tp: tp, timeframe: timeframe, isTest: isTest, volume: volume, isSecondLeg: isSecondLeg, account: account, symbolOverride: symbolOverride, strategyTag: strategyTag, layers: layers, lotStep: lotStep, layerMaxLot: layerMaxLot, extras: extras, direct: direct)
-        if !isTest && !isSecondLeg {   // 4.7.0 Signal log
+        if !isTest && !isSecondLeg && !direct {   // 4.7.0 Signal log (4.9.0: Analyze Trade orders are logged by analyzeTradeSend with their method name)
             let name = Self.strategyName(strategyTag.isEmpty ? "N" : strategyTag)
             SignalJournal.shared.record(source: "App", method: name, tf: timeframe, side: direction, entry: entry, sl: sl, tp: tp,
                                     status: ok ? "SENT" : "BLOCKED", reason: ok ? "order sent to MT5" : lastOrderAttempt)

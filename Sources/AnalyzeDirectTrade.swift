@@ -79,11 +79,19 @@ extension RealtimeGoldEngine {
             let side = s.side > 0 ? "BUY" : "SELL"
             let name = "\(s.st.title) \(AnalyzeTF.label(s.tf)) \(side)"
             // price already at / past SL or TP: the setup is over, no order
+            let tfl = AnalyzeTF.label(s.tf)
             if live > 0 && (Double(s.side) * (live - s.sl) <= 0 || Double(s.side) * (s.tp - live) <= 0) {
-                AnalyzeTrade.note("\(name) skipped: price \(String(format: "%.2f", live)) already past SL / TP"); continue
+                let why = "price \(String(format: "%.2f", live)) already past SL / TP"
+                AnalyzeTrade.note("\(name) skipped: " + why)
+                SignalJournal.shared.record(source: "Analyze Trade", method: s.st.title, tf: tfl, side: side, entry: s.entry, sl: s.sl, tp: s.tp,
+                                            status: "BLOCKED", reason: why)
+                continue
             }
             let ok = await executeMT5Trade(direction: side, entry: live > 0 ? live : s.entry, sl: s.sl, tp: s.tp,
                                            timeframe: AnalyzeTF.label(s.tf), strategyTag: s.st == .donchian96 ? "DN" : s.st.btMethod.tag, direct: true)
+            // 4.9.0 Signal log: every Analyze Trade order, SENT or BLOCKED with why (Auto Trade OFF, MT5, invalid SL/TP, ...); TP / SL followed
+            SignalJournal.shared.record(source: "Analyze Trade", method: s.st.title, tf: tfl, side: side, entry: live > 0 ? live : s.entry, sl: s.sl, tp: s.tp,
+                                        status: ok ? "SENT" : "BLOCKED", reason: ok ? "order sent to MT5" : lastOrderAttempt)
             AnalyzeTrade.note("\(name) " + (ok ? "SENT · SL \(String(format: "%.2f", s.sl)) TP \(String(format: "%.2f", s.tp))" : "NOT sent: " + lastOrderAttempt))
         }
         objectWillChange.send()

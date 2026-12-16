@@ -11,6 +11,9 @@
 - New Analyze method **Donchian 96 Breakout** (tag DN): first close beyond the 96-candle high / low, stop 1.5 ATR, target 2R,
   no backtest gate. XM test 2026-12-17: 1H passed (test PF 1.47, 50 trades, every setting profitable); 15M / 30M lost. Trades only through
   Analyze Trade (its own 5M / 15M / 30M / 1H buttons).
+- Signal log: Analyze Trade orders are logged as source **Analyze Trade** with the method name and timeframe, SENT or BLOCKED
+  with why (Auto Trade OFF, MT5 not connected, price already past SL / TP, ...), followed to TP / SL like every app signal. EA refusals
+  come in as EA REJECT as before. No manual trades in the Signal log.
 - Analyze Trade: **5M buttons back** (default OFF). 4H still never trades from there.
 - Analyze **Results log is now one trading day per page** (arrows for older / newer days). The day rolls at 17:00 New York
   (= XM server midnight: 02:00 Dubai in winter, 01:00 in US summer time); the header shows that day's open / close time in Dubai and its
