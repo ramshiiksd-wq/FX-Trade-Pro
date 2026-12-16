@@ -1,6 +1,216 @@
 Ended (Dubai),Method,Timeframe,Result,Side,Price move $
+2026-12-16 21:42:49,"Inside-Bar Breakout",5M,SL,SELL,-2.44
+2026-12-16 21:28:57,"S/R Bounce Scalp",5M,SL,BUY,-2.68
+2026-12-16 21:25:06,"S/R Bounce Scalp",5M,SL,BUY,-2.19
+2026-12-16 21:13:57,"S/R Bounce Scalp",5M,TP,BUY,10.46
+2026-12-16 21:00:00,"EA Watcher 24/7",5M,SL,SELL,-7.55
+2026-12-16 20:58:57,"Inside-Bar Breakout",5M,SL,SELL,-5.90
+2026-12-16 20:58:57,"Engulfing Candle",5M,SL,SELL,-5.90
+2026-12-16 20:55:00,"S/R Bounce Scalp",5M,SL,BUY,-2.15
+2026-12-16 20:45:00,"Inside-Bar Breakout",5M,SL,SELL,-5.90
+2026-12-16 20:45:00,"Engulfing Candle",5M,SL,SELL,-5.90
+2026-12-16 20:33:57,"Momentum",1H,SL,BUY,-79.86
+2026-12-16 20:20:00,"Breakout",5M,TP,SELL,25.28
+2026-12-16 20:15:00,"S/R Bounce Scalp",5M,SL,BUY,-5.47
+2026-12-16 20:15:00,"Higher-Low / Lower-High",15M,TP,SELL,54.87
+2026-12-16 20:08:57,"Momentum",5M,TP,SELL,23.20
+2026-12-16 20:08:57,"S/R Bounce Scalp",5M,SL,BUY,-4.97
+2026-12-16 20:08:57,"Inside-Bar Breakout",30M,SL,BUY,-12.00
+2026-12-16 20:08:57,"Momentum Thrust",1H,SL,BUY,-63.99
+2026-12-16 20:08:57,"S/R Bounce Scalp",4H,TP,SELL,52.09
+2026-12-16 20:00:00,"Momentum",30M,TP,SELL,39.35
+2026-12-16 20:00:00,"Momentum Thrust",30M,TP,SELL,58.63
+2026-12-16 19:55:00,"Engulfing Candle",5M,TP,SELL,9.06
+2026-12-16 19:55:00,"S/R Bounce Scalp",5M,SL,BUY,-4.48
+2026-12-16 19:55:00,"Pullback Scalp",5M,TP,SELL,18.97
+2026-12-16 19:45:00,"Trend EMA 50/100",15M,TP,SELL,66.84
+2026-12-16 19:45:00,"Scalping",15M,TP,SELL,42.00
+2026-12-16 19:43:57,"Engulfing Candle",5M,SL,SELL,-4.53
+2026-12-16 19:30:00,"Pullback Scalp",30M,TP,SELL,34.46
+2026-12-16 19:00:00,"Higher-Low / Lower-High",5M,SL,BUY,-11.47
+2026-12-16 19:00:00,"Scalping",1H,Expired,SELL,19.60
+2026-12-16 19:00:00,"EA Watcher 24/7",1H,TP,SELL,30.83
+2026-12-16 19:00:00,"Momentum",1H,TP,SELL,61.05
+2026-12-16 18:45:00,"EA Watcher 24/7",15M,SL,SELL,-11.23
+2026-12-16 18:43:57,"EMA 9 Cross",5M,SL,SELL,-10.53
+2026-12-16 18:43:57,"Pullback Scalp",5M,SL,SELL,-9.49
+2026-12-16 18:43:57,"Volume",15M,SL,SELL,-21.39
+2026-12-16 18:43:57,"Higher-Low / Lower-High",15M,SL,SELL,0.00
+2026-12-16 18:30:00,"Higher-Low / Lower-High",5M,SL,SELL,-11.67
+2026-12-16 18:30:00,"Momentum Thrust",5M,SL,SELL,-12.39
+2026-12-16 18:13:57,"Order Block (BSL / SSL)",5M,SL,SELL,-2.00
+2026-12-16 18:03:57,"Inside-Bar Breakout",5M,SL,SELL,-11.14
+2026-12-16 18:03:57,"Engulfing Candle",5M,SL,SELL,-11.14
+2026-12-16 18:03:57,"Pullback Scalp",30M,SL,SELL,-19.84
+2026-12-16 17:58:57,"Simple Breakout",5M,SL,SELL,-6.32
+2026-12-16 17:58:57,"Pullback Scalp",5M,SL,SELL,-8.26
+2026-12-16 17:58:57,"Simple Breakout",15M,SL,SELL,-12.83
+2026-12-16 17:50:00,"Order Block (BSL / SSL)",5M,SL,SELL,-2.00
+2026-12-16 17:50:00,"Pullback Scalp",5M,SL,SELL,-8.26
+2026-12-16 17:45:00,"Momentum",5M,SL,SELL,-15.46
+2026-12-16 17:45:00,"Simple Breakout",5M,SL,SELL,-9.28
+2026-12-16 17:45:00,"Inside-Bar Breakout",5M,SL,SELL,-11.14
+2026-12-16 17:45:00,"Engulfing Candle",5M,SL,SELL,-11.14
+2026-12-16 17:45:00,"EA Watcher 24/7",15M,SL,SELL,-10.38
+2026-12-16 17:43:57,"Market Stretch",15M,TP,SELL,54.99
+2026-12-16 17:43:57,"Pullback Scalp",15M,TP,SELL,24.70
+2026-12-16 17:43:57,"Market Stretch",30M,TP,SELL,56.33
+2026-12-16 17:43:57,"Market Stretch",1H,TP,SELL,60.47
+2026-12-16 17:40:00,"EA Watcher 24/7",5M,SL,SELL,-7.42
+2026-12-16 17:33:57,"Inside-Bar Breakout",5M,SL,SELL,-5.81
+2026-12-16 17:30:00,"Momentum Thrust",5M,TP,SELL,26.01
+2026-12-16 17:30:00,"Simple Breakout",30M,TP,SELL,31.65
+2026-12-16 17:30:00,"$30-$50 Trend Move",15M,TP,SELL,40.00
+2026-12-16 17:30:00,"$30-$50 Trend Move",30M,TP,SELL,40.00
+2026-12-16 17:23:57,"Momentum Thrust",5M,TP,SELL,26.01
+2026-12-16 17:23:57,"Engulfing Candle",5M,TP,SELL,8.06
+2026-12-16 17:23:57,"Trend EMA 50/100",30M,SL,BUY,-55.89
+2026-12-16 17:23:57,"Momentum Thrust",30M,SL,BUY,-48.73
+2026-12-16 17:20:00,"Simple Breakout",5M,SL,SELL,-6.32
+2026-12-16 17:20:00,"EA Watcher 24/7",5M,SL,SELL,-5.84
+2026-12-16 17:18:57,"Pullback Scalp",5M,TP,SELL,15.61
+2026-12-16 17:18:57,"Simple Breakout",1H,SL,BUY,-48.11
+2026-12-16 17:13:57,"Higher-Low / Lower-High",5M,SL,BUY,-3.95
+2026-12-16 17:13:57,"Engulfing Candle",30M,SL,BUY,-9.81
+2026-12-16 17:10:00,"EMA 9 Cross",5M,TP,SELL,41.79
+2026-12-16 17:10:00,"$30-$50 Trend Move",5M,TP,SELL,40.00
+2026-12-16 17:10:00,"Inside-Bar Breakout",5M,TP,SELL,11.62
+2026-12-16 17:05:00,"Higher-Low / Lower-High",5M,SL,BUY,-3.46
+2026-12-16 17:05:00,"Engulfing Candle",5M,TP,SELL,8.06
+2026-12-16 17:00:00,"Pullback Scalp",5M,SL,BUY,-5.50
+2026-12-16 17:00:00,"Simple Breakout",15M,TP,SELL,21.59
+2026-12-16 17:00:00,"Pullback Scalp",15M,TP,SELL,23.11
+2026-12-16 17:00:00,"Momentum Thrust",15M,TP,SELL,39.98
+2026-12-16 17:00:00,"Breakout",15M,TP,SELL,47.98
+2026-12-16 17:00:00,"EA Watcher 24/7",15M,TP,SELL,14.88
+2026-12-16 16:50:00,"Scalping",5M,Expired,SELL,19.84
+2026-12-16 16:35:00,"Inside-Bar Breakout",5M,SL,SELL,-4.02
+2026-12-16 16:35:00,"Pullback Scalp",5M,SL,SELL,-5.75
+2026-12-16 16:35:00,"EA Watcher 24/7",5M,SL,SELL,-4.80
+2026-12-16 16:23:57,"Inside-Bar Breakout",5M,SL,SELL,-4.02
+2026-12-16 15:48:57,"Higher-Low / Lower-High",5M,SL,SELL,0.00
+2026-12-16 15:48:57,"Trend EMA 50/100",5M,SL,SELL,-11.40
+2026-12-16 15:48:57,"Engulfing Candle",5M,SL,SELL,-6.67
+2026-12-16 15:30:00,"Higher-Low / Lower-High",5M,SL,SELL,-7.31
+2026-12-16 15:15:00,"Engulfing Candle",5M,SL,SELL,-2.30
+2026-12-16 15:10:00,"Pullback Scalp",5M,TP,SELL,14.51
+2026-12-16 14:50:00,"Engulfing Candle",5M,TP,SELL,13.35
+2026-12-16 14:13:57,"Simple Breakout",5M,SL,SELL,-7.15
+2026-12-16 14:10:00,"Momentum Thrust",5M,SL,SELL,-10.40
+2026-12-16 14:00:00,"Higher-Low / Lower-High",5M,SL,SELL,-5.87
+2026-12-16 14:00:00,"Pullback Scalp",5M,SL,SELL,-7.80
+2026-12-16 13:33:57,"Inside-Bar Breakout",5M,TP,SELL,9.86
+2026-12-16 13:33:57,"Pullback Scalp",5M,TP,SELL,13.03
+2026-12-16 13:33:57,"Momentum Thrust",15M,SL,BUY,-35.98
+2026-12-16 13:33:57,"Pullback Scalp",30M,SL,BUY,-23.70
+2026-12-16 13:30:00,"Simple Breakout",5M,SL,SELL,-7.15
+2026-12-16 13:30:00,"EA Watcher 24/7",5M,SL,SELL,-5.72
+2026-12-16 13:20:00,"Inside-Bar Breakout",5M,TP,SELL,9.86
+2026-12-16 13:20:00,"Pullback Scalp",5M,TP,SELL,13.02
+2026-12-16 13:20:00,"Breakout",5M,TP,SELL,25.84
+2026-12-16 13:18:57,"Pullback Scalp",15M,SL,BUY,-21.10
+2026-12-16 13:15:00,"Pullback Scalp",15M,TP,SELL,27.21
+2026-12-16 13:05:00,"Momentum Thrust",5M,TP,SELL,26.54
+2026-12-16 13:00:00,"Pullback Scalp",30M,TP,SELL,33.81
+2026-12-16 12:53:57,"Higher-Low / Lower-High",5M,TP,SELL,20.15
+2026-12-16 12:53:57,"Higher-Low / Lower-High",1H,SL,BUY,-19.60
+2026-12-16 12:48:57,"Momentum Thrust",5M,SL,BUY,-26.46
+2026-12-16 12:48:57,"$30-$50 Trend Move",15M,SL,BUY,-20.49
+2026-12-16 12:48:57,"Higher-Low / Lower-High",15M,SL,BUY,-20.73
+2026-12-16 12:48:57,"Engulfing Candle",15M,SL,BUY,-11.66
+2026-12-16 12:48:57,"Higher-Low / Lower-High",30M,SL,BUY,-23.73
+2026-12-16 12:30:00,"EMA 9 Cross",30M,SL,BUY,-32.15
+2026-12-16 12:30:00,"Higher-Low / Lower-High",30M,TP,SELL,22.05
+2026-12-16 12:28:57,"Inside-Bar Breakout",5M,SL,SELL,-2.36
+2026-12-16 12:28:57,"Engulfing Candle",5M,TP,SELL,4.64
+2026-12-16 12:23:57,"Pullback Scalp",5M,SL,BUY,-9.97
+2026-12-16 12:23:57,"S/R Bounce Scalp",5M,SL,BUY,-3.00
+2026-12-16 12:23:57,"Inside-Bar Breakout",15M,SL,BUY,-14.18
+2026-12-16 12:10:00,"Engulfing Candle",5M,TP,SELL,12.42
+2026-12-16 12:10:00,"Pullback Scalp",5M,TP,SELL,11.93
+2026-12-16 12:05:00,"Inside-Bar Breakout",5M,SL,SELL,-2.36
+2026-12-16 12:00:00,"S/R Bounce Scalp",5M,SL,BUY,-2.50
+2026-12-16 12:00:00,"Higher-Low / Lower-High",15M,TP,SELL,18.78
+2026-12-16 12:00:00,"S/R Bounce Scalp",30M,SL,BUY,-18.84
+2026-12-16 12:00:00,"Inside-Bar Breakout",1H,TP,SELL,26.32
+2026-12-16 12:00:00,"Engulfing Candle",1H,TP,SELL,26.32
+2026-12-16 12:00:00,"S/R Bounce Scalp",1H,SL,BUY,-20.06
+2026-12-16 12:00:00,"Pullback Scalp",1H,SL,BUY,-26.49
+2026-12-16 11:48:57,"Inside-Bar Breakout",5M,SL,SELL,-2.97
+2026-12-16 11:45:00,"Engulfing Candle",15M,TP,SELL,12.43
+2026-12-16 11:33:57,"Engulfing Candle",5M,SL,SELL,-3.92
+2026-12-16 11:20:00,"Higher-Low / Lower-High",5M,SL,SELL,-6.71
+2026-12-16 10:53:57,"Inside-Bar Breakout",5M,SL,SELL,-3.38
+2026-12-16 10:48:57,"Engulfing Candle",5M,SL,SELL,-2.00
+2026-12-16 10:28:57,"Engulfing Candle",5M,SL,BUY,-2.95
+2026-12-16 10:23:57,"S/R Bounce Scalp",5M,SL,BUY,-2.49
+2026-12-16 09:58:57,"Higher-Low / Lower-High",5M,SL,BUY,-8.10
+2026-12-16 09:00:00,"Engulfing Candle",30M,SL,SELL,-3.81
+2026-12-16 08:48:57,"Inside-Bar Breakout",5M,SL,BUY,-4.34
+2026-12-16 08:48:57,"Engulfing Candle",5M,SL,BUY,-4.34
+2026-12-16 07:50:00,"EA Watcher 24/7",5M,SL,SELL,-6.74
+2026-12-16 07:38:57,"Inside-Bar Breakout",5M,SL,BUY,-6.44
+2026-12-16 07:18:57,"Engulfing Candle",5M,SL,BUY,-5.14
+2026-12-16 07:13:57,"Higher-Low / Lower-High",5M,SL,SELL,-19.43
+2026-12-16 07:13:57,"Market Stretch",5M,SL,SELL,0.00
+2026-12-16 07:00:00,"Order Block (BSL / SSL)",15M,SL,SELL,-7.15
+2026-12-16 06:53:57,"S/R Bounce Scalp",1H,SL,SELL,-10.16
+2026-12-16 06:35:00,"Simple Breakout",5M,SL,SELL,-8.44
+2026-12-16 06:30:00,"S/R Bounce Scalp",15M,TP,BUY,7.05
+2026-12-16 06:23:57,"Simple Breakout",5M,SL,BUY,-19.93
+2026-12-16 06:23:57,"$30-$50 Trend Move",5M,SL,BUY,-20.53
+2026-12-16 06:23:57,"Engulfing Candle",5M,SL,BUY,-5.75
+2026-12-16 06:23:57,"Inside-Bar Breakout",4H,SL,BUY,-16.81
+2026-12-16 06:03:57,"S/R Bounce Scalp",5M,SL,SELL,0.00
+2026-12-16 06:00:00,"EMA 9 Cross",15M,SL,BUY,-23.60
+2026-12-16 05:58:57,"RSI Fade (high win rate)",5M,TP,SELL,12.96
+2026-12-16 05:58:57,"Asia Sweep (04:00-11:00 Dubai)",1H,SL,BUY,-16.86
+2026-12-16 05:58:57,"Inside-Bar Breakout",1H,SL,BUY,-10.01
+2026-12-16 05:38:57,"Asia Sweep (04:00-11:00 Dubai)",30M,SL,BUY,-9.43
+2026-12-16 05:38:57,"Engulfing Candle",30M,SL,BUY,-9.43
+2026-12-16 05:33:57,"Higher-Low / Lower-High",5M,SL,BUY,-9.96
+2026-12-16 05:33:57,"Asia Sweep (04:00-11:00 Dubai)",15M,SL,BUY,-9.68
+2026-12-16 05:23:57,"S/R Bounce Scalp",5M,SL,SELL,0.00
+2026-12-16 05:15:00,"Asia Sweep (04:00-11:00 Dubai)",15M,SL,BUY,-8.37
+2026-12-16 05:13:57,"Inside-Bar Breakout",5M,SL,BUY,-7.49
+2026-12-16 05:00:00,"Asia Sweep (04:00-11:00 Dubai)",30M,SL,BUY,-7.78
+2026-12-16 05:00:00,"Asia Sweep (04:00-11:00 Dubai)",1H,SL,BUY,-14.91
+2026-12-16 04:58:57,"Asia Sweep (04:00-11:00 Dubai)",5M,SL,BUY,-3.84
+2026-12-16 04:53:57,"Inside-Bar Breakout",15M,TP,BUY,10.16
+2026-12-16 04:53:57,"Inside-Bar Breakout",30M,TP,BUY,13.98
+2026-12-16 04:40:00,"Asia Sweep (04:00-11:00 Dubai)",5M,TP,BUY,6.01
+2026-12-16 04:30:00,"Inside-Bar Breakout",30M,SL,SELL,-3.18
+2026-12-16 04:05:00,"Trend EMA 50/100",5M,SL,BUY,-14.17
+2026-12-16 03:00:00,"Momentum",15M,SL,BUY,-22.46
+2026-12-16 03:00:00,"$30-$50 Trend Move",15M,SL,BUY,-20.00
+2026-12-16 03:00:00,"Scalping",30M,SL,BUY,-14.00
+2026-12-16 01:30:00,"Inside-Bar Breakout",15M,SL,BUY,-4.80
+2026-12-16 00:30:00,"Simple Breakout",15M,SL,BUY,-13.48
+2026-12-15 22:40:00,"Momentum",5M,SL,SELL,-12.97
+2026-12-15 22:40:00,"Order Block (BSL / SSL)",5M,SL,SELL,-3.70
+2026-12-15 22:40:00,"Market Stretch",5M,TP,BUY,19.54
+2026-12-15 21:30:00,"Breakout",30M,Expired,BUY,1.36
+2026-12-15 21:00:00,"Higher-Low / Lower-High",1H,SL,SELL,-14.31
+2026-12-15 18:45:00,"EA Watcher 24/7",15M,SL,SELL,-9.91
+2026-12-15 18:00:00,"Higher-Low / Lower-High",4H,Expired,SELL,33.00
+2026-12-15 18:00:00,"Engulfing Candle",4H,SL,SELL,-41.94
+2026-12-15 12:00:00,"PSAR + EMA200 H4",4H,Exit,SELL,-8.40
+2026-12-15 09:00:00,"Breakout",1H,Expired,SELL,-39.62
+2026-12-15 06:30:00,"Momentum",30M,SL,SELL,-31.16
+2026-12-15 06:30:00,"Simple Breakout",30M,SL,SELL,-19.06
+2026-12-15 06:30:00,"$30-$50 Trend Move",30M,SL,SELL,-20.00
+2026-12-15 06:00:00,"Inside-Bar Breakout",4H,Expired,SELL,40.80
+2026-12-15 06:00:00,"EA Watcher 24/7",30M,SL,SELL,-13.36
+2026-12-15 01:15:00,"Scalping",15M,Expired,SELL,13.06
+2026-12-12 06:00:00,"Momentum Thrust",4H,Expired,SELL,-68.30
+2026-12-12 02:00:00,"Momentum",4H,Expired,SELL,-48.70
+2026-12-12 02:00:00,"EA Watcher 24/7",4H,Expired,SELL,-48.70
+2026-12-11 06:00:00,"S/R Bounce Scalp",4H,Expired,SELL,97.80
 
 AUTO PICK LOG
+21:42 · Pullback Scalp moved to 15M
+21:42 · Momentum Thrust ON 5M: 3 TP / 3 SL (50%)
+21:42 · Pullback Scalp ON 30M: 2 TP / 1 SL (66%)
 20:56 · Simple Breakout OFF (Auto Pick OFF)
 20:32 · Simple Breakout moved to 5M
 19:32 · Simple Breakout moved to 5M
