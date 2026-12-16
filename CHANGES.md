@@ -8,6 +8,9 @@
   trading hours, "Analyze only", the 5-s spacing (they queue ~1 s apart). Still need Power, Auto Trade, MT5, valid SL / TP.
 - The EA (unchanged) still applies its own max positions per direction (all strategies), max spread, its trading hours per tag,
   and fixed caps for tags H / E / G / A. A signal is sent once; old signals (older than one candle) or price already past SL / TP are skipped.
+- Analyze **Results log is now one trading day per page** (arrows for older / newer days). The day rolls at 17:00 New York
+  (= XM server midnight: 02:00 Dubai in winter, 01:00 in US summer time); the header shows that day's open / close time in Dubai and its
+  own TP / SL / win % / net. Kept 21 days (was the last 50 rows).
 - Scans on every new XM closed bar and every 60 s while the app is open (5 min in the background). Auto Pick unchanged.
 
 ## 4.8.0 (65): Daily learning upload (for the daily Claude learning run)

@@ -315,6 +315,7 @@ struct AnalyzeTab: View {
     @State private var fullScreen = false                                  // 3.2.35: full-screen chart (button or double tap)
     @AppStorage("analyze_chart_tall") private var tallChart: Bool = true     // 3.2.35: inline height Tall (default) / Compact
     @State private var pickedLog: AnalyzeLogEntry? = nil                   // 3.2.37: results-log row tapped: drawn on the chart
+    @State private var logDay: Int? = nil                                   // 4.9.0: trading day shown in the results log (nil = latest)
     @State private var logAllTF = false                                    // 3.2.37: results log shows every timeframe (else the chart's)
     private let timer = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
 
@@ -916,8 +917,16 @@ struct AnalyzeTab: View {
 
     // MARK: Results log (3.2.37)
     private var logRows: [AnalyzeLogEntry] {
-        logAllTF ? model.logEntries : model.logEntries.filter { $0.tf == tfSafe }
+        let byTF = logAllTF ? model.logEntries : model.logEntries.filter { $0.tf == tfSafe }
+        let day = logDayShown
+        return byTF.filter { AnalyzeResultLog.dayId($0.endedAt) == day }
     }
+    /// 4.9.0: trading days that have results (newest first); today's trading day is always listed.
+    private var logDays: [Int] {
+        let today = AnalyzeResultLog.dayId(Date().timeIntervalSince1970)
+        return Array(Set(model.logEntries.map { AnalyzeResultLog.dayId($0.endedAt) } + [today])).sorted(by: >)
+    }
+    private var logDayShown: Int { logDay ?? AnalyzeResultLog.dayId(Date().timeIntervalSince1970) }
 
     private var resultsLog: some View {
         let rows = logRows
@@ -937,8 +946,26 @@ struct AnalyzeTab: View {
                 }
                 .buttonStyle(.plain).foregroundColor(.white)
             }
+            // 4.9.0: one trading day at a time (rolls when the gold day closes / opens), arrows go to older / newer days
+            let days = logDays
+            let shown = logDayShown
+            let idx = days.firstIndex(of: shown) ?? 0
+            HStack {
+                Button { if idx + 1 < days.count { logDay = days[idx + 1]; pickedLog = nil } } label: { Image(systemName: "chevron.left.circle.fill") }
+                    .buttonStyle(.plain).foregroundColor(idx + 1 < days.count ? .yellow : .gray).disabled(idx + 1 >= days.count)
+                Spacer()
+                VStack(spacing: 1) {
+                    Text((idx == 0 && shown == AnalyzeResultLog.dayId(Date().timeIntervalSince1970) ? "Today · " : "") + AnalyzeResultLog.dayLabel(shown))
+                        .font(.caption.bold()).foregroundColor(.white)
+                    Text(AnalyzeResultLog.dayHours(shown)).font(.system(size: 9)).foregroundColor(Theme.muted)
+                }
+                Spacer()
+                Button { if idx > 0 { logDay = days[idx - 1]; pickedLog = nil } } label: { Image(systemName: "chevron.right.circle.fill") }
+                    .buttonStyle(.plain).foregroundColor(idx > 0 ? .yellow : .gray).disabled(idx == 0)
+            }
+            .font(.title3)
             if rows.isEmpty {
-                Text("No closed setups yet. A setup is listed here when it hits SL or TP, or expires.")
+                Text("No closed setups on this trading day yet. A setup is listed here when it hits SL or TP, or expires.")
                     .font(.caption2).foregroundColor(Theme.muted)
             } else {
                 HStack(spacing: 10) {
@@ -995,7 +1022,7 @@ struct AnalyzeTab: View {
                     }
                     .buttonStyle(.plain)
                 }
-                Text("Tap a row to show that setup on the chart (tap again to hide). $ = price distance from entry. Last \(AnalyzeResultLog.keep) kept.")
+                Text("Tap a row to show that setup on the chart (tap again to hide). $ = price distance from entry (not money). One trading day per page, last \(AnalyzeResultLog.keepDays) days kept.")
                     .font(.system(size: 9)).foregroundColor(Theme.muted)
             }
         }

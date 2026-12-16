@@ -34,7 +34,37 @@ struct AnalyzeLogEntry: Codable, Identifiable, Equatable {
 
 final class AnalyzeResultLog {
     static let shared = AnalyzeResultLog()
-    static let keep = 50
+    static let keep = 3000          // 4.9.0: was 50; now kept by trading day (last `keepDays` days, max 3000 rows)
+    static let keepDays = 21
+    // 4.9.0: trading day = the gold / XM server day: it rolls at 17:00 New York (= 00:00 XM server time,
+    // 02:00 Dubai in winter, 01:00 Dubai while the US is on summer time). Day id = yyyymmdd.
+    static let nyCal: Calendar = { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "America/New_York")!; return c }()
+    static func dayId(_ t: TimeInterval) -> Int {
+        let c = nyCal.dateComponents([.year, .month, .day], from: Date(timeIntervalSince1970: t + 7 * 3600))
+        return (c.year ?? 0) * 10000 + (c.month ?? 0) * 100 + (c.day ?? 0)
+    }
+    /// Start (unix) of a trading day: 17:00 New York of the calendar day before.
+    static func dayStart(_ id: Int) -> TimeInterval {
+        var c = DateComponents(); c.year = id / 10000; c.month = (id / 100) % 100; c.day = id % 100; c.hour = 0
+        return (nyCal.date(from: c)?.timeIntervalSince1970 ?? 0) - 7 * 3600
+    }
+    static func dubai(_ t: TimeInterval, _ fmt: String) -> String {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "Asia/Dubai"); f.dateFormat = fmt
+        return f.string(from: Date(timeIntervalSince1970: t))
+    }
+    /// "Wed 16 Dec"
+    static func dayLabel(_ id: Int) -> String {
+        var c = DateComponents(); c.year = id / 10000; c.month = (id / 100) % 100; c.day = id % 100; c.hour = 12
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "America/New_York"); f.dateFormat = "EEE dd MMM"
+        return nyCal.date(from: c).map { f.string(from: $0) } ?? "\(id)"
+    }
+    /// "02:00 Dubai → 02:00 Dubai next day" for the day's open and close.
+    static func dayHours(_ id: Int) -> String {
+        let a = dayStart(id)
+        var c = DateComponents(); c.year = id / 10000; c.month = (id / 100) % 100; c.day = id % 100 + 1; c.hour = 0
+        let b = (nyCal.date(from: c)?.timeIntervalSince1970 ?? (a + 86400 + 7 * 3600)) - 7 * 3600
+        return "Opens \(dubai(a, "EEE HH:mm")) · closes \(dubai(b, "EEE HH:mm")) Dubai"
+    }
     private let lock = NSLock()
     private var items: [AnalyzeLogEntry] = []
     private let key = "analyze_result_log_v1"
@@ -88,6 +118,8 @@ final class AnalyzeResultLog {
         AnalyzeTPStats.shared.record(fresh)   // 4.6.0: long-term TP / SL counts for Auto Pick (the list here keeps only 50)
         guard added else { return false }
         items.sort { $0.endedAt > $1.endedAt }
+        let cut = Date().timeIntervalSince1970 - Double(Self.keepDays) * 86400
+        items = items.filter { $0.endedAt >= cut }
         if items.count > Self.keep { items = Array(items.prefix(Self.keep)) }
         if let d = try? JSONEncoder().encode(items) { defaults.set(d, forKey: key) }
         return true
