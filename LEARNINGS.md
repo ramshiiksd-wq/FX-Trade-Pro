@@ -26,6 +26,12 @@ A finding needs evidence (counts, TP %, dates). Nothing here changes the app by 
   trades.csv since Dec 8: MANUAL 305 trades +$184.5 net; LEVEL SCALPER 34 trades -$2.44 (11 wins); LEVEL BOUNCE 3 -$11.39.
 
 ## New method ideas (tested / pending / rejected)
+- 2026-12-17 TESTED (owner's friend's app): XM M5 seed -> M15/M30/H1, Jul-2025..Nov-2026, 70/30 split (test from 2026-06-26), spread incl,
+  SL 1-2 ATR, TP 1-3R, break-even 0/1R, EMA200 filter 0/1 (48 settings each). Donchian 96 breakout (close beyond 96-bar high/low):
+  H1 PASS: best TEST n=41 win 37% PF 1.59 +$400 (buy +$204, sell +$196), 100% of settings profitable on test; plain SL 1.5 ATR / TP 2R: n=50 PF 1.47 +$376.
+  M15 test PF 0.93 -$105 (29% settings profit), M30 PF 0.93 -$84 (33%) -> REJECT on M15/M30.
+  Bollinger 15/1.5 breakout: M15 test PF 1.12 +$398 but only 17% of settings profit; M30 PF 0.94; H1 PF 0.96 -> REJECT (not robust).
+  Matches 2026-12-15: slow breakouts (50-96 bars) on H1 are the only edge seen so far.
 - 2026-12-15 REJECTED: skip 5M signals 19:00-20:59 Dubai. Test: Engulfing 5M, SL=2-candle extreme (risk $2-15), TP 2R,
   XM M5 seed Jul-2025..Nov-2026, 60/40 split, no spread. IS: all +$521, skip19-21 +$683. OOS: all -$769, skip -$914
   (19-20h alone was +$146 OOS). Hour filter does not hold out-of-sample. Live 19h losses likely news/US-open, not a stable hour edge.
