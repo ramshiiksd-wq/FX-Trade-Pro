@@ -2978,7 +2978,8 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
                 body["tag"] = strategyTag
                 if direct { body["analyzeTrade"] = 1 }   // EA order comment XAUGoldPro-<tag> (N / S / B / L / P)
                 if direct {
-                    // 4.9.0 Analyze Trade: no per-method cap from the app (the EA keeps its own fixed caps for H / E / G / A / L)
+                    // 4.9.0 Analyze Trade: no per-method cap; bridge v3.56 also skips its Max SL, method stop caps, method caps and hours
+                    body["analyzeTrade"] = 1
                 } else if strategyTag == "N" || strategyTag == "S" || strategyTag == "B" || strategyTag == "P" || strategyTag == "X" || strategyTag == "H" || strategyTag == "E"
                     || NewStrategy.allCases.contains(where: { $0.tag == strategyTag })      // 3.2.34: I V M D T C
                     || StructStrategy.of(tag: strategyTag) != nil {                          // 3.2.38: 1 2 3 4 5 (cap 1)

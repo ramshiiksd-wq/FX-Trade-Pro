@@ -3,7 +3,7 @@
 //|                                  Copyright 2026, XAUGoldPro App  |
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, XAUGoldPro"
-#property version   "3.55"
+#property version   "3.56"
 #property strict
 
 #include <Trade\Trade.mqh>
@@ -583,7 +583,7 @@ int OnInit()
    g_bridgeLastMs = GetTickCount64();
    LoadGoldGates();
    LoadPairsState();
-   Print("XAUGoldPro Bridge v3.55 gold-only started | Account type: ", AccountTypeText(),
+   Print("XAUGoldPro Bridge v3.56 gold-only started | Account type: ", AccountTypeText(),
          " | Signature required: ", (InpRequireSignature ? "YES" : "NO"),
          " | GOLD24-7 signal feed: ", (SigAllowed() ? "ON" : "OFF"), " | price stream: ", (StreamAllowed() ? "ON" : "OFF"),
          " | ntfy published (24 h): ", PubCount24(TimeGMT()), " | publishing paused until: ", (g_pubPauseTo > TimeGMT() ? PubDubai(g_pubPauseTo) : "no"),
@@ -1025,9 +1025,13 @@ bool HandleOrder(string json, string action)
    g_ordLimitRunaway = (StringFind(json, "\"limitRunaway\":") >= 0) ? MathMax(0.0, MathMin(50.0, ExtractJsonDouble(json, "limitRunaway"))) : 0.0;
    g_ordLimitCancelOpp = (StringFind(json, "\"limitCancelOpp\":") >= 0 && ExtractJsonDouble(json, "limitCancelOpp") > 0.5);
    LimitCancelOpposite(CleanTag(ExtractJsonString(json, "tag")), isBuy);   // before any later reject (max positions etc.)
+   // v3.56 (app 4.9.0, unsigned like tag): Analyze Trade order. The owner wants every Analyze Trade signal taken: no Max SL, no per-method
+   // stop caps, no per-method position caps, no method trading hours. Still checked: SL/TP sanity, max spread, max positions per direction.
+   bool atOrder = (StringFind(json, "\"analyzeTrade\":") >= 0 && ExtractJsonDouble(json, "analyzeTrade") > 0.5);
+   if(atOrder) Print("Analyze Trade order: Max SL, method stop caps, method position caps and method hours are not applied");
    // v3.53 trading hours of this method (app card "Trading hours"); covers app orders, EA Watcher (A), Gold R (R), Level Bounce (G)
    string hrWhy = "";
-   if(!HrAllowed(CleanTag(ExtractJsonString(json, "tag")), hrWhy))
+   if(!atOrder && !HrAllowed(CleanTag(ExtractJsonString(json, "tag")), hrWhy))
    {
       OrderReject(CleanTag(ExtractJsonString(json, "tag")) + " " + action + ": " + hrWhy);
       return false;
@@ -1042,20 +1046,20 @@ bool HandleOrder(string json, string action)
       return false;
    }
 
-   if(CleanTag(ExtractJsonString(json, "tag")) == "H" && InpBreakoutMaxRisk > 0 && MathAbs(entry - appSL) > InpBreakoutMaxRisk + 0.0001)
+   if(!atOrder && CleanTag(ExtractJsonString(json, "tag")) == "H" && InpBreakoutMaxRisk > 0 && MathAbs(entry - appSL) > InpBreakoutMaxRisk + 0.0001)
    {
       OrderReject("Breakout (H) stop distance " + DoubleToString(MathAbs(entry - appSL), 2) + " is above InpBreakoutMaxRisk " + DoubleToString(InpBreakoutMaxRisk, 2));
       return false;
    }
 
-   if(CleanTag(ExtractJsonString(json, "tag")) == "E" && InpSmallTrendMaxRisk > 0 && MathAbs(entry - appSL) > InpSmallTrendMaxRisk + 0.0001)
+   if(!atOrder && CleanTag(ExtractJsonString(json, "tag")) == "E" && InpSmallTrendMaxRisk > 0 && MathAbs(entry - appSL) > InpSmallTrendMaxRisk + 0.0001)
    {
       OrderReject("Small Trend (E) stop distance " + DoubleToString(MathAbs(entry - appSL), 2) + " is above InpSmallTrendMaxRisk " + DoubleToString(InpSmallTrendMaxRisk, 2));
       return false;
    }
 
    // v3.47: global Max SL ($) for every tag (the app blocks these too; this also covers the EA's own EA Watcher / Gold R orders)
-   if(g_maxSL > 0 && MathAbs(entry - appSL) > g_maxSL + 0.0001)
+   if(!atOrder && g_maxSL > 0 && MathAbs(entry - appSL) > g_maxSL + 0.0001)
    {
       OrderReject("SKIPPED: SL $" + DoubleToString(MathAbs(entry - appSL), 1) + " > max $" + DoubleToString(g_maxSL, 0) + " (global Max SL)");
       return false;
@@ -1164,7 +1168,7 @@ bool HandleOrder(string json, string action)
       OrderReject("Small Trend (E) skipped: H1/M30 trend is against this " + action + " (trend filter ON)");
       return false;
    }
-   if(capTag != "")
+   if(capTag != "" && !atOrder)                     // v3.56: Analyze Trade orders have no per-method cap
    {
       int cap = (int)ExtractJsonDouble(json, "maxPositions");
       if(capTag == "L") cap = 1;
