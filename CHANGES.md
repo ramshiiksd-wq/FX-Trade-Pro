@@ -1,5 +1,15 @@
 # Changes (untested on a device: no Xcode/MT5 available when written)
 
+## 4.9.0 (66): Analyze Trade 15M / 30M / 1H (Analyze tab, default OFF)
+- New card **ANALYZE TRADE 15M · 30M · 1H** above Auto Pick. Each method has its own 15M / 30M / 1H ON/OFF chip (with its
+  TP / SL count of the last 14 days). A switched-ON method + timeframe sends EVERY confirmed Analyze signal to MT5 at once,
+  also when "blocked by backtest", with the Analyze SL / TP. 5M and 4H never trade from here.
+- These orders skip: backtest gate, Max SL, Small SL, the method card switch, the app's max positions per method, the app's
+  trading hours, "Analyze only", the 5-s spacing (they queue ~1 s apart). Still need Power, Auto Trade, MT5, valid SL / TP.
+- The EA (unchanged) still applies its own max positions per direction (all strategies), max spread, its trading hours per tag,
+  and fixed caps for tags H / E / G / A. A signal is sent once; old signals (older than one candle) or price already past SL / TP are skipped.
+- Scans on every new XM closed bar and every 60 s while the app is open (5 min in the background). Auto Pick unchanged.
+
 ## 4.8.0 (65): Daily learning upload (for the daily Claude learning run)
 - Signals tab, under Trade History: **DAILY LEARNING UPLOAD** (default OFF). Every 6 h it saves learning-data/signals.csv,
   signals_summary.txt, trades.csv and analyze_results.csv to your private GitHub repo. Needs a fine-grained GitHub token

@@ -64,6 +64,7 @@ final class AnalyzeModel: ObservableObject {
         gaps = holeText
         market = mk
         results = res
+        await engine.analyzeTradeSend(res)       // 4.9.0: Analyze Trade
         recordLiveEnds()                         // 3.2.37
         logEntries = AnalyzeResultLog.shared.entries
         sources = loaded.sources
@@ -492,6 +493,7 @@ struct AnalyzeTab: View {
                     header
                     tfChips
                     chartCard
+                    AnalyzeTradeCard(engine: engine)   // 4.9.0: Analyze Trade 15M / 30M / 1H
                     AutoPickCard(engine: engine)   // 4.6.0: Auto Pick TP methods + Analyze results export
                     resultsLog
                     focusCard

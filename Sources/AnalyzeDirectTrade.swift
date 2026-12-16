@@ -1,0 +1,177 @@
+import SwiftUI
+import UIKit
+
+// 4.9.0: ANALYZE TRADE (Analyze tab). OFF by default.
+// Every confirmed Analyze signal on 15M / 30M / 1H of a method + timeframe you switched ON here is sent to MT5 at once,
+// even when the backtest is red ("blocked by backtest"), with the Analyze setup's own SL and TP.
+// Skipped on purpose for these orders: backtest gate, Max SL cap, Small SL, the method's own card switch, the app's per-method
+// max positions, the app's trading-hours rule, "Analyze only" and the one-order-per-5-s spacing (orders queue ~1 s apart).
+// Still required: Power ON, Auto Trade ON, MT5 connected, a valid SL / TP. The EA keeps its own safety limits
+// (max per direction of all strategies, max spread, its own caps for a few tags).
+// 5M and 4H never trade from here. Auto Pick and every other option are unchanged.
+
+enum AnalyzeTrade {
+    static let d = UserDefaults.standard
+    static let tfs = [15, 30, 60]
+    static var on: Bool { get { d.bool(forKey: "at_on") } set { d.set(newValue, forKey: "at_on") } }
+    static func key(_ st: AnalyzeStrategy, _ tf: Int) -> String { "at_allow_\(st.rawValue)_\(tf)" }
+    static func allowed(_ st: AnalyzeStrategy, _ tf: Int) -> Bool { tfs.contains(tf) && d.bool(forKey: key(st, tf)) }
+    static func setAllowed(_ st: AnalyzeStrategy, _ tf: Int, _ v: Bool) { d.set(v, forKey: key(st, tf)) }
+    /// Methods that can trade from here (watch-only setups never trade).
+    static var methods: [AnalyzeStrategy] { AnalyzeStrategy.allCases.filter { $0.watch == nil } }
+    static var onCount: Int { methods.reduce(0) { n, st in n + tfs.filter { allowed(st, $0) }.count } }
+
+    static var sent: [String: TimeInterval] {
+        get { (d.dictionary(forKey: "at_sent") as? [String: TimeInterval]) ?? [:] }
+        set {
+            let cut = Date().timeIntervalSince1970 - 3 * 86400
+            d.set(newValue.filter { $0.value >= cut }, forKey: "at_sent")
+        }
+    }
+    static var log: [String] {
+        get { d.stringArray(forKey: "at_log") ?? [] }
+        set { d.set(Array(newValue.prefix(40)), forKey: "at_log") }
+    }
+    static func note(_ s: String) { log = [SetupLock.dubaiHM(Date().timeIntervalSince1970) + " · " + s] + log }
+
+    struct Signal { let st: AnalyzeStrategy; let tf: Int; let side: Int; let entry: Double; let sl: Double; let tp: Double
+        let confirmedAt: TimeInterval; let id: String }
+
+    /// Fresh confirmed signals (blocked by backtest or not, conflict or not) of the switched-ON method + timeframes.
+    static func signals(results: [String: AnalyzeResult], now: TimeInterval) -> [Signal] {
+        var out: [String: Signal] = [:]
+        for st in methods {
+            for tf in tfs where allowed(st, tf) {
+                let fresh = Double(tf) * 60 + 90            // only a signal confirmed within the last candle (never an old one)
+                // 1) the confirmation memory: keeps the setup even when the backtest held it back or a conflict hid it
+                if let s = SetupLockStore.shared.get("\(st.rawValue)|\(tf)").setup, s.active, s.entry > 0, s.sl > 0, s.tp > 0,
+                   now - s.confirmedAt <= fresh, now - s.confirmedAt >= -60 {
+                    let id = "\(st.rawValue)|\(tf)|\(Int(s.signalOpen))|\(s.side)"
+                    out[id] = Signal(st: st, tf: tf, side: s.side, entry: s.entry, sl: s.sl, tp: s.tp, confirmedAt: s.confirmedAt, id: id)
+                    continue
+                }
+                // 2) methods with their own path (structure / Gold R): the live result
+                if let r = results["\(st.rawValue)|\(tf)"], r.state != 0, r.entry > 0, r.sl > 0, r.tp > 0, let t = r.signalTime {
+                    let conf = t.timeIntervalSince1970 + Double(r.signalTF) * 60
+                    guard now - conf <= fresh else { continue }
+                    let id = "\(st.rawValue)|\(tf)|\(Int(t.timeIntervalSince1970))|\(r.state)"
+                    out[id] = Signal(st: st, tf: tf, side: r.state, entry: r.entry, sl: r.sl, tp: r.tp, confirmedAt: conf, id: id)
+                }
+            }
+        }
+        return out.values.sorted { $0.confirmedAt < $1.confirmedAt }
+    }
+}
+
+extension RealtimeGoldEngine {
+    /// Sends every new fresh signal once. Safe to call after any Analyze scan.
+    @MainActor
+    func analyzeTradeSend(_ results: [String: AnalyzeResult]) async {
+        guard AnalyzeTrade.on else { return }
+        let now = Date().timeIntervalSince1970
+        var sent = AnalyzeTrade.sent
+        let list = AnalyzeTrade.signals(results: results, now: now).filter { sent[$0.id] == nil }
+        guard !list.isEmpty else { return }
+        for s in list { sent[s.id] = now }          // mark first: a signal is never sent twice
+        AnalyzeTrade.sent = sent
+        let live = analyzeLivePrice
+        for s in list {
+            let side = s.side > 0 ? "BUY" : "SELL"
+            let name = "\(s.st.title) \(AnalyzeTF.label(s.tf)) \(side)"
+            // price already at / past SL or TP: the setup is over, no order
+            if live > 0 && (Double(s.side) * (live - s.sl) <= 0 || Double(s.side) * (s.tp - live) <= 0) {
+                AnalyzeTrade.note("\(name) skipped: price \(String(format: "%.2f", live)) already past SL / TP"); continue
+            }
+            let ok = await executeMT5Trade(direction: side, entry: live > 0 ? live : s.entry, sl: s.sl, tp: s.tp,
+                                           timeframe: AnalyzeTF.label(s.tf), strategyTag: s.st.btMethod.tag, direct: true)
+            AnalyzeTrade.note("\(name) " + (ok ? "SENT · SL \(String(format: "%.2f", s.sl)) TP \(String(format: "%.2f", s.tp))" : "NOT sent: " + lastOrderAttempt))
+        }
+        objectWillChange.send()
+    }
+
+    /// Runs the Analyze scan (closed candles) and sends. `force` = a new XM bar just closed.
+    @MainActor
+    func analyzeTradeIfDue(force: Bool = false) async {
+        guard AnalyzeTrade.on else { return }
+        let now = Date().timeIntervalSince1970
+        let last = UserDefaults.standard.double(forKey: "at_last_scan")
+        let active = UIApplication.shared.applicationState == .active
+        guard force || now - last >= (active ? 60 : 300) else { return }
+        UserDefaults.standard.set(now, forKey: "at_last_scan")
+        let loaded = await analyzeLoadCandlesMT5()
+        guard !loaded.bars.isEmpty else { return }
+        let settings = analyzeSettingsSnapshot()
+        let mk = AnalyzeMarket(bars: loaded.bars, mt5: Set(loaded.sources.filter { $0.value.hasPrefix("MT5") }.map { $0.key }), enforceMT5: true, gap: [:])
+        let live = analyzeLivePrice
+        let res = await Task.detached(priority: .userInitiated) { AnalyzeCalc.analyzeAll(mk, settings, live: live) }.value
+        await analyzeTradeSend(res)
+    }
+}
+
+struct AnalyzeTradeCard: View {
+    @ObservedObject var engine: RealtimeGoldEngine
+    @State private var on = AnalyzeTrade.on
+    @State private var tick = 0
+    @State private var showMethods = true
+
+    var body: some View {
+        let stats = AnalyzeTPStats.shared.stats(days: 14)
+        return VStack(alignment: .leading, spacing: 8) {
+            Toggle(isOn: Binding(get: { on }, set: { on = $0; AnalyzeTrade.on = $0; tick += 1
+                if $0 { Task { await engine.analyzeTradeIfDue(force: true) } } })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("ANALYZE TRADE 15M · 30M · 1H \(on ? "ON" : "OFF")").font(.caption.bold()).foregroundColor(on ? .green : .white)
+                    Text("Every signal of the methods you switch ON below goes to MT5 at once, even when the backtest is red. No Max SL, no max positions. 5M and 4H never trade from here.")
+                        .font(.caption2).foregroundColor(Theme.muted)
+                }
+            }.tint(.green)
+            if on && !engine.isAutoTradeEnabled {
+                Text("Auto Trade is OFF: nothing is sent until you switch it ON.").font(.caption2.bold()).foregroundColor(.orange)
+            }
+            Button { showMethods.toggle() } label: {
+                Text(showMethods ? "Hide methods" : "Methods (\(AnalyzeTrade.onCount) ON)").font(.caption2.bold())
+            }.buttonStyle(.plain).foregroundColor(.yellow)
+            if showMethods {
+                ForEach(AnalyzeTrade.methods) { st in
+                    let runsTF = AnalyzeTrade.tfs.filter { st.runs(on: $0) }
+                    if !runsTF.isEmpty {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(st.title).font(.caption2.bold()).foregroundColor(.white)
+                            HStack(spacing: 6) {
+                                ForEach(runsTF, id: \.self) { tf in
+                                    let isOn = AnalyzeTrade.allowed(st, tf)
+                                    let x = stats[st.rawValue]?[tf]
+                                    Button {
+                                        AnalyzeTrade.setAllowed(st, tf, !isOn); tick += 1
+                                    } label: {
+                                        VStack(spacing: 1) {
+                                            Text("\(AnalyzeTF.label(tf)) \(isOn ? "ON" : "OFF")").font(.caption2.bold())
+                                            Text(x.map { "\($0.tp)TP/\($0.sl)SL" } ?? "–").font(.system(size: 9).monospacedDigit())
+                                        }
+                                        .frame(maxWidth: .infinity).padding(.vertical, 4)
+                                        .background(RoundedRectangle(cornerRadius: 8).fill(isOn ? Color.green.opacity(0.35) : Color.white.opacity(0.06)))
+                                        .foregroundColor(isOn ? .white : Theme.muted)
+                                    }.buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+                }
+                Text("Small numbers = TP / SL on the Analyze tab, last 14 days.").font(.caption2).foregroundColor(Theme.muted)
+            }
+            if !AnalyzeTrade.log.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("LAST ORDERS").font(.caption2.bold()).foregroundColor(.yellow)
+                    ForEach(Array(AnalyzeTrade.log.prefix(6).enumerated()), id: \.offset) { _, l in
+                        Text(l).font(.caption2).foregroundColor(Theme.muted)
+                    }
+                }
+            }
+            Text("Needs Power, Auto Trade and MT5. The EA still keeps its max positions per direction (all strategies) and max spread. Test on demo / small lot first. Past results are no promise.")
+                .font(.caption2).foregroundColor(Theme.muted)
+        }
+        .id(tick)
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.05)))
+    }
+}

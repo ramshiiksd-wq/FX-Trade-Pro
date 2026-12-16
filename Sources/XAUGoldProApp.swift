@@ -1774,6 +1774,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
         TradeHistoryStore.shared.ingest(fromNtfy: text)   // 4.5.0: TRADEHIST (closed trades) from bridge v3.54
         await tradeHistoryAutoSyncIfDue()
         await LearningUpload.dueAndRun()   // 4.8.0
+        await analyzeTradeIfDue(force: analyzeMT5Stamp != abarsBefore)   // 4.9.0: Analyze Trade 15M/30M/1H (new closed bar = now)
         await analyzeAutoPickIfDue()                      // 4.6.0: Analyze Auto Pick (5-min scan, switches methods)
         BacktestModel.shared.ingest(fromNtfy: text)   // 3.2.34: BTHIST (M5 history) + BTRES (EA backtest) from bridge v3.42
         if text.contains("BTRES") { DispatchQueue.main.async { self.applyAutoTimeframes(reason: "EA backtest result") } }   // 3.2.40: auto timeframe (EA Watcher rows)
@@ -2791,8 +2792,8 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     }
 
     @MainActor
-    func executeMT5Trade(direction: String, entry: Double, sl: Double, tp: Double, timeframe: String = "", isTest: Bool = false, volume: Double? = nil, isSecondLeg: Bool = false, account: String? = nil, symbolOverride: String? = nil, strategyTag: String = "", layers: Int = 1, lotStep: Double = 0, layerMaxLot: Double = 0, extras: [String: Any] = [:]) async -> Bool {
-        let ok = await executeMT5TradeCore(direction: direction, entry: entry, sl: sl, tp: tp, timeframe: timeframe, isTest: isTest, volume: volume, isSecondLeg: isSecondLeg, account: account, symbolOverride: symbolOverride, strategyTag: strategyTag, layers: layers, lotStep: lotStep, layerMaxLot: layerMaxLot, extras: extras)
+    func executeMT5Trade(direction: String, entry: Double, sl: Double, tp: Double, timeframe: String = "", isTest: Bool = false, volume: Double? = nil, isSecondLeg: Bool = false, account: String? = nil, symbolOverride: String? = nil, strategyTag: String = "", layers: Int = 1, lotStep: Double = 0, layerMaxLot: Double = 0, extras: [String: Any] = [:], direct: Bool = false) async -> Bool {
+        let ok = await executeMT5TradeCore(direction: direction, entry: entry, sl: sl, tp: tp, timeframe: timeframe, isTest: isTest, volume: volume, isSecondLeg: isSecondLeg, account: account, symbolOverride: symbolOverride, strategyTag: strategyTag, layers: layers, lotStep: lotStep, layerMaxLot: layerMaxLot, extras: extras, direct: direct)
         if !isTest && !isSecondLeg {   // 4.7.0 Signal log
             let name = Self.strategyName(strategyTag.isEmpty ? "N" : strategyTag)
             SignalJournal.shared.record(source: "App", method: name, tf: timeframe, side: direction, entry: entry, sl: sl, tp: tp,
@@ -2802,20 +2803,21 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     }
 
     @MainActor
-    private func executeMT5TradeCore(direction: String, entry: Double, sl: Double, tp: Double, timeframe: String = "", isTest: Bool = false, volume: Double? = nil, isSecondLeg: Bool = false, account: String? = nil, symbolOverride: String? = nil, strategyTag: String = "", layers: Int = 1, lotStep: Double = 0, layerMaxLot: Double = 0, extras: [String: Any] = [:]) async -> Bool {
+    private func executeMT5TradeCore(direction: String, entry: Double, sl: Double, tp: Double, timeframe: String = "", isTest: Bool = false, volume: Double? = nil, isSecondLeg: Bool = false, account: String? = nil, symbolOverride: String? = nil, strategyTag: String = "", layers: Int = 1, lotStep: Double = 0, layerMaxLot: Double = 0, extras: [String: Any] = [:], direct: Bool = false) async -> Bool {
+        // 4.9.0: direct = Analyze Trade (15M / 30M / 1H): no Small SL, Max SL, card switch, trading hours, Analyze only, per-method cap or 5-s spacing
         // 3.2.40: the morning setups (tags J K Q) are WATCH ONLY until their "Allow trades" switch is ON: refused FIRST, before Power / Auto Trade / gate / cap / test-order checks
         if let why = MorningTrade.orderBlock(tag: strategyTag) { noteOrderAttempt("Order NOT sent: " + why); return false }
         // 3.2.41: global Max SL cap, every method and setup (test orders too). Blocks, never shrinks the SL.
         // 3.2.42: the method's "Small SL" switch (default OFF): same SLVariant as its backtest / gate rows (distance from the entry, TP scaled = same R).
         var sl = sl, tp = tp
-        if let m = SmallSL.method(forTag: strategyTag), !SmallSL.variant(m).isNone {
+        if !direct, let m = SmallSL.method(forTag: strategyTag), !SmallSL.variant(m).isNone {
             let side = direction.uppercased().contains("BUY") ? 1 : -1
             guard let lv = SmallSL.variant(m).levels(side: side, entry: entry, sl: sl, tp: tp) else {
                 noteOrderAttempt("tag \(strategyTag) NOT sent: Small SL skips a stop of $" + String(format: "%.1f", abs(entry - sl))); return false
             }
             sl = lv.sl; tp = lv.tp
         }
-        if let why = maxSLSkip(entry: entry, sl: sl) {
+        if !direct, let why = maxSLSkip(entry: entry, sl: sl) {
             noteOrderAttempt("\(direction.uppercased().contains("BUY") ? "BUY" : "SELL") \(strategyTag.isEmpty ? "test" : "tag " + strategyTag) NOT sent: \(why)")
             return false
         }
@@ -2831,11 +2833,11 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
         if !isTest && removedStrategyTags.contains(strategyTag) { noteOrderAttempt("\(sideNote) \(tagNote) NOT sent: this strategy was removed in 3.2.39"); return false }
         if !isTest && !isAutoTradeEnabled { noteOrderAttempt("\(sideNote) \(tagNote) NOT sent: Auto Trade is OFF"); return false }
         // 4.6.1: Analyze tab "Trades from: Analyze only" = only the methods Auto Pick switched ON may send orders
-        if !isTest && AutoPick.analyzeOnly && !AutoPick.ownedTags.contains(strategyTag) {
+        if !isTest && !direct && AutoPick.analyzeOnly && !AutoPick.ownedTags.contains(strategyTag) {
             noteOrderAttempt("\(sideNote) \(tagNote) NOT sent: Analyze tab is set to Analyze only (only Auto Pick methods trade)"); return false
         }
         // 4.4.0: the method's own trading hours (Dubai), from its card
-        if !isTest && !TradeHours.allowed(strategyTag, at: Date().timeIntervalSince1970) {
+        if !isTest && !direct && !TradeHours.allowed(strategyTag, at: Date().timeIntervalSince1970) {
             noteOrderAttempt("\(sideNote) \(tagNote) NOT sent: outside its trading hours \(TradeHours.label(strategyTag)) Dubai"); return false
         }
         let acctUsed = account ?? ((mt5AccountType == "BOTH") ? "DEMO" : mt5AccountType)
@@ -2845,7 +2847,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
             // PRO tab orders (tag X) are gated by the Pro toggles themselves, independent of the old gold strategy switch.
             // FIX: a manual TEST order is not a strategy order. It used to need goldStrategyEnabled, which nothing in the app can
             // switch on any more (Pairs tab removed), so every gold test order was refused here.
-            let allow = isTest ? true : methodSwitchOn(strategyTag)
+            let allow = (isTest || direct) ? true : methodSwitchOn(strategyTag)
             if !allow {
                 noteOrderAttempt("\(sideNote) \(tagNote) NOT sent: strategy is not switched ON (\(eaWatcherName) / Pro toggle / Signals mode with Auto Trade)")
                 return false
@@ -2912,8 +2914,14 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
             return false
         }
 
+        if direct {   // 4.9.0: Analyze Trade orders queue (one at a time, ~1 s apart) instead of being dropped
+            var waited = 0
+            while (isSendingOrder || Date().timeIntervalSince1970 - lastWebhookSendTime < 1.0) && waited < 60 {
+                try? await Task.sleep(nanoseconds: 250_000_000); waited += 1
+            }
+        }
         let now = Date().timeIntervalSince1970
-        guard !isSendingOrder, (isSecondLeg || (now - lastWebhookSendTime) >= 5.0) else {
+        guard !isSendingOrder, (isSecondLeg || direct || (now - lastWebhookSendTime) >= 5.0) else {
             noteOrderAttempt("\(sideNote) \(tagNote) NOT sent: another order went out less than 5 s ago (one order per 5 s)")
             return false
         }
@@ -2970,8 +2978,11 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
                 "accountType": acctUsed
             ]
             if !strategyTag.isEmpty {
-                body["tag"] = strategyTag   // EA order comment XAUGoldPro-<tag> (N / S / B / L / P)
-                if strategyTag == "N" || strategyTag == "S" || strategyTag == "B" || strategyTag == "P" || strategyTag == "X" || strategyTag == "H" || strategyTag == "E"
+                body["tag"] = strategyTag
+                if direct { body["analyzeTrade"] = 1 }   // EA order comment XAUGoldPro-<tag> (N / S / B / L / P)
+                if direct {
+                    // 4.9.0 Analyze Trade: no per-method cap from the app (the EA keeps its own fixed caps for H / E / G / A / L)
+                } else if strategyTag == "N" || strategyTag == "S" || strategyTag == "B" || strategyTag == "P" || strategyTag == "X" || strategyTag == "H" || strategyTag == "E"
                     || NewStrategy.allCases.contains(where: { $0.tag == strategyTag })      // 3.2.34: I V M D T C
                     || StructStrategy.of(tag: strategyTag) != nil {                          // 3.2.38: 1 2 3 4 5 (cap 1)
                     body["maxPositions"] = maxOpenPositions(for: strategyTag)
