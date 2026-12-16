@@ -14,6 +14,9 @@ enum AnalyzeTrade {
     static let d = UserDefaults.standard
     static let tfs = [5, 15, 30, 60]          // 4.9.0: 5M added back as its own ON/OFF (default OFF); 4H never
     static var on: Bool { get { d.bool(forKey: "at_on") } set { d.set(newValue, forKey: "at_on") } }
+    /// 4.9.0: only Analyze Trade orders go out (every other app method and the EA's own methods stop). Default OFF.
+    static var only: Bool { get { d.bool(forKey: "at_only") } set { d.set(newValue, forKey: "at_only") } }
+    static var onlyActive: Bool { on && only }
     static func key(_ st: AnalyzeStrategy, _ tf: Int) -> String { "at_allow_\(st.rawValue)_\(tf)" }
     static func allowed(_ st: AnalyzeStrategy, _ tf: Int) -> Bool { tfs.contains(tf) && d.bool(forKey: key(st, tf)) }
     static func setAllowed(_ st: AnalyzeStrategy, _ tf: Int, _ v: Bool) { d.set(v, forKey: key(st, tf)) }
@@ -121,6 +124,7 @@ extension RealtimeGoldEngine {
 struct AnalyzeTradeCard: View {
     @ObservedObject var engine: RealtimeGoldEngine
     @State private var on = AnalyzeTrade.on
+    @State private var only = AnalyzeTrade.only
     @State private var tick = 0
     @State private var showMethods = true
 
@@ -128,6 +132,7 @@ struct AnalyzeTradeCard: View {
         let stats = AnalyzeTPStats.shared.stats(days: 14)
         return VStack(alignment: .leading, spacing: 8) {
             Toggle(isOn: Binding(get: { on }, set: { on = $0; AnalyzeTrade.on = $0; tick += 1
+                if AnalyzeTrade.only { Task { await engine.publishBridgeConfigIfNeeded(force: true) } }   // EA-side methods follow "only"
                 if $0 { Task { await engine.analyzeTradeIfDue(force: true) } } })) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("ANALYZE TRADE 5M · 15M · 30M · 1H \(on ? "ON" : "OFF")").font(.caption.bold()).foregroundColor(on ? .green : .white)
@@ -135,6 +140,14 @@ struct AnalyzeTradeCard: View {
                         .font(.caption2).foregroundColor(Theme.muted)
                 }
             }.tint(.green)
+            Toggle(isOn: Binding(get: { only }, set: { only = $0; AnalyzeTrade.only = $0; tick += 1
+                Task { await engine.publishBridgeConfigIfNeeded(force: true) } })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Analyze Trade only").font(.caption.bold()).foregroundColor(only ? .green : .white)
+                    Text("ON = only these Analyze orders trade. Every other method (Signals tab, Pro tab, Auto Pick, EA Watcher, Gold R, Level Bounce, Level Scalper) sends no orders while this card is ON.")
+                        .font(.caption2).foregroundColor(Theme.muted)
+                }
+            }.tint(.green).disabled(!on)
             if on && !engine.isAutoTradeEnabled {
                 Text("Auto Trade is OFF: nothing is sent until you switch it ON.").font(.caption2.bold()).foregroundColor(.orange)
             }

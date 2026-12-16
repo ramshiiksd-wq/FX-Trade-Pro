@@ -14,6 +14,8 @@
 - Signal log: Analyze Trade orders are logged as source **Analyze Trade** with the method name and timeframe, SENT or BLOCKED
   with why (Auto Trade OFF, MT5 not connected, price already past SL / TP, ...), followed to TP / SL like every app signal. EA refusals
   come in as EA REJECT as before. No manual trades in the Signal log.
+- Analyze Trade card: **Analyze Trade only** switch (default OFF): while the card is ON, only Analyze Trade orders go out; every other
+  app method is refused ("Analyze Trade only is ON") and the EA's own methods (EA Watcher orders, Gold R, Level Bounce, Level Scalper) stop.
 - **Bridge EA v3.56** (install it): Analyze Trade orders (flag analyzeTrade) skip the EA's global Max SL, the Breakout / Small Trend
   stop caps, the per-method position caps and the method trading hours. Still checked: SL / TP sanity, max spread, max positions per
   direction (app setting, EA input InpMaxSameDirTotal = ceiling, 0 = off). Every other order is unchanged.
