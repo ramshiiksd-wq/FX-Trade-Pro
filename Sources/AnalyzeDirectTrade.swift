@@ -92,7 +92,9 @@ extension RealtimeGoldEngine {
     /// Runs the Analyze scan (closed candles) and sends. `force` = a new XM bar just closed.
     @MainActor
     func analyzeTradeIfDue(force: Bool = false) async {
-        guard AnalyzeTrade.on else { return }
+        // 4.9.0: a new closed XM bar always runs the Analyze scan (results log + TP stats), as the hidden Analyze tab used to do;
+        // orders only when Analyze Trade is ON (checked in analyzeTradeSend)
+        guard AnalyzeTrade.on || force else { return }
         let now = Date().timeIntervalSince1970
         let last = UserDefaults.standard.double(forKey: "at_last_scan")
         let active = UIApplication.shared.applicationState == .active

@@ -1774,7 +1774,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
         TradeHistoryStore.shared.ingest(fromNtfy: text)   // 4.5.0: TRADEHIST (closed trades) from bridge v3.54
         await tradeHistoryAutoSyncIfDue()
         await LearningUpload.dueAndRun()   // 4.8.0
-        await analyzeTradeIfDue(force: analyzeMT5Stamp != abarsBefore)   // 4.9.0: Analyze Trade 15M/30M/1H (new closed bar = now)
+        await analyzeTradeIfDue(force: analyzeMT5Stamp != abarsBefore)   // also keeps the Analyze results log filling while that tab is closed   // 4.9.0: Analyze Trade 15M/30M/1H (new closed bar = now)
         await analyzeAutoPickIfDue()                      // 4.6.0: Analyze Auto Pick (5-min scan, switches methods)
         BacktestModel.shared.ingest(fromNtfy: text)   // 3.2.34: BTHIST (M5 history) + BTRES (EA backtest) from bridge v3.42
         if text.contains("BTRES") { DispatchQueue.main.async { self.applyAutoTimeframes(reason: "EA backtest result") } }   // 3.2.40: auto timeframe (EA Watcher rows)
@@ -7052,35 +7052,18 @@ struct MainTerminalView: View {
                     .allowsHitTesting(false)
             }
 
+            // 4.9.0 smooth scrolling: only the open tab is built. Before, all 7 tabs were kept on screen (hidden) and every
+            // engine update (each 1.5 s price tick) redrew all 7, so every tab lagged. Trading runs in the engine, not in the tabs.
             ZStack {
-                MarketTabView(engine: engine, tab: $tab, store: pairsStore, quotes: quotes)
-                    .opacity(tab == 0 ? 1 : 0)
-                    .allowsHitTesting(tab == 0)
-                    .accessibilityHidden(tab != 0)
-                TradingViewLiveChartTab(engine: engine, store: pairsStore)
-                    .opacity(tab == 1 ? 1 : 0)
-                    .allowsHitTesting(tab == 1)
-                    .accessibilityHidden(tab != 1)
-                RealtimeSignalsTab(engine: engine)
-                    .opacity(tab == 2 ? 1 : 0)
-                    .allowsHitTesting(tab == 2)
-                    .accessibilityHidden(tab != 2)
-                MT5ConnectTab(engine: engine, store: pairsStore)
-                    .opacity(tab == 3 ? 1 : 0)
-                    .allowsHitTesting(tab == 3)
-                    .accessibilityHidden(tab != 3)
-                ProStrategiesTab(engine: engine)
-                    .opacity(tab == 4 ? 1 : 0)
-                    .allowsHitTesting(tab == 4)
-                    .accessibilityHidden(tab != 4)
-                AnalyzeTab(engine: engine, isActive: tab == 5)     // 3.2.29: view-only Analyze tab (no orders)
-                    .opacity(tab == 5 ? 1 : 0)
-                    .allowsHitTesting(tab == 5)
-                    .accessibilityHidden(tab != 5)
-                BacktestTab(engine: engine)                         // 3.2.34: daily backtest + green gates (no orders)
-                    .opacity(tab == 6 ? 1 : 0)
-                    .allowsHitTesting(tab == 6)
-                    .accessibilityHidden(tab != 6)
+                switch tab {
+                case 0: MarketTabView(engine: engine, tab: $tab, store: pairsStore, quotes: quotes)
+                case 1: TradingViewLiveChartTab(engine: engine, store: pairsStore)
+                case 2: RealtimeSignalsTab(engine: engine)
+                case 3: MT5ConnectTab(engine: engine, store: pairsStore)
+                case 4: ProStrategiesTab(engine: engine)
+                case 5: AnalyzeTab(engine: engine, isActive: true)     // 3.2.29: Analyze tab
+                default: BacktestTab(engine: engine)                    // 3.2.34: daily backtest + green gates
+                }
             }
             .tint(Theme.accent)
         }

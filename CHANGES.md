@@ -11,7 +11,9 @@
 - Analyze **Results log is now one trading day per page** (arrows for older / newer days). The day rolls at 17:00 New York
   (= XM server midnight: 02:00 Dubai in winter, 01:00 in US summer time); the header shows that day's open / close time in Dubai and its
   own TP / SL / win % / net. Kept 21 days (was the last 50 rows).
-- Smoother scrolling: shared date formatters (lists made a new one per row on every 1.5 s refresh), Auto Pick / Analyze Trade
+- Smoother scrolling, every tab: only the open tab is built now (all 7 tabs were kept hidden on screen and redrawn on every
+  1.5 s price update). A tab opens fresh when you switch to it. The Analyze scan keeps running on every new XM bar in the engine.
+- Also: shared date formatters (lists made a new one per row on every 1.5 s refresh), Auto Pick / Analyze Trade
   stats cached until new results, the Analyze chart's missing-candle scan runs only when candles change.
 - Scans on every new XM closed bar and every 60 s while the app is open (5 min in the background). Auto Pick unchanged.
 
