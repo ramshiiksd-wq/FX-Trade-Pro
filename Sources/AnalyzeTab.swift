@@ -313,6 +313,7 @@ struct AnalyzeTab: View {
     @State private var fullScreen = false                                  // 3.2.35: full-screen chart (button or double tap)
     @AppStorage("analyze_chart_tall") private var tallChart: Bool = true     // 3.2.35: inline height Tall (default) / Compact
     @State private var pickedLog: AnalyzeLogEntry? = nil                   // 3.2.37: results-log row tapped: drawn on the chart
+    @State private var logOutcome = 0                                       // 4.9.0: results log filter: 0 All, 1 TP only, 2 SL only
     @State private var logDay: Int? = nil                                   // 4.9.0: trading day shown in the results log (nil = latest)
     @State private var logAllTF = false                                    // 3.2.37: results log shows every timeframe (else the chart's)
     private let timer = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
@@ -975,7 +976,26 @@ struct AnalyzeTab: View {
                 }
                 .font(.system(size: 12, weight: .bold, design: .rounded).monospacedDigit())
                 .lineLimit(1).minimumScaleFactor(0.7)
-                ForEach(rows) { e in
+                // 4.9.0: All / TP only / SL only (the numbers above stay for the whole day)
+                HStack(spacing: 6) {
+                    ForEach(Array(["All", "TP only", "SL only"].enumerated()), id: \.offset) { i, name in
+                        Button { logOutcome = i; pickedLog = nil } label: {
+                            Text(name).font(.caption2.bold())
+                                .padding(.horizontal, 10).padding(.vertical, 4)
+                                .background(Capsule().fill(logOutcome == i
+                                    ? (i == 1 ? AnalyzeStyle.long : (i == 2 ? AnalyzeStyle.short : Color.white.opacity(0.25)))
+                                    : Color.white.opacity(0.08)))
+                                .foregroundColor(.white)
+                        }.buttonStyle(.plain)
+                    }
+                    Spacer()
+                }
+                let shownRows = logOutcome == 1 ? rows.filter { $0.outcome == "TP" || ($0.outcome == "Exit" && $0.pnl > 0) }
+                              : (logOutcome == 2 ? rows.filter { $0.outcome == "SL" || ($0.outcome == "Exit" && $0.pnl <= 0) } : rows)
+                if shownRows.isEmpty {
+                    Text(logOutcome == 1 ? "No TP on this day." : "No SL on this day.").font(.caption2).foregroundColor(Theme.muted)
+                }
+                ForEach(shownRows) { e in
                     Button {
                         if pickedLog?.id == e.id { pickedLog = nil } else {
                             pickedLog = e

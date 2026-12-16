@@ -10,7 +10,7 @@
   and fixed caps for tags H / E / G / A. A signal is sent once; old signals (older than one candle) or price already past SL / TP are skipped.
 - Analyze **Results log is now one trading day per page** (arrows for older / newer days). The day rolls at 17:00 New York
   (= XM server midnight: 02:00 Dubai in winter, 01:00 in US summer time); the header shows that day's open / close time in Dubai and its
-  own TP / SL / win % / net. Kept 21 days (was the last 50 rows).
+  own TP / SL / win % / net. Kept 21 days (was the last 50 rows). Filter buttons All / TP only / SL only.
 - Smoother scrolling, every tab: only the open tab is built now (all 7 tabs were kept hidden on screen and redrawn on every
   1.5 s price update). A tab opens fresh when you switch to it. The Analyze scan keeps running on every new XM bar in the engine.
 - Also: shared date formatters (lists made a new one per row on every 1.5 s refresh), Auto Pick / Analyze Trade
