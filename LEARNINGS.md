@@ -4,9 +4,17 @@ Read this first on every run. Add dated findings at the top of the right section
 A finding needs evidence (counts, TP %, dates). Nothing here changes the app by itself: code changes are proposed, the owner approves.
 
 ## Market behaviour (XAUUSD, Dubai time)
+- 2026-12-16: gold kept falling, ~3690 -> ~3622-3630 (UK CPI + US retail sales day). Sell side paid; buys lost. Thu Dec 17: BoE/ECB decisions + US jobless claims (afternoon/evening Dubai).
 - 2026-12-15: gold weak, ~3780 (Dec 10) -> ~3690-3705 (Dec 15, US PPI day). Fed hiked Dec 9 (4.00-4.25%). Central-bank week: BoE/ECB Thu, BoJ Fri.
 
 ## Method results (from learning-data/signals.csv, trades.csv, analyze_results.csv)
+- 2026-12-16 signals.csv (123 sig, Dec 10-16; 107 TP/SL, 89 of them today): 42 TP (39%), net +$467 move. Strong down day -> SELL 39/82 TP +$712, BUY 3/25 -$246.
+  Not blocked 31/71 TP (44%) +$433; blocked by backtest 11/36 (31%) +$33 -> today the block helped (reverse of Dec 15). Keep watching.
+  Best (n>=3): Pullback Scalp 5M 4/8 +$31.1, Momentum Thrust 5M 2/4 +$29.8, Engulfing 5M 4/7 +$23.6 (Engulfing good 2 runs in a row).
+  Worst: Higher-Low/Lower-High 5M 0/6 -$46.5, EA Watcher 5M 0/6 -$38.1, Simple Breakout 5M 0/4 -$31.2, S/R Bounce 5M 0/5 -$16.8.
+  By Dubai hour: 03-14h 42 sig 34 TP +$816; 17-23h 40 sig 5 TP -$345 (2nd time evening is worst, but Dec 15 OOS test said hour filter not robust).
+  Simple Breakout (owner demo test): Dec 16 = 5M 0/4 SL, 15M+30M 12:30 both TP (+$21.6, +$31.7).
+  trades.csv Dec 16: MANUAL 181 trades, 90 wins, net -$136.2 (file now only has today's rows from Dec 8 filter).
 - 2026-12-14 baseline: Analyze results log 7 TP / 18 SL (28% win), net −$267. 1y backtest: Momentum 5M 36% win PF 0.79,
   Simple Breakout 5M 33% PF 0.99, EMA 9 Cross 5M 24% PF 0.93, Momentum Thrust 5M 28% PF 0.97 (all red).
   With Min TP 60% Auto Pick switched nothing ON (4.6.4 added per-timeframe TP leaders).
