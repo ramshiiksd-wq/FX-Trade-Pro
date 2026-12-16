@@ -25,10 +25,7 @@ struct AnalyzeLogEntry: Codable, Identifiable, Equatable {
     var pnlText: String { (pnl < 0 ? "−$" : "+$") + String(format: "%.2f", abs(pnl)) }
     var timeText: String { SetupLock.dubaiHM(endedAt) }
     var dateText: String {
-        let f = DateFormatter()
-        f.timeZone = TimeZone(identifier: "Asia/Dubai")
-        f.dateFormat = "dd MMM"
-        return f.string(from: Date(timeIntervalSince1970: endedAt))
+        FastFmt.dubai(endedAt, "dd MMM")
     }
 }
 
@@ -39,7 +36,16 @@ final class AnalyzeResultLog {
     // 4.9.0: trading day = the gold / XM server day: it rolls at 17:00 New York (= 00:00 XM server time,
     // 02:00 Dubai in winter, 01:00 Dubai while the US is on summer time). Day id = yyyymmdd.
     static let nyCal: Calendar = { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "America/New_York")!; return c }()
+    private static var dayCache: [Int: Int] = [:]      // minute -> day id (lists call this for every row on every refresh)
+    private static let dayLock = NSLock()
     static func dayId(_ t: TimeInterval) -> Int {
+        let k = Int(t / 60)
+        dayLock.lock(); if let v = dayCache[k] { dayLock.unlock(); return v }; dayLock.unlock()
+        let v = dayIdCalc(t)
+        dayLock.lock(); if dayCache.count > 20000 { dayCache.removeAll() }; dayCache[k] = v; dayLock.unlock()
+        return v
+    }
+    private static func dayIdCalc(_ t: TimeInterval) -> Int {
         let c = nyCal.dateComponents([.year, .month, .day], from: Date(timeIntervalSince1970: t + 7 * 3600))
         return (c.year ?? 0) * 10000 + (c.month ?? 0) * 100 + (c.day ?? 0)
     }
@@ -49,13 +55,12 @@ final class AnalyzeResultLog {
         return (nyCal.date(from: c)?.timeIntervalSince1970 ?? 0) - 7 * 3600
     }
     static func dubai(_ t: TimeInterval, _ fmt: String) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "Asia/Dubai"); f.dateFormat = fmt
-        return f.string(from: Date(timeIntervalSince1970: t))
+        FastFmt.dubai(t, fmt)
     }
     /// "Wed 16 Dec"
     static func dayLabel(_ id: Int) -> String {
         var c = DateComponents(); c.year = id / 10000; c.month = (id / 100) % 100; c.day = id % 100; c.hour = 12
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "America/New_York"); f.dateFormat = "EEE dd MMM"
+        let f = FastFmt.f("EEE dd MMM", tz: "America/New_York")
         return nyCal.date(from: c).map { f.string(from: $0) } ?? "\(id)"
     }
     /// "02:00 Dubai → 02:00 Dubai next day" for the day's open and close.

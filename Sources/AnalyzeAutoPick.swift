@@ -18,7 +18,9 @@ final class AnalyzeTPStats {
     static let shared = AnalyzeTPStats()
     private let key = "analyze_tp_stats_v1"
     private let lock = NSLock()
-    private var rows: [TPStatRow] = []
+    private var rows: [TPStatRow] = [] { didSet { version += 1 } }
+    private var version = 0                       // 4.9.0: stats() result cached until rows change (smooth scrolling)
+    private var memo: (key: String, value: [String: [Int: Stat]])? = nil
 
     init() {
         if let d = UserDefaults.standard.data(forKey: key), let a = try? JSONDecoder().decode([TPStatRow].self, from: d) { rows = a }
@@ -54,7 +56,10 @@ final class AnalyzeTPStats {
 
     /// method raw value -> tf -> stat, over the last `days` days. Expired / Exit count as TP when they ended in profit, else SL.
     func stats(days: Int) -> [String: [Int: Stat]] {
-        lock.lock(); let all = rows; lock.unlock()
+        lock.lock()
+        let mk = "\(days)|\(version)|\(Int(Date().timeIntervalSince1970 / 300))"
+        if let m = memo, m.key == mk { lock.unlock(); return m.value }
+        let all = rows; lock.unlock()
         let cutoff = Date().timeIntervalSince1970 - Double(days) * 86400
         var out: [String: [Int: Stat]] = [:]
         for r in all where r.t >= cutoff {
@@ -64,6 +69,7 @@ final class AnalyzeTPStats {
             s.net += r.pnl
             out[r.m, default: [:]][r.tf] = s
         }
+        lock.lock(); memo = (mk, out); lock.unlock()
         return out
     }
 

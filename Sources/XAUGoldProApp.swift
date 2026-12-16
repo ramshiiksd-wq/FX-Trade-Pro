@@ -2364,10 +2364,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
 
     static func eaSeenText(_ ts: Double) -> String {
         let d = Date(timeIntervalSince1970: ts)
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = TimeZone(identifier: "Asia/Dubai")
-        f.dateFormat = "HH:mm"
+        let f = FastFmt.f("HH:mm")
         let hm = f.string(from: d)
         return dubaiDayKey(d) == dubaiDayKey() ? hm : "\(dubaiDayKey(d).suffix(5)) \(hm)"
     }
@@ -5002,11 +4999,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     }
 
     static func dubaiDayKey(_ date: Date = Date()) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = TimeZone(identifier: "Asia/Dubai")
-        f.dateFormat = "yyyy-MM-dd"
-        return f.string(from: date)
+        FastFmt.f("yyyy-MM-dd").string(from: date)
     }
     private func rollFastStatsIfNeeded() {
         let today = Self.dubaiDayKey()
@@ -6121,9 +6114,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     }
 
     static func dubaiTimeString(_ d: Date) -> String {
-        let f = DateFormatter()
-        f.timeZone = TimeZone(identifier: "Asia/Dubai")
-        f.dateFormat = "dd MMM HH:mm"
+        let f = FastFmt.f("dd MMM HH:mm")
         return f.string(from: d) + " Dubai"
     }
 
@@ -7029,11 +7020,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     }
 
     static func nowString() -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_GB")
-        f.timeZone = TimeZone(identifier: "Asia/Dubai")
-        f.dateFormat = "HH:mm:ss"
-        return f.string(from: Date())
+        FastFmt.f("HH:mm:ss", locale: "en_GB").string(from: Date())
     }
 }
 

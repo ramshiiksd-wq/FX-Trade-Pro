@@ -132,19 +132,11 @@ final class TradeHistoryStore: ObservableObject {
 
     static func dubai(_ t: Double) -> String {
         guard t > 0 else { return "" }
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = TimeZone(identifier: "Asia/Dubai")
-        f.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        return f.string(from: Date(timeIntervalSince1970: t))
+        return FastFmt.dubai(t, "yyyy-MM-dd HH:mm:ss")
     }
     static func dubaiPart(_ t: Double, _ fmt: String) -> String {
         guard t > 0 else { return "" }
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = TimeZone(identifier: "Asia/Dubai")
-        f.dateFormat = fmt
-        return f.string(from: Date(timeIntervalSince1970: t))
+        return FastFmt.dubai(t, fmt)
     }
     private static func n(_ v: Double, _ dp: Int = 2) -> String { String(format: "%.\(dp)f", v) }
     private static func q(_ s: String) -> String { s.contains(",") || s.contains("\"") ? "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : s }

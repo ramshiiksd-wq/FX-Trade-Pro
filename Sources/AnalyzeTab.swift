@@ -212,9 +212,7 @@ struct AnalyzeChartView: View {
                      at: CGPoint(x: size.width - 4, y: y), anchor: .trailing)
         }
         guard bars.count > 4 else { return }
-        let f = DateFormatter()
-        f.timeZone = TimeZone(identifier: "Asia/Dubai")
-        f.dateFormat = "dd HH:mm"
+        let f = FastFmt.f("dd HH:mm")
         let step = max(bars.count / 4, 1)
         var i = step / 2
         while i < bars.count {
@@ -460,9 +458,7 @@ struct AnalyzeTab: View {
         var t = "Source: " + (src.hasPrefix("MT5") ? src : "fallback (" + src.replacingOccurrences(of: "fallback: ", with: "") + ")")
         if let g = model.gaps[tfSafe] { t += " · missing candles \(g), refetching" }
         if let at = model.updatedAt[tfSafe], at > 0 {
-            let f = DateFormatter()
-            f.timeZone = TimeZone(identifier: "Asia/Dubai")
-            f.dateFormat = "HH:mm"
+            let f = FastFmt.f("HH:mm")
             t += " · bars \(f.string(from: Date(timeIntervalSince1970: at))) Dubai"
         }
         return t
