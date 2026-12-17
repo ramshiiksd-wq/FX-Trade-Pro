@@ -33,6 +33,10 @@ A finding needs evidence (counts, TP %, dates). Nothing here changes the app by 
   trades.csv since Dec 8: MANUAL 305 trades +$184.5 net; LEVEL SCALPER 34 trades -$2.44 (11 wins); LEVEL BOUNCE 3 -$11.39.
 
 ## New method ideas (tested / pending / rejected)
+- 2026-12-17 TESTED rally exhaustion (owner's M1 chart 22:25 Dubai top): run >= 2-3 ATR over 6/12 bars, then 2-3 small bars (<= 0.4/0.6 ATR)
+  near the high, enter on close below the pause low (mirror for buys), SL top +0.1 ATR, TP 1.5/2R, 48-bar max; XM seed, 70/30 split (test from
+  2026-06-25), spread incl, 64 settings/TF. No M1 history in repo (M5/M15 only). M5: 25% of settings profit in both periods, median test PF 1.09;
+  best-by-train (k12 m3 f2 1.5R sell only) train n111 PF 1.49 +$166 / test n22 PF 1.29 +$20. M15: 19%, median test 0.82. REJECT (not robust, few trades).
 - 2026-12-17 WHY SO MANY SL (1-year XM, app-like rules): SL trades that first went +0.5R: 49-57%; +1R: 23-33%. SL trades whose old TP was
   still hit later: 5M 62-85%, 15M 56-72%, Flag 30M 48%, Donchian 1H 57%, $30-$50 1H 76% (stops sit inside normal noise). SL within 2 candles:
   5M 15-45%. Spread = ~10% of the stop on 5M Engulfing / Inside-bar, 4-6% on 15M, 2% on 1H. Against-H4 share SL vs TP: Flag 30M 39 vs 26,
