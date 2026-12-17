@@ -4,7 +4,7 @@
 //| patterns from the owner's charts on M5 and M15 by itself:         |
 //|   Flag / pause, Engulfing, Doji break, Pin bar / shooting star,   |
 //|   Inside bar, Big candle after a run, Run-pause-break (v1.20).    |
-//| v1.20: fixed small $ SL / TP mode (default SL $2, TP $2) + M1.    |
+//| v1.20: fixed small $ SL / TP mode (default SL $2, TP $1.5) + M1.   |
 //| Market orders only, every signal taken at once, SL + TP on each.  |
 //| DEMO ONLY by default (InpDemoOnly). Own magic number: the bridge  |
 //| EA and the app are not touched.                                   |
@@ -42,7 +42,7 @@ input bool   InpPauseBreak     = true;   // v1.20: run, 2 small candles at the t
 //--- v1.20 fixed small SL / TP (owner request). XM test 2026-12-17: this LOST on M1/M5/M15 for TP $3-5 / SL $2-5. DEMO first.
 input bool   InpFixedUSD       = true;   // true = every order uses the fixed $ SL / TP below; false = old pattern stop + R target
 input double InpFixedSL        = 2.0;    // Stop loss in USD price move (e.g. 2.0)
-input double InpFixedTP        = 2.0;    // Take profit in USD price move (owner: $1-2 moves, default 2.0)
+input double InpFixedTP        = 1.5;    // Take profit in USD price move (owner: default 1.5)
 input bool   InpTrendFilter    = true;   // Only with the EMA50 trend (BUY above EMA50, SELL below)
 input double InpRR             = 2.0;    // Target = stop x this (Engulfing, Doji, Pin bar, Inside bar)
 input double InpFlagRR         = 3.0;    // Target = stop x this (Flag)
