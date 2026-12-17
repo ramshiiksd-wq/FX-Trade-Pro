@@ -1108,7 +1108,14 @@ bool HandleOrder(string json, string action)
    double feedOffset = ref - entry;
    Print("Feed offset (broker - app entry): ", DoubleToString(feedOffset, 2));
    double devLimit = InpMaxEntryDeviation;
-   if(devLimit > 0 && MathAbs(feedOffset) > devLimit)
+   // v3.56: Analyze Trade orders are taken at the broker price whatever the gap to the app entry (the owner wants every signal),
+   // only refused when the broker price is already at / past the signal's SL or TP (the setup is over)
+   if(atOrder && ((isBuy && (ref <= appSL || ref >= appTP)) || (!isBuy && (ref >= appSL || ref <= appTP))))
+   {
+      OrderReject("Analyze Trade: broker price " + DoubleToString(ref, digits) + " is already past the SL / TP of this signal");
+      return false;
+   }
+   if(!atOrder && devLimit > 0 && MathAbs(feedOffset) > devLimit)
    {
       OrderReject("broker price is " + DoubleToString(MathAbs(feedOffset), 2) + " away from the app entry (InpMaxEntryDeviation " + DoubleToString(devLimit, 2) + ")");
       return false;

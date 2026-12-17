@@ -17,7 +17,8 @@
 - Analyze Trade card: **Analyze Trade only** switch (default OFF): while the card is ON, only Analyze Trade orders go out; every other
   app method is refused ("Analyze Trade only is ON") and the EA's own methods (EA Watcher orders, Gold R, Level Bounce, Level Scalper) stop.
 - **Bridge EA v3.56** (install it): Analyze Trade orders (flag analyzeTrade) skip the EA's global Max SL, the Breakout / Small Trend
-  stop caps, the per-method position caps and the method trading hours. Still checked: SL / TP sanity, max spread, max positions per
+  stop caps, the per-method position caps, the method trading hours and the entry-gap check (InpMaxEntryDeviation): they fill
+  at the broker price unless that price is already past the signal's SL / TP. Still checked: SL / TP sanity, max spread, max positions per
   direction (app setting, EA input InpMaxSameDirTotal = ceiling, 0 = off). Every other order is unchanged.
 - Trade History: **Export app trades only** button: the trade CSV / summary without manual trades (+ the Signal log files).
 - New Analyze method **Flag Breakout (bull / bear flag)** (tag FL): 2 ATR move over 10 candles, 2-candle pause (< 50% pullback), close
