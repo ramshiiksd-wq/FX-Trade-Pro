@@ -1,4 +1,20 @@
 Ended (Dubai),Method,Timeframe,Result,Side,Price move $
+2026-12-17 09:32:05,"Inside-Bar Breakout",5M,SL,BUY,-4.05
+2026-12-17 07:54:17,"S/R Bounce Scalp",15M,SL,SELL,-4.69
+2026-12-17 07:39:17,"Inside-Bar Breakout",5M,SL,BUY,-4.05
+2026-12-17 07:18:41,"S/R Bounce Scalp",15M,SL,SELL,-5.10
+2026-12-17 07:10:00,"S/R Bounce Scalp",5M,SL,SELL,-3.74
+2026-12-17 07:00:00,"Scalping",15M,Expired,BUY,15.98
+2026-12-17 06:55:08,"Pullback Scalp",5M,SL,BUY,-8.29
+2026-12-17 06:45:00,"Scalping",5M,Expired,BUY,33.41
+2026-12-17 06:30:00,"Scalping",30M,Expired,BUY,30.50
+2026-12-17 06:11:42,"Pullback Scalp",5M,TP,BUY,15.46
+2026-12-17 05:20:00,"Pullback Scalp",5M,SL,BUY,-7.08
+2026-12-17 05:20:00,"Momentum Thrust",5M,SL,BUY,-9.62
+2026-12-17 05:00:09,"Engulfing Candle",30M,SL,BUY,-15.71
+2026-12-17 04:56:33,"Pullback Scalp",5M,SL,BUY,-5.83
+2026-12-17 03:55:00,"Order Block (BSL / SSL)",5M,SL,BUY,-2.00
+2026-12-17 03:45:00,"Simple Breakout",15M,SL,BUY,-11.70
 2026-12-17 03:21:52,"Simple Breakout",5M,TP,BUY,10.30
 2026-12-17 03:21:52,"Breakout",5M,TP,BUY,29.27
 2026-12-17 03:21:34,"Inside-Bar Breakout",15M,TP,BUY,11.39
@@ -11,6 +27,8 @@ Ended (Dubai),Method,Timeframe,Result,Side,Price move $
 2026-12-17 03:10:28,"Order Block (BSL / SSL)",30M,SL,SELL,-6.23
 2026-12-17 03:05:00,"Momentum",5M,TP,BUY,18.29
 2026-12-17 03:00:00,"Engulfing Candle",5M,TP,BUY,18.60
+2026-12-17 03:00:00,"Flag Breakout (bull / bear flag)",1H,SL,SELL,-24.97
+2026-12-17 02:00:00,"Breakout",1H,Expired,SELL,5.88
 2026-12-17 01:00:00,"Breakout",30M,Expired,SELL,7.17
 2026-12-17 00:57:06,"Momentum",15M,SL,SELL,-26.17
 2026-12-17 00:55:45,"Pullback Scalp",5M,TP,BUY,12.88
@@ -39,6 +57,7 @@ Ended (Dubai),Method,Timeframe,Result,Side,Price move $
 2026-12-16 22:30:00,"Simple Breakout",30M,SL,SELL,-20.03
 2026-12-16 22:30:00,"$30-$50 Trend Move",30M,SL,SELL,-20.00
 2026-12-16 22:30:00,"Donchian 96 Breakout",30M,SL,SELL,-20.03
+2026-12-16 22:30:00,"Flag Breakout (bull / bear flag)",30M,SL,SELL,-11.41
 2026-12-16 21:53:59,"Pullback Scalp",5M,SL,SELL,-9.31
 2026-12-16 21:43:59,"Inside-Bar Breakout",5M,SL,SELL,-2.44
 2026-12-16 21:42:49,"Inside-Bar Breakout",5M,SL,SELL,-2.44
