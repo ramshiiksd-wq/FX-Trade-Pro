@@ -26,6 +26,10 @@ A finding needs evidence (counts, TP %, dates). Nothing here changes the app by 
   trades.csv since Dec 8: MANUAL 305 trades +$184.5 net; LEVEL SCALPER 34 trades -$2.44 (11 wins); LEVEL BOUNCE 3 -$11.39.
 
 ## New method ideas (tested / pending / rejected)
+- 2026-12-17 H4 sweep of the research families (research/backtest-2026-12 rules, best-by-train, % of settings profitable in BOTH periods):
+  Higher-low / lower-high H4 (k3, both swings, 3R): train PF 1.67 n70, TEST 2.39 n31 +$947, 67% = GOOD. 10-bar burst H4 (1.5 ATR, 2.5R): train 1.43,
+  test 1.33 +$375, 78% = good. EMA cross+trail / close-EMA9 cross H4: 67%, test PF 1.12-1.24 (ok). $30-$50 H4 100% (test 1.20 with $15/$40).
+  Engulfing H4 test 0.81, pin bar 0.66, OB 0.48 (n7), RSI 60/40 22%, inside bar 17%, stretch 17% = no.
 - 2026-12-17 H4 check (app settings): Donchian 96 train PF 2.27 (n39) / test 3.14 (n12, +$428); $30-$50 train 1.71 (n90) / test 1.93 (n24, +$229);
   Flag train 0.83 (n44) / test 1.56 (n17) = not stable. 4H buttons added to Analyze Trade (4.9.1); few trades, small samples.
 - 2026-12-17 TESTED NY Open Breakout (range = 60/30 min before 9:30 NY or first 15/30 min after, first close beyond it until 12:00 NY,
