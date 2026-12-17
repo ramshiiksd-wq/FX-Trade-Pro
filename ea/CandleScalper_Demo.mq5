@@ -3,7 +3,8 @@
 //| Separate DEMO test EA (not the bridge). Trades the candle         |
 //| patterns from the owner's charts on M5 and M15 by itself:         |
 //|   Flag / pause, Engulfing, Doji break, Pin bar / shooting star,   |
-//|   Inside bar.                                                     |
+//|   Inside bar, Big candle after a run, Run-pause-break (v1.20).    |
+//| v1.20: fixed small $ SL / TP mode (default SL $2, TP $4) + M1.    |
 //| Market orders only, every signal taken at once, SL + TP on each.  |
 //| DEMO ONLY by default (InpDemoOnly). Own magic number: the bridge  |
 //| EA and the app are not touched.                                   |
@@ -11,7 +12,7 @@
 //| patterns LOST after the spread. Test on demo before any real use. |
 //+------------------------------------------------------------------+
 #property copyright "FX Trade / XAU Gold Pro"
-#property version   "1.10"
+#property version   "1.20"
 
 #include <Trade\Trade.mqh>
 
@@ -26,6 +27,7 @@ input double InpMaxSpread      = 1.00;   // Skip a signal when the spread ($) is
 input int    InpMaxOpen        = 0;      // Max open positions of this EA (0 = no limit)
 input double InpBreakevenR     = 0.0;    // Move SL to entry after +R (0 = off, 1 = after +1x the stop)
 //--- timeframes
+input bool   InpUseM1          = true;   // v1.20: trade M1 candles
 input bool   InpUseM5          = true;   // Trade M5 candles
 input bool   InpUseM15         = true;   // Trade M15 candles
 //--- patterns (ON / OFF)
@@ -34,7 +36,13 @@ input bool   InpEngulf         = true;   // Engulfing candle (target 2R)
 input bool   InpDoji           = true;   // Doji break: doji, next candle closes beyond it (target 2R)
 input bool   InpPinBar         = true;   // Pin bar / shooting star: long rejection wick (target 2R)
 input bool   InpInsideBar      = true;   // Inside bar break (target 2R)
+input bool   InpBigCandle      = true;   // v1.20: big red candle after a run up (SELL) / big green after a run down (BUY)
+input bool   InpPauseBreak     = true;   // v1.20: run, 2 small candles at the top/bottom, close beyond them
 //--- rules
+//--- v1.20 fixed small SL / TP (owner request). XM test 2026-12-17: this LOST on M1/M5/M15 for TP $3-5 / SL $2-5. DEMO first.
+input bool   InpFixedUSD       = true;   // true = every order uses the fixed $ SL / TP below; false = old pattern stop + R target
+input double InpFixedSL        = 2.0;    // Stop loss in USD price move (e.g. 2.0)
+input double InpFixedTP        = 4.0;    // Take profit in USD price move (e.g. 3.0 - 5.0)
 input bool   InpTrendFilter    = true;   // Only with the EMA50 trend (BUY above EMA50, SELL below)
 input double InpRR             = 2.0;    // Target = stop x this (Engulfing, Doji, Pin bar, Inside bar)
 input double InpFlagRR         = 3.0;    // Target = stop x this (Flag)
@@ -56,7 +64,8 @@ void   ManageBreakeven();
 void   LogCSV(string tag, string sideTxt, double price, double sl, double tp, string status, string why);
 void   ShowStatus();
 string   g_sym;
-datetime g_lastM5 = 0, g_lastM15 = 0;
+datetime g_lastM1 = 0, g_lastM5 = 0, g_lastM15 = 0;
+int      g_atr1 = INVALID_HANDLE, g_ema1 = INVALID_HANDLE;
 int      g_atr5 = INVALID_HANDLE, g_atr15 = INVALID_HANDLE, g_ema5 = INVALID_HANDLE, g_ema15 = INVALID_HANDLE;
 int      g_sent = 0, g_skipped = 0;
 string   g_last = "";
@@ -66,18 +75,21 @@ int OnInit()
 {
    g_sym = (InpSymbol == "" ? _Symbol : InpSymbol);
    if(!SymbolSelect(g_sym, true)) { Print("CandleScalper: symbol ", g_sym, " not found"); return INIT_FAILED; }
+   g_atr1  = iATR(g_sym, PERIOD_M1, 14);
+   g_ema1  = iMA(g_sym, PERIOD_M1, 50, 0, MODE_EMA, PRICE_CLOSE);
    g_atr5  = iATR(g_sym, PERIOD_M5, 14);
    g_atr15 = iATR(g_sym, PERIOD_M15, 14);
    g_ema5  = iMA(g_sym, PERIOD_M5, 50, 0, MODE_EMA, PRICE_CLOSE);
    g_ema15 = iMA(g_sym, PERIOD_M15, 50, 0, MODE_EMA, PRICE_CLOSE);
-   if(g_atr5 == INVALID_HANDLE || g_atr15 == INVALID_HANDLE || g_ema5 == INVALID_HANDLE || g_ema15 == INVALID_HANDLE)
+   if(g_atr1 == INVALID_HANDLE || g_ema1 == INVALID_HANDLE || g_atr5 == INVALID_HANDLE || g_atr15 == INVALID_HANDLE || g_ema5 == INVALID_HANDLE || g_ema15 == INVALID_HANDLE)
    { Print("CandleScalper: indicator handles failed"); return INIT_FAILED; }
    trade.SetExpertMagicNumber((ulong)InpMagic);
    trade.SetTypeFillingBySymbol(g_sym);
    trade.SetDeviationInPoints(100);
+   g_lastM1  = iTime(g_sym, PERIOD_M1, 0);
    g_lastM5  = iTime(g_sym, PERIOD_M5, 0);      // start with the next closed candle (no old signals)
    g_lastM15 = iTime(g_sym, PERIOD_M15, 0);
-   Print("CandleScalper Demo v1.10 started on ", g_sym, " | account ", (IsDemo() ? "DEMO" : "REAL"),
+   Print("CandleScalper Demo v1.20 started on ", g_sym, " | account ", (IsDemo() ? "DEMO" : "REAL"),
          (InpDemoOnly && !IsDemo() ? " -> NOT TRADING (InpDemoOnly)" : ""));
    EventSetTimer(1);
    ShowStatus();
@@ -87,7 +99,7 @@ int OnInit()
 void OnDeinit(const int reason)
 {
    EventKillTimer();
-   IndicatorRelease(g_atr5); IndicatorRelease(g_atr15); IndicatorRelease(g_ema5); IndicatorRelease(g_ema15);
+   IndicatorRelease(g_atr1); IndicatorRelease(g_ema1); IndicatorRelease(g_atr5); IndicatorRelease(g_atr15); IndicatorRelease(g_ema5); IndicatorRelease(g_ema15);
    Comment("");
 }
 
@@ -100,6 +112,11 @@ void OnTimer() { Work(); }
 void Work()
 {
    if(InpBreakevenR > 0) ManageBreakeven();
+   if(InpUseM1)
+   {
+      datetime t = iTime(g_sym, PERIOD_M1, 0);
+      if(t > 0 && t != g_lastM1) { g_lastM1 = t; Scan(PERIOD_M1, g_atr1, g_ema1, "M1"); }
+   }
    if(InpUseM5)
    {
       datetime t = iTime(g_sym, PERIOD_M5, 0);
@@ -184,6 +201,35 @@ void Scan(ENUM_TIMEFRAMES tf, int hAtr, int hEma, string tfName)
          if(c1 < l2 && dnOK) Fire(-1, (h1 + buf) - c1, InpRR, atr, "IB", tfName, "inside-bar break down");
       }
    }
+   // 6) v1.20 Big candle: candle 2 strong (body > 0.5 ATR) at the end of a 2-ATR run (bars 8 -> 2),
+   //    candle 1 opposite, body > 80% of candle 2 and closes past the middle of candle 2
+   if(InpBigCandle)
+   {
+      double a = atrA[2] > 0 ? atrA[2] : atr;
+      double bg = c2 - o2, br = o1 - c1;
+      double lo = r[3].low, hi = r[3].high;
+      for(int k = 4; k <= 8; k++) { lo = MathMin(lo, r[k].low); hi = MathMax(hi, r[k].high); }
+      if(bg > 0.5 * a && br > 0.8 * bg && c1 < o2 + 0.5 * bg && c2 - lo >= 2 * a && dnOK)
+         Fire(-1, MathMax(h1, h2) + buf - c1, InpRR, atr, "BIG", tfName, StringFormat("big red after +%.1f run", c2 - lo));
+      if(-bg > 0.5 * a && -br > -0.8 * bg && c1 > o2 + 0.5 * bg && hi - c2 >= 2 * a && upOK)
+         Fire(+1, c1 - (MathMin(l1, l2) - buf), InpRR, atr, "BIG", tfName, StringFormat("big green after -%.1f run", hi - c2));
+   }
+   // 7) v1.20 Run-pause-break: 2-ATR run into bar 4, candles 3 and 2 small (<= 0.6 ATR) near the top/bottom, candle 1 closes beyond them
+   if(InpPauseBreak)
+   {
+      double a = atrA[4] > 0 ? atrA[4] : atr;
+      if(h2 - l2 <= 0.6 * a && h3 - l3 <= 0.6 * a)
+      {
+         double lo = r[4].low, hi = r[4].high, top = MathMax(h1, h2), bot = MathMin(l1, l2);
+         for(int k = 5; k <= 14; k++) { lo = MathMin(lo, r[k].low); hi = MathMax(hi, r[k].high); }
+         for(int k = 2; k <= 14; k++) { top = MathMax(top, r[k].high); bot = MathMin(bot, r[k].low); }
+         double ph = MathMax(h2, h3), pl = MathMin(l2, l3), c4 = r[4].close;
+         if(c4 - lo >= 2 * a && ph >= top - 0.3 * a && c1 < pl && dnOK)
+            Fire(-1, top + buf - c1, InpRR, atr, "PAUSE", tfName, StringFormat("pause %.2f-%.2f at top broken down", pl, ph));
+         if(hi - c4 >= 2 * a && pl <= bot + 0.3 * a && c1 > ph && upOK)
+            Fire(+1, c1 - (bot - buf), InpRR, atr, "PAUSE", tfName, StringFormat("pause %.2f-%.2f at bottom broken up", pl, ph));
+      }
+   }
    ShowStatus();
 }
 
@@ -195,8 +241,9 @@ void Fire(int side, double risk, double rr, double atr, string pat, string tfNam
    string tag = pat + "-" + tfName;
    string sideTxt = (side > 0 ? "BUY" : "SELL");
    if(InpDemoOnly && !IsDemo()) { Skip(tag, sideTxt, "REAL account and InpDemoOnly is ON"); return; }
-   if(risk < InpMinSLATR * atr) risk = InpMinSLATR * atr;
-   if(risk > InpMaxSLATR * atr) { Skip(tag, sideTxt, StringFormat("stop $%.2f is wider than %.1f ATR", risk, InpMaxSLATR)); return; }
+   if(InpFixedUSD) risk = InpFixedSL;                              // v1.20: fixed small $ stop
+   else if(risk < InpMinSLATR * atr) risk = InpMinSLATR * atr;
+   if(!InpFixedUSD && risk > InpMaxSLATR * atr) { Skip(tag, sideTxt, StringFormat("stop $%.2f is wider than %.1f ATR", risk, InpMaxSLATR)); return; }
    if(InpMaxOpen > 0 && CountOpen() >= InpMaxOpen) { Skip(tag, sideTxt, "max open positions reached"); return; }
 
    double ask = SymbolInfoDouble(g_sym, SYMBOL_ASK), bid = SymbolInfoDouble(g_sym, SYMBOL_BID);
@@ -218,7 +265,7 @@ void Fire(int side, double risk, double rr, double atr, string pat, string tfNam
       double rrK = rr;
       if(InpSplitTP && nPos > 1) rrK = 1.0 + (rr - 1.0) * k / (nPos - 1);   // e.g. 1R, 2R, 3R
       double sl = NormalizeDouble(price - side * risk, digits);
-      double tp = NormalizeDouble(price + side * risk * rrK, digits);
+      double tp = NormalizeDouble(price + side * (InpFixedUSD ? InpFixedTP : risk * rrK), digits);   // v1.20: fixed $ TP
       string cmt = "CS-" + tag + (nPos > 1 ? "-" + IntegerToString(k + 1) : "");
       bool ok = (side > 0 ? trade.Buy(lot, g_sym, 0.0, sl, tp, cmt) : trade.Sell(lot, g_sym, 0.0, sl, tp, cmt));
       uint rc = trade.ResultRetcode();
@@ -299,9 +346,9 @@ void ShowStatus()
 {
    string acct = IsDemo() ? "DEMO" : "REAL";
    string state = (InpDemoOnly && !IsDemo()) ? "NOT TRADING (REAL account, InpDemoOnly ON)" : "TRADING";
-   Comment("CandleScalper Demo v1.10 | x", MathMax(1, MathMin(10, InpPositionsPerSignal)), " per signal | ", g_sym, " | ", acct, " | ", state,
-           "\nTimeframes: ", (InpUseM5 ? "M5 " : ""), (InpUseM15 ? "M15" : ""),
-           " | Patterns: ", (InpFlag ? "Flag " : ""), (InpEngulf ? "Engulf " : ""), (InpDoji ? "Doji " : ""), (InpPinBar ? "Pin " : ""), (InpInsideBar ? "Inside" : ""),
+   Comment("CandleScalper Demo v1.20 | ", (InpFixedUSD ? StringFormat("SL $%.2f TP $%.2f | ", InpFixedSL, InpFixedTP) : ""), "x", MathMax(1, MathMin(10, InpPositionsPerSignal)), " per signal | ", g_sym, " | ", acct, " | ", state,
+           "\nTimeframes: ", (InpUseM1 ? "M1 " : ""), (InpUseM5 ? "M5 " : ""), (InpUseM15 ? "M15" : ""),
+           " | Patterns: ", (InpFlag ? "Flag " : ""), (InpEngulf ? "Engulf " : ""), (InpDoji ? "Doji " : ""), (InpPinBar ? "Pin " : ""), (InpInsideBar ? "Inside " : ""), (InpBigCandle ? "Big " : ""), (InpPauseBreak ? "Pause" : ""),
            "\nOpen now: ", CountOpen(), " | sent ", g_sent, " | skipped ", g_skipped,
            "\nLast: ", g_last);
 }
