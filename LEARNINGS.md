@@ -26,6 +26,12 @@ A finding needs evidence (counts, TP %, dates). Nothing here changes the app by 
   trades.csv since Dec 8: MANUAL 305 trades +$184.5 net; LEVEL SCALPER 34 trades -$2.44 (11 wins); LEVEL BOUNCE 3 -$11.39.
 
 ## New method ideas (tested / pending / rejected)
+- 2026-12-17 WHY SO MANY SL (1-year XM, app-like rules): SL trades that first went +0.5R: 49-57%; +1R: 23-33%. SL trades whose old TP was
+  still hit later: 5M 62-85%, 15M 56-72%, Flag 30M 48%, Donchian 1H 57%, $30-$50 1H 76% (stops sit inside normal noise). SL within 2 candles:
+  5M 15-45%. Spread = ~10% of the stop on 5M Engulfing / Inside-bar, 4-6% on 15M, 2% on 1H. Against-H4 share SL vs TP: Flag 30M 39 vs 26,
+  HL/LH 1H 45 vs 36, Engulfing 15M 42 vs 37 (others equal). ADX < 20 and distance from EMA20: no difference.
+  Wider stop test (SL x1.5 / x2, TP same or x1.5): win rate up 8-17 points but PF not better (losses bigger), e.g. Engulfing 5M 0.87 -> 0.91-0.93,
+  Donchian 1H 1.47 -> 1.45-1.57, $30-$50 1H 1.53 -> 1.04-1.29 (worse). Only Doji break 15M SL x1.5 improved both periods (1.25/1.20 -> 1.30/1.44).
 - 2026-12-17 H4 sweep of the research families (research/backtest-2026-12 rules, best-by-train, % of settings profitable in BOTH periods):
   Higher-low / lower-high H4 (k3, both swings, 3R): train PF 1.67 n70, TEST 2.39 n31 +$947, 67% = GOOD. 10-bar burst H4 (1.5 ATR, 2.5R): train 1.43,
   test 1.33 +$375, 78% = good. EMA cross+trail / close-EMA9 cross H4: 67%, test PF 1.12-1.24 (ok). $30-$50 H4 100% (test 1.20 with $15/$40).
