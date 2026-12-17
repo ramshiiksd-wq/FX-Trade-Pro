@@ -3,7 +3,7 @@
 //|                                  Copyright 2026, XAUGoldPro App  |
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, XAUGoldPro"
-#property version   "3.55"
+#property version   "3.56"
 #property strict
 
 #include <Trade\Trade.mqh>
@@ -106,15 +106,15 @@ input int      InpSignalBars          = 230;     // Bars per timeframe in a full
 
 //--- v3.41: Analyze tab chart bars of YOUR gold symbol (sent ONLY when the app's Analyze tab asks; one message per timeframe)
 input bool     InpAnalyzeBars         = true;    // Answer the app's ANALYZE request with closed M5/M15/M30/H1/H4 bars of the gold trade symbol
-input int      InpAnalyzeDailyMax     = 40;      // Max ANALYZE messages per day (free ntfy.sh without token: at most 20). Also inside the InpPublishBudget gate
+input int      InpAnalyzeDailyMax     = 300;      // Max ANALYZE messages per day (free ntfy.sh without token: at most 20). Also inside the InpPublishBudget gate
 input bool     InpBacktestReplay      = true;    // v3.42: replay the EA Watcher rules over 365 days (v3.45, was 90; Level Bounce removed) (time-sliced) every InpBtPushMinutes; BTRES at most every 4 h
 input bool     InpBtHistSend          = true;    // v3.42: send closed M5 bars of the gold symbol for the app's backtest (BTHIST: on request + the new bars every InpBtPushMinutes)
 input int      InpBtPushMinutes       = 240;     // v3.42: backtest interval: 60, 240 or 1440 min (app "Auto-run" overrides via AI_CONFIG btPushMin)
-input int      InpBtHistDailyMax      = 40;      // v3.42: max BTHIST messages per day (inside the InpPublishBudget gate; 1 message per 10 s at most)
+input int      InpBtHistDailyMax      = 100;      // v3.42: max BTHIST messages per day (inside the InpPublishBudget gate; 1 message per 10 s at most)
 input bool     InpLiveBars            = true;    // v3.43: push the just-closed bars of the timeframes the app asks for (LIVEBARS lease) right at the candle close, so the six app strategies see XM bars within seconds
 input bool     InpTradeHistSend       = true;    // v3.54: answer the app's TRADEHIST request with your closed trades (Trade history export). Read-only
-input int      InpTradeHistDailyMax   = 80;      // v3.54: max TRADEHIST messages per day (about 20 trades each; inside the InpPublishBudget gate)
-input int      InpLiveBarsDailyMax    = 100;     // v3.43: max LIVEBARS messages per day (one per bar-close moment; inside the InpPublishBudget gate on ntfy.sh)
+input int      InpTradeHistDailyMax   = 200;      // v3.54: max TRADEHIST messages per day (about 20 trades each; inside the InpPublishBudget gate)
+input int      InpLiveBarsDailyMax    = 300;     // v3.43: max LIVEBARS messages per day (one per bar-close moment; inside the InpPublishBudget gate on ntfy.sh)
 
 //--- v3.12: LIMIT entry at the app's exact entry price (all strategies: N / S / B / L incl. Fast Layers)
 input bool     UseLimitEntry          = false;   // Used only if the app sends no entryType (old app). ON = LIMIT | OFF = market (v3.11)
@@ -583,7 +583,7 @@ int OnInit()
    g_bridgeLastMs = GetTickCount64();
    LoadGoldGates();
    LoadPairsState();
-   Print("XAUGoldPro Bridge v3.55 gold-only started | Account type: ", AccountTypeText(),
+   Print("XAUGoldPro Bridge v3.56 gold-only started | Account type: ", AccountTypeText(),
          " | Signature required: ", (InpRequireSignature ? "YES" : "NO"),
          " | GOLD24-7 signal feed: ", (SigAllowed() ? "ON" : "OFF"), " | price stream: ", (StreamAllowed() ? "ON" : "OFF"),
          " | ntfy published (24 h): ", PubCount24(TimeGMT()), " | publishing paused until: ", (g_pubPauseTo > TimeGMT() ? PubDubai(g_pubPauseTo) : "no"),
@@ -1025,9 +1025,13 @@ bool HandleOrder(string json, string action)
    g_ordLimitRunaway = (StringFind(json, "\"limitRunaway\":") >= 0) ? MathMax(0.0, MathMin(50.0, ExtractJsonDouble(json, "limitRunaway"))) : 0.0;
    g_ordLimitCancelOpp = (StringFind(json, "\"limitCancelOpp\":") >= 0 && ExtractJsonDouble(json, "limitCancelOpp") > 0.5);
    LimitCancelOpposite(CleanTag(ExtractJsonString(json, "tag")), isBuy);   // before any later reject (max positions etc.)
+   // v3.56 (app 4.9.0, unsigned like tag): Analyze Trade order. The owner wants every Analyze Trade signal taken: no Max SL, no per-method
+   // stop caps, no per-method position caps, no method trading hours. Still checked: SL/TP sanity, max spread, max positions per direction.
+   bool atOrder = (StringFind(json, "\"analyzeTrade\":") >= 0 && ExtractJsonDouble(json, "analyzeTrade") > 0.5);
+   if(atOrder) Print("Analyze Trade order: Max SL, method stop caps, method position caps and method hours are not applied");
    // v3.53 trading hours of this method (app card "Trading hours"); covers app orders, EA Watcher (A), Gold R (R), Level Bounce (G)
    string hrWhy = "";
-   if(!HrAllowed(CleanTag(ExtractJsonString(json, "tag")), hrWhy))
+   if(!atOrder && !HrAllowed(CleanTag(ExtractJsonString(json, "tag")), hrWhy))
    {
       OrderReject(CleanTag(ExtractJsonString(json, "tag")) + " " + action + ": " + hrWhy);
       return false;
@@ -1042,20 +1046,20 @@ bool HandleOrder(string json, string action)
       return false;
    }
 
-   if(CleanTag(ExtractJsonString(json, "tag")) == "H" && InpBreakoutMaxRisk > 0 && MathAbs(entry - appSL) > InpBreakoutMaxRisk + 0.0001)
+   if(!atOrder && CleanTag(ExtractJsonString(json, "tag")) == "H" && InpBreakoutMaxRisk > 0 && MathAbs(entry - appSL) > InpBreakoutMaxRisk + 0.0001)
    {
       OrderReject("Breakout (H) stop distance " + DoubleToString(MathAbs(entry - appSL), 2) + " is above InpBreakoutMaxRisk " + DoubleToString(InpBreakoutMaxRisk, 2));
       return false;
    }
 
-   if(CleanTag(ExtractJsonString(json, "tag")) == "E" && InpSmallTrendMaxRisk > 0 && MathAbs(entry - appSL) > InpSmallTrendMaxRisk + 0.0001)
+   if(!atOrder && CleanTag(ExtractJsonString(json, "tag")) == "E" && InpSmallTrendMaxRisk > 0 && MathAbs(entry - appSL) > InpSmallTrendMaxRisk + 0.0001)
    {
       OrderReject("Small Trend (E) stop distance " + DoubleToString(MathAbs(entry - appSL), 2) + " is above InpSmallTrendMaxRisk " + DoubleToString(InpSmallTrendMaxRisk, 2));
       return false;
    }
 
    // v3.47: global Max SL ($) for every tag (the app blocks these too; this also covers the EA's own EA Watcher / Gold R orders)
-   if(g_maxSL > 0 && MathAbs(entry - appSL) > g_maxSL + 0.0001)
+   if(!atOrder && g_maxSL > 0 && MathAbs(entry - appSL) > g_maxSL + 0.0001)
    {
       OrderReject("SKIPPED: SL $" + DoubleToString(MathAbs(entry - appSL), 1) + " > max $" + DoubleToString(g_maxSL, 0) + " (global Max SL)");
       return false;
@@ -1104,7 +1108,14 @@ bool HandleOrder(string json, string action)
    double feedOffset = ref - entry;
    Print("Feed offset (broker - app entry): ", DoubleToString(feedOffset, 2));
    double devLimit = InpMaxEntryDeviation;
-   if(devLimit > 0 && MathAbs(feedOffset) > devLimit)
+   // v3.56: Analyze Trade orders are taken at the broker price whatever the gap to the app entry (the owner wants every signal),
+   // only refused when the broker price is already at / past the signal's SL or TP (the setup is over)
+   if(atOrder && ((isBuy && (ref <= appSL || ref >= appTP)) || (!isBuy && (ref >= appSL || ref <= appTP))))
+   {
+      OrderReject("Analyze Trade: broker price " + DoubleToString(ref, digits) + " is already past the SL / TP of this signal");
+      return false;
+   }
+   if(!atOrder && devLimit > 0 && MathAbs(feedOffset) > devLimit)
    {
       OrderReject("broker price is " + DoubleToString(MathAbs(feedOffset), 2) + " away from the app entry (InpMaxEntryDeviation " + DoubleToString(devLimit, 2) + ")");
       return false;
@@ -1164,7 +1175,7 @@ bool HandleOrder(string json, string action)
       OrderReject("Small Trend (E) skipped: H1/M30 trend is against this " + action + " (trend filter ON)");
       return false;
    }
-   if(capTag != "")
+   if(capTag != "" && !atOrder)                     // v3.56: Analyze Trade orders have no per-method cap
    {
       int cap = (int)ExtractJsonDouble(json, "maxPositions");
       if(capTag == "L") cap = 1;

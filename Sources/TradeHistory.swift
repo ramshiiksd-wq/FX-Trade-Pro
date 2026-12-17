@@ -132,28 +132,24 @@ final class TradeHistoryStore: ObservableObject {
 
     static func dubai(_ t: Double) -> String {
         guard t > 0 else { return "" }
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = TimeZone(identifier: "Asia/Dubai")
-        f.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        return f.string(from: Date(timeIntervalSince1970: t))
+        return FastFmt.dubai(t, "yyyy-MM-dd HH:mm:ss")
     }
     static func dubaiPart(_ t: Double, _ fmt: String) -> String {
         guard t > 0 else { return "" }
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = TimeZone(identifier: "Asia/Dubai")
-        f.dateFormat = fmt
-        return f.string(from: Date(timeIntervalSince1970: t))
+        return FastFmt.dubai(t, fmt)
     }
     private static func n(_ v: Double, _ dp: Int = 2) -> String { String(format: "%.\(dp)f", v) }
     private static func q(_ s: String) -> String { s.contains(",") || s.contains("\"") ? "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : s }
 
-    func csv() -> String {
+    /// 4.9.0: trades opened by the app / EA methods only (manual trades left out).
+    var appTrades: [TradeRecord] { trades.filter { $0.tag.uppercased() != "MANUAL" } }
+    private func pick(_ appOnly: Bool) -> [TradeRecord] { appOnly ? appTrades : trades }
+
+    func csv(appOnly: Bool = false) -> String {
         var out = ["Position,Strategy tag,Strategy,Symbol,Side,Lot,Open time (Dubai),Open price,Close time (Dubai),Close price,Minutes open,"
                  + "Initial SL,Initial TP,SL at close,TP at close,Closed by,Price move $,Profit,Swap,Commission,Net,Result,"
                  + "Best move $,Worst move $,Open hour (Dubai),Weekday,Currency"]
-        for t in trades {
+        for t in pick(appOnly) {
             let cols: [String] = [
                 String(t.id), t.tag, Self.q(t.strategyName), t.symbol, t.side, Self.n(t.lot), Self.dubai(t.openUtc), Self.n(t.openPx, 3),
                 Self.dubai(t.closeUtc), Self.n(t.closePx, 3), Self.n(t.durationMin, 1),
@@ -175,25 +171,26 @@ final class TradeHistoryStore: ObservableObject {
         var line: String { "\(trades) trades · \(String(format: "%.0f", winPct))% win · PF \(pf.isInfinite ? "inf" : String(format: "%.2f", pf)) · net \(String(format: "%+.2f", net))" }
     }
 
-    func stats(by key: (TradeRecord) -> String) -> [(String, Stats)] {
+    func stats(by key: (TradeRecord) -> String, appOnly: Bool = false) -> [(String, Stats)] {
         var m: [String: Stats] = [:]
-        for t in trades { m[key(t), default: Stats()].add(t) }
+        for t in pick(appOnly) { m[key(t), default: Stats()].add(t) }
         return m.sorted { $0.value.net > $1.value.net }
     }
 
-    func summaryText() -> String {
+    func summaryText(appOnly: Bool = false) -> String {
+        let trades = pick(appOnly)
         var all = Stats(); trades.forEach { all.add($0) }
-        var out = ["TRADE HISTORY (closed trades from MT5, times Dubai)",
+        var out = [appOnly ? "TRADE HISTORY · APP TRADES ONLY (no manual trades; closed trades from MT5, times Dubai)" : "TRADE HISTORY (closed trades from MT5, times Dubai)",
                    "Exported \(Self.dubai(Date().timeIntervalSince1970)) Dubai",
                    trades.isEmpty ? "No trades." : "From \(Self.dubai(trades.first!.closeUtc)) to \(Self.dubai(trades.last!.closeUtc))",
                    "", "ALL: " + all.line, "", "BY STRATEGY"]
-        for (k, s) in stats(by: { $0.strategyName + " [" + $0.tag + "]" }) { out.append("  \(k): \(s.line)") }
+        for (k, s) in stats(by: { $0.strategyName + " [" + $0.tag + "]" }, appOnly: appOnly) { out.append("  \(k): \(s.line)") }
         out += ["", "BY HOW IT CLOSED"]
-        for (k, s) in stats(by: { $0.reason }) { out.append("  \(k): \(s.line)") }
+        for (k, s) in stats(by: { $0.reason }, appOnly: appOnly) { out.append("  \(k): \(s.line)") }
         out += ["", "BY OPEN HOUR (Dubai)"]
-        for (k, s) in stats(by: { Self.dubaiPart($0.openUtc, "HH") + ":00" }).sorted(by: { $0.0 < $1.0 }) { out.append("  \(k): \(s.line)") }
+        for (k, s) in stats(by: { Self.dubaiPart($0.openUtc, "HH") + ":00" }, appOnly: appOnly).sorted(by: { $0.0 < $1.0 }) { out.append("  \(k): \(s.line)") }
         out += ["", "BY SIDE"]
-        for (k, s) in stats(by: { $0.side }) { out.append("  \(k): \(s.line)") }
+        for (k, s) in stats(by: { $0.side }, appOnly: appOnly) { out.append("  \(k): \(s.line)") }
         let withMfe = trades.filter { $0.maxUp != nil }
         if !withMfe.isEmpty {
             let gaveBack = withMfe.filter { ($0.maxUp ?? 0) >= 2 && $0.net <= 0 }.count
@@ -224,13 +221,14 @@ struct TradeHistoryCard: View {
 
     private let ranges: [(String, Int)] = [("7 days", 7), ("30 days", 30), ("90 days", 90), ("1 year", 365), ("All", 0)]
 
-    private func export() {
+    private func export(appOnly: Bool = false) {
         let dir = FileManager.default.temporaryDirectory
-        let csvURL = dir.appendingPathComponent(store.fileName("csv"))
-        let txtURL = dir.appendingPathComponent(store.fileName("txt"))
+        let tag = appOnly ? "TradeHistory_AppOnly" : "TradeHistory"
+        let csvURL = dir.appendingPathComponent(store.fileName("csv").replacingOccurrences(of: "TradeHistory", with: tag))
+        let txtURL = dir.appendingPathComponent(store.fileName("txt").replacingOccurrences(of: "TradeHistory", with: tag))
         do {
-            try store.csv().write(to: csvURL, atomically: true, encoding: .utf8)
-            try store.summaryText().write(to: txtURL, atomically: true, encoding: .utf8)
+            try store.csv(appOnly: appOnly).write(to: csvURL, atomically: true, encoding: .utf8)
+            try store.summaryText(appOnly: appOnly).write(to: txtURL, atomically: true, encoding: .utf8)
             // 4.7.0: every signal (sent, blocked + why, EA refused, Analyze) with entry / SL / TP and TP / SL result
             let sigURL = dir.appendingPathComponent(store.fileName("csv").replacingOccurrences(of: "TradeHistory", with: "Signals"))
             let sumURL = dir.appendingPathComponent(store.fileName("txt").replacingOccurrences(of: "TradeHistory", with: "Signals"))
@@ -267,6 +265,9 @@ struct TradeHistoryCard: View {
                 Button { export() } label: { Text("Export CSV").font(.caption.bold()) }
                     .buttonStyle(.bordered).disabled(store.trades.isEmpty && SignalJournal.shared.count == 0)
             }
+            // 4.9.0: the same export without manual trades (app / EA method trades + the Signal log)
+            Button { export(appOnly: true) } label: { Text("Export app trades only (\(store.appTrades.count), no manual)").font(.caption.bold()) }
+                .buttonStyle(.bordered).tint(.green)
             Toggle(isOn: $store.autoSync) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Keep adding new trades").font(.caption.bold()).foregroundColor(.white)

@@ -160,10 +160,11 @@ struct AnalyzeLWChartView: UIViewRepresentable {
             // 1) full candle set only when the timeframe or the closed candles changed
             let last = p.bars.last
             // 3.2.36: holes (missing candles while the market was open): empty slots, so no candle is ever drawn across them
-            let holeTimes = Array(BarGaps.holes(p.bars, tf: p.tf).flatMap { $0.missing }.suffix(400)).map { Int($0) }
-            let sig = "\(p.tf)|\(p.bars.count)|\(Int(p.bars.first?.time.timeIntervalSince1970 ?? 0))|\(Int(last?.time.timeIntervalSince1970 ?? 0))|\(last?.close ?? 0)|\(holeTimes.count)"
+            // 4.9.0 (smooth scrolling): the holes scan runs only when the candles changed, not on every screen refresh
+            let sig = "\(p.tf)|\(p.bars.count)|\(Int(p.bars.first?.time.timeIntervalSince1970 ?? 0))|\(Int(last?.time.timeIntervalSince1970 ?? 0))|\(last?.close ?? 0)"
             if sig != barsSig {
                 barsSig = sig
+                let holeTimes = Array(BarGaps.holes(p.bars, tf: p.tf).flatMap { $0.missing }.suffix(400)).map { Int($0) }
                 let rows = p.bars.map { AnalyzeLWBar(t: Int($0.time.timeIntervalSince1970), o: $0.open, h: $0.high, l: $0.low, c: $0.close, v: $0.volume) }
                 js("AC.setAll(\(json(AnalyzeLWPayload(bars: rows, tz: tzSec, tfSec: sec, prevClose: p.prevClose, title: p.title, visible: max(p.visibleBars, 40), emptyText: p.emptyText, reset: p.tf != tfSent, gapTimes: holeTimes))))")
                 tfSent = p.tf

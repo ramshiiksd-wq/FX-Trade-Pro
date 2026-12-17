@@ -64,6 +64,7 @@ final class AnalyzeModel: ObservableObject {
         gaps = holeText
         market = mk
         results = res
+        await engine.analyzeTradeSend(res)       // 4.9.0: Analyze Trade
         recordLiveEnds()                         // 3.2.37
         logEntries = AnalyzeResultLog.shared.entries
         sources = loaded.sources
@@ -211,9 +212,7 @@ struct AnalyzeChartView: View {
                      at: CGPoint(x: size.width - 4, y: y), anchor: .trailing)
         }
         guard bars.count > 4 else { return }
-        let f = DateFormatter()
-        f.timeZone = TimeZone(identifier: "Asia/Dubai")
-        f.dateFormat = "dd HH:mm"
+        let f = FastFmt.f("dd HH:mm")
         let step = max(bars.count / 4, 1)
         var i = step / 2
         while i < bars.count {
@@ -314,6 +313,8 @@ struct AnalyzeTab: View {
     @State private var fullScreen = false                                  // 3.2.35: full-screen chart (button or double tap)
     @AppStorage("analyze_chart_tall") private var tallChart: Bool = true     // 3.2.35: inline height Tall (default) / Compact
     @State private var pickedLog: AnalyzeLogEntry? = nil                   // 3.2.37: results-log row tapped: drawn on the chart
+    @State private var logOutcome = 0                                       // 4.9.0: results log filter: 0 All, 1 TP only, 2 SL only
+    @State private var logDay: Int? = nil                                   // 4.9.0: trading day shown in the results log (nil = latest)
     @State private var logAllTF = false                                    // 3.2.37: results log shows every timeframe (else the chart's)
     private let timer = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
 
@@ -458,9 +459,7 @@ struct AnalyzeTab: View {
         var t = "Source: " + (src.hasPrefix("MT5") ? src : "fallback (" + src.replacingOccurrences(of: "fallback: ", with: "") + ")")
         if let g = model.gaps[tfSafe] { t += " · missing candles \(g), refetching" }
         if let at = model.updatedAt[tfSafe], at > 0 {
-            let f = DateFormatter()
-            f.timeZone = TimeZone(identifier: "Asia/Dubai")
-            f.dateFormat = "HH:mm"
+            let f = FastFmt.f("HH:mm")
             t += " · bars \(f.string(from: Date(timeIntervalSince1970: at))) Dubai"
         }
         return t
@@ -492,6 +491,7 @@ struct AnalyzeTab: View {
                     header
                     tfChips
                     chartCard
+                    AnalyzeTradeCard(engine: engine)   // 4.9.0: Analyze Trade 15M / 30M / 1H
                     AutoPickCard(engine: engine)   // 4.6.0: Auto Pick TP methods + Analyze results export
                     resultsLog
                     focusCard
@@ -914,8 +914,16 @@ struct AnalyzeTab: View {
 
     // MARK: Results log (3.2.37)
     private var logRows: [AnalyzeLogEntry] {
-        logAllTF ? model.logEntries : model.logEntries.filter { $0.tf == tfSafe }
+        let byTF = logAllTF ? model.logEntries : model.logEntries.filter { $0.tf == tfSafe }
+        let day = logDayShown
+        return byTF.filter { AnalyzeResultLog.dayId($0.endedAt) == day }
     }
+    /// 4.9.0: trading days that have results (newest first); today's trading day is always listed.
+    private var logDays: [Int] {
+        let today = AnalyzeResultLog.dayId(Date().timeIntervalSince1970)
+        return Array(Set(model.logEntries.map { AnalyzeResultLog.dayId($0.endedAt) } + [today])).sorted(by: >)
+    }
+    private var logDayShown: Int { logDay ?? AnalyzeResultLog.dayId(Date().timeIntervalSince1970) }
 
     private var resultsLog: some View {
         let rows = logRows
@@ -935,8 +943,26 @@ struct AnalyzeTab: View {
                 }
                 .buttonStyle(.plain).foregroundColor(.white)
             }
+            // 4.9.0: one trading day at a time (rolls when the gold day closes / opens), arrows go to older / newer days
+            let days = logDays
+            let shown = logDayShown
+            let idx = days.firstIndex(of: shown) ?? 0
+            HStack {
+                Button { if idx + 1 < days.count { logDay = days[idx + 1]; pickedLog = nil } } label: { Image(systemName: "chevron.left.circle.fill") }
+                    .buttonStyle(.plain).foregroundColor(idx + 1 < days.count ? .yellow : .gray).disabled(idx + 1 >= days.count)
+                Spacer()
+                VStack(spacing: 1) {
+                    Text((idx == 0 && shown == AnalyzeResultLog.dayId(Date().timeIntervalSince1970) ? "Today · " : "") + AnalyzeResultLog.dayLabel(shown))
+                        .font(.caption.bold()).foregroundColor(.white)
+                    Text(AnalyzeResultLog.dayHours(shown)).font(.system(size: 9)).foregroundColor(Theme.muted)
+                }
+                Spacer()
+                Button { if idx > 0 { logDay = days[idx - 1]; pickedLog = nil } } label: { Image(systemName: "chevron.right.circle.fill") }
+                    .buttonStyle(.plain).foregroundColor(idx > 0 ? .yellow : .gray).disabled(idx == 0)
+            }
+            .font(.title3)
             if rows.isEmpty {
-                Text("No closed setups yet. A setup is listed here when it hits SL or TP, or expires.")
+                Text("No closed setups on this trading day yet. A setup is listed here when it hits SL or TP, or expires.")
                     .font(.caption2).foregroundColor(Theme.muted)
             } else {
                 HStack(spacing: 10) {
@@ -950,7 +976,26 @@ struct AnalyzeTab: View {
                 }
                 .font(.system(size: 12, weight: .bold, design: .rounded).monospacedDigit())
                 .lineLimit(1).minimumScaleFactor(0.7)
-                ForEach(rows) { e in
+                // 4.9.0: All / TP only / SL only (the numbers above stay for the whole day)
+                HStack(spacing: 6) {
+                    ForEach(Array(["All", "TP only", "SL only"].enumerated()), id: \.offset) { i, name in
+                        Button { logOutcome = i; pickedLog = nil } label: {
+                            Text(name).font(.caption2.bold())
+                                .padding(.horizontal, 10).padding(.vertical, 4)
+                                .background(Capsule().fill(logOutcome == i
+                                    ? (i == 1 ? AnalyzeStyle.long : (i == 2 ? AnalyzeStyle.short : Color.white.opacity(0.25)))
+                                    : Color.white.opacity(0.08)))
+                                .foregroundColor(.white)
+                        }.buttonStyle(.plain)
+                    }
+                    Spacer()
+                }
+                let shownRows = logOutcome == 1 ? rows.filter { $0.outcome == "TP" || ($0.outcome == "Exit" && $0.pnl > 0) }
+                              : (logOutcome == 2 ? rows.filter { $0.outcome == "SL" || ($0.outcome == "Exit" && $0.pnl <= 0) } : rows)
+                if shownRows.isEmpty {
+                    Text(logOutcome == 1 ? "No TP on this day." : "No SL on this day.").font(.caption2).foregroundColor(Theme.muted)
+                }
+                ForEach(shownRows) { e in
                     Button {
                         if pickedLog?.id == e.id { pickedLog = nil } else {
                             pickedLog = e
@@ -993,7 +1038,7 @@ struct AnalyzeTab: View {
                     }
                     .buttonStyle(.plain)
                 }
-                Text("Tap a row to show that setup on the chart (tap again to hide). $ = price distance from entry. Last \(AnalyzeResultLog.keep) kept.")
+                Text("Tap a row to show that setup on the chart (tap again to hide). $ = price distance from entry (not money). One trading day per page, last \(AnalyzeResultLog.keepDays) days kept.")
                     .font(.system(size: 9)).foregroundColor(Theme.muted)
             }
         }

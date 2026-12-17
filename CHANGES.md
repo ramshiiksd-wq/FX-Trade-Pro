@@ -1,5 +1,38 @@
 # Changes (untested on a device: no Xcode/MT5 available when written)
 
+## 4.9.0 (66): Analyze Trade 15M / 30M / 1H (Analyze tab, default OFF)
+- New card **ANALYZE TRADE 15M · 30M · 1H** above Auto Pick. Each method has its own 15M / 30M / 1H ON/OFF chip (with its
+  TP / SL count of the last 14 days). A switched-ON method + timeframe sends EVERY confirmed Analyze signal to MT5 at once,
+  also when "blocked by backtest", with the Analyze SL / TP. 5M and 4H never trade from here.
+- These orders skip: backtest gate, Max SL, Small SL, the method card switch, the app's max positions per method, the app's
+  trading hours, "Analyze only", the 5-s spacing (they queue ~1 s apart). Still need Power, Auto Trade, MT5, valid SL / TP.
+- The EA (unchanged) still applies its own max positions per direction (all strategies), max spread, its trading hours per tag,
+  and fixed caps for tags H / E / G / A. A signal is sent once; old signals (older than one candle) or price already past SL / TP are skipped.
+- New Analyze method **Donchian 96 Breakout** (tag DN): first close beyond the 96-candle high / low, stop 1.5 ATR, target 2R,
+  no backtest gate. XM test 2026-12-17: 1H passed (test PF 1.47, 50 trades, every setting profitable); 15M / 30M lost. Trades only through
+  Analyze Trade (its own 5M / 15M / 30M / 1H buttons).
+- Signal log: Analyze Trade orders are logged as source **Analyze Trade** with the method name and timeframe, SENT or BLOCKED
+  with why (Auto Trade OFF, MT5 not connected, price already past SL / TP, ...), followed to TP / SL like every app signal. EA refusals
+  come in as EA REJECT as before. No manual trades in the Signal log.
+- Analyze Trade card: **Analyze Trade only** switch (default OFF): while the card is ON, only Analyze Trade orders go out; every other
+  app method is refused ("Analyze Trade only is ON") and the EA's own methods (EA Watcher orders, Gold R, Level Bounce, Level Scalper) stop.
+- **Bridge EA v3.56** (install it): Analyze Trade orders (flag analyzeTrade) skip the EA's global Max SL, the Breakout / Small Trend
+  stop caps, the per-method position caps, the method trading hours and the entry-gap check (InpMaxEntryDeviation): they fill
+  at the broker price unless that price is already past the signal's SL / TP. Still checked: SL / TP sanity, max spread, max positions per
+  direction (app setting, EA input InpMaxSameDirTotal = ceiling, 0 = off). Every other order is unchanged.
+- Trade History: **Export app trades only** button: the trade CSV / summary without manual trades (+ the Signal log files).
+- New Analyze method **Flag Breakout (bull / bear flag)** (tag FL): 2 ATR move over 10 candles, 2-candle pause (< 50% pullback), close
+  beyond the pause with the EMA50 side; stop beyond the pause + 0.1 ATR, target 3R. Test: 30M PF 1.45 (95 trades); 5M / 15M / 1H about flat.
+- Analyze Trade: **5M buttons back** (default OFF). 4H still never trades from there.
+- Analyze **Results log is now one trading day per page** (arrows for older / newer days). The day rolls at 17:00 New York
+  (= XM server midnight: 02:00 Dubai in winter, 01:00 in US summer time); the header shows that day's open / close time in Dubai and its
+  own TP / SL / win % / net. Kept 21 days (was the last 50 rows). Filter buttons All / TP only / SL only.
+- Smoother scrolling, every tab: only the open tab is built now (all 7 tabs were kept hidden on screen and redrawn on every
+  1.5 s price update). A tab opens fresh when you switch to it. The Analyze scan keeps running on every new XM bar in the engine.
+- Also: shared date formatters (lists made a new one per row on every 1.5 s refresh), Auto Pick / Analyze Trade
+  stats cached until new results, the Analyze chart's missing-candle scan runs only when candles change.
+- Scans on every new XM closed bar and every 60 s while the app is open (5 min in the background). Auto Pick unchanged.
+
 ## 4.8.0 (65): Daily learning upload (for the daily Claude learning run)
 - Signals tab, under Trade History: **DAILY LEARNING UPLOAD** (default OFF). Every 6 h it saves learning-data/signals.csv,
   signals_summary.txt, trades.csv and analyze_results.csv to your private GitHub repo. Needs a fine-grained GitHub token
