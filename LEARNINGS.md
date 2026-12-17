@@ -35,7 +35,9 @@ A finding needs evidence (counts, TP %, dates). Nothing here changes the app by 
 ## New method ideas (tested / pending / rejected)
 - 2026-12-17 TESTED owner's "big red after green at top" (and mirror) on M5, entry at close, fixed TP $3/4/5 x SL $2/3/4/5, spread incl:
   2668 signals (~4/day), ALL 12 combos lose in train AND test (net -$1045 to -$1531 price move; TP5/SL2 wins 22%, TP3/SL5 57%). Sell and buy both lose.
-  Rally-pause-break version: 5M works 51% sell / 46% buy at 1:1, 15M 46%. REJECT. Small $2 SL = spread is 20% of risk. Owner sees it on M1 too: no M1 data in repo.
+  Rally-pause-break version: 5M works 51% sell / 46% buy at 1:1, 15M 46%. REJECT. Small $2 SL = spread is 20% of risk. Owner sees it on M1 too.
+  M1 TEST (owner export GOLD M1 2026-08-20..11-25, 94,915 bars, spread med $0.51, 70/30 split): big red/green after rally 2944 sig (~45/day),
+  all 9 combos TP $3-5 x SL $2-5 lose in train AND test (-$1226 to -$1424, win 22-56%). Rally-pause-break 367 sig: all 9 lose (-$107 to -$199). REJECT on M1 too.
 - 2026-12-17 TESTED rally exhaustion (owner's M1 chart 22:25 Dubai top): run >= 2-3 ATR over 6/12 bars, then 2-3 small bars (<= 0.4/0.6 ATR)
   near the high, enter on close below the pause low (mirror for buys), SL top +0.1 ATR, TP 1.5/2R, 48-bar max; XM seed, 70/30 split (test from
   2026-06-25), spread incl, 64 settings/TF. No M1 history in repo (M5/M15 only). M5: 25% of settings profit in both periods, median test PF 1.09;
