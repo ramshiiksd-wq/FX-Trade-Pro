@@ -809,7 +809,7 @@ enum AnalyzeCalc {
         case .levelBounce: return levelBounce(m.series(tf), tf: tf, m: m, s: s)
         case .aiWatcher: return aiWatcher(m.series(tf), tf: tf, m: m, s: s)
         case .donchian96: return donchian96(m.series(tf), tf: tf)
-        case .flagBreakout: return flagBreakout(m.series(tf), tf: tf)
+        case .flagBreakout: return flagBreakout(m.series(tf), tf: tf, h4: m.series(240))
         default:
             if let n = st.newStrategy { return newStrategy(n, m.series(tf), tf: tf) }
             guard let p = st.pro else { return .wait("No setup") }
@@ -846,7 +846,9 @@ enum AnalyzeCalc {
     /// less than half of it and their range is <= 60% of it; signal: a close beyond the flag with the EMA50 side. Stop beyond the flag + 0.1 ATR
     /// (0.5-4 ATR), target 3R. XM test 2026-12-17 (test Jun-Nov 2026, spread incl): 30M PF 1.45 (95 trades, +$540), 97% of 144 settings
     /// profitable on 30M; 5M PF 1.09 / 15M 1.05 / 1H 0.98 with this setting (5M and 15M lost on most other settings). Use 30M.
-    static func flagBreakout(_ series: [GoldCandle], tf: Int) -> AnalyzeCall {
+    /// 4.9.1: + 4H trend filter (last closed H4 candle vs its EMA50): BUY flags only above, SELL flags only below.
+    /// XM test 2026-12-17: Flag 30M PF 1.33 -> 1.35 (older data) and 1.45 -> 1.84 (newest), biggest drop $294 -> $223.
+    static func flagBreakout(_ series: [GoldCandle], tf: Int, h4: [GoldCandle]) -> AnalyzeCall {
         let k = 10, f = 2, minImp = 2.0
         let bars = Array(series.suffix(400))
         let n = bars.count
@@ -858,18 +860,22 @@ enum AnalyzeCalc {
         let atr = GoldMath.atr(bars, period: 14)
         guard aImp > 0, atr > 0 else { return .wait("ATR not ready") }
         let e50 = GoldMath.emaSeries(bars.map(\.close), period: 50)[n - 1]
+        let h4b = Array(h4.suffix(300))
+        guard h4b.count >= 60, let h4Last = h4b.last else { return .wait("Needs 60 closed 4H candles for the 4H trend filter (have \(h4b.count))") }
+        let h4e = GoldMath.emaSeries(h4b.map(\.close), period: 50).last ?? h4Last.close
+        let h4Side = h4Last.close > h4e ? 1 : (h4Last.close < h4e ? -1 : 0)
         let up = cend - cst, dn = cst - cend
-        if up >= minImp * aImp && fl > cend - 0.5 * up && fh - fl <= 0.6 * up && last.close > fh && last.close > e50 {
+        if up >= minImp * aImp && fl > cend - 0.5 * up && fh - fl <= 0.6 * up && last.close > fh && last.close > e50 && h4Side > 0 {
             let r = min(max(last.close - fl + 0.1 * atr, 0.5 * atr), 4 * atr)
             return .signal(1, entry: last.close, sl: last.close - r, tp: last.close + 3 * r,
-                           reason: String(format: "[FL] bull flag: +$%.1f move, 2-candle pause above %.2f, close above %.2f · stop $%.1f · 3R", up, fl, fh, r))
+                           reason: String(format: "[FL] bull flag: +$%.1f move, 2-candle pause above %.2f, close above %.2f · 4H trend up · stop $%.1f · 3R", up, fl, fh, r))
         }
-        if dn >= minImp * aImp && fh < cend + 0.5 * dn && fh - fl <= 0.6 * dn && last.close < fl && last.close < e50 {
+        if dn >= minImp * aImp && fh < cend + 0.5 * dn && fh - fl <= 0.6 * dn && last.close < fl && last.close < e50 && h4Side < 0 {
             let r = min(max(fh - last.close + 0.1 * atr, 0.5 * atr), 4 * atr)
             return .signal(-1, entry: last.close, sl: last.close + r, tp: last.close - 3 * r,
-                           reason: String(format: "[FL] bear flag: -$%.1f move, 2-candle pause below %.2f, close below %.2f · stop $%.1f · 3R", dn, fh, fl, r))
+                           reason: String(format: "[FL] bear flag: -$%.1f move, 2-candle pause below %.2f, close below %.2f · 4H trend down · stop $%.1f · 3R", dn, fh, fl, r))
         }
-        return .wait("No flag breakout on the last closed candle")
+        return .wait("No flag breakout on the last closed candle (4H trend " + (h4Side > 0 ? "up" : (h4Side < 0 ? "down" : "flat")) + ")")
     }
 
     /// 3.2.34: the same NewStrategies.evaluate the live engine and the backtest call (default settings), entry = signal close.

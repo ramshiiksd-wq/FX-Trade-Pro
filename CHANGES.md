@@ -1,5 +1,10 @@
 # Changes (untested on a device: no Xcode/MT5 available when written)
 
+## 4.9.1 (67): Flag Breakout + 4H trend filter
+- Flag Breakout now trades only with the 4H trend (last closed H4 candle vs its EMA50): BUY flags above it, SELL flags below.
+  XM test 2026-12-17 on 30M: older data PF 1.33 -> 1.35, newest data PF 1.45 -> 1.84, biggest drop $294 -> $223, fewer trades (95 -> 66).
+  Needs 60 closed 4H candles (else it waits). App only, EA unchanged.
+
 ## 4.9.0 (66): Analyze Trade 15M / 30M / 1H (Analyze tab, default OFF)
 - New card **ANALYZE TRADE 15M · 30M · 1H** above Auto Pick. Each method has its own 15M / 30M / 1H ON/OFF chip (with its
   TP / SL count of the last 14 days). A switched-ON method + timeframe sends EVERY confirmed Analyze signal to MT5 at once,
