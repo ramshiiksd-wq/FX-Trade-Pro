@@ -4,10 +4,17 @@ Read this first on every run. Add dated findings at the top of the right section
 A finding needs evidence (counts, TP %, dates). Nothing here changes the app by itself: code changes are proposed, the owner approves.
 
 ## Market behaviour (XAUUSD, Dubai time)
+- 2026-12-17: BoE/ECB day. Gold bounced from ~3622-3663 to ~3706 by 21:40 Dubai (evening rally). Fri Dec 18: BoJ decision ~12:00 Dubai (Japan CPI early morning).
 - 2026-12-16: gold kept falling, ~3690 -> ~3622-3630 (UK CPI + US retail sales day). Sell side paid; buys lost. Thu Dec 17: BoE/ECB decisions + US jobless claims (afternoon/evening Dubai).
 - 2026-12-15: gold weak, ~3780 (Dec 10) -> ~3690-3705 (Dec 15, US PPI day). Fed hiked Dec 9 (4.00-4.25%). Central-bank week: BoE/ECB Thu, BoJ Fri.
 
 ## Method results (from learning-data/signals.csv, trades.csv, analyze_results.csv)
+- 2026-12-17 day (02:00-21:40 Dubai), Analyze 103 TP/SL: 31 TP (30%), net -$197. By TF: 5M 21/66 -$80, 15M 5/23 -$102, 30M 4/9 +$43, 1H 1/5 -$58.
+  Blocked by backtest 15/60 -$282 vs not blocked 16/43 +$85 (block helped 2nd day in a row). BUY 24/61 +$59, SELL 7/42 -$255 (up day, reverse of Dec 16).
+  Hours: 02-08h 12/27 +$143; 09-20h 16/73 -$373 (evening/afternoon worst again). Best n>=3: EA Watcher 5M 3/4 +$23, Inside-Bar 15M 2/3 +$15, Engulfing 5M 4/11 +$10.
+  Worst: S/R Bounce 15M 0/6 -$40, EMA9 Cross 5M 0/3 -$34, Donchian 96 5M 0/4 -$29. Simple Breakout 5M 2/5 +$1.9 (15M 0/2 -$25.7).
+  ON methods: $30-$50 1H 1 SL -$20, Flag 30M 1 expired +$2.45, Donchian 1H none. Analyze Trade SENT 29 orders 05:05-17:10 (mostly 5M/15M,
+  before owner set 5M OFF?) - check next run that only the 3 ON methods send. trades.csv today: MANUAL 30 trades 22 wins +$52.7; EA tags small (-$3.7 total).
 - 2026-12-16 signals.csv (123 sig, Dec 10-16; 107 TP/SL, 89 of them today): 42 TP (39%), net +$467 move. Strong down day -> SELL 39/82 TP +$712, BUY 3/25 -$246.
   Not blocked 31/71 TP (44%) +$433; blocked by backtest 11/36 (31%) +$33 -> today the block helped (reverse of Dec 15). Keep watching.
   Best (n>=3): Pullback Scalp 5M 4/8 +$31.1, Momentum Thrust 5M 2/4 +$29.8, Engulfing 5M 4/7 +$23.6 (Engulfing good 2 runs in a row).
