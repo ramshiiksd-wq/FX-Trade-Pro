@@ -897,7 +897,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     }
     private var strategyLocks: [String: StrategyLock] = [:]
     @Published var strategyVotes: [String: [IndicatorVote]] = [:]
-    static func strategyName(_ s: String) -> String { s == "S" ? "SCALP" : (s == "B" ? "BOUNCE" : (s == "L" ? "LAYERS" : (s == "F" ? "FAST LAYERS" : (s == "P" ? "LEVEL SCALPER" : (s == "X" ? "PRO" : (s == "H" ? "BREAKOUT" : (s == "E" ? "SMALL TREND" : (s == "G" ? "LEVEL BOUNCE" : s == "DN" ? "DONCHIAN 96" : (StructStrategy.of(tag: s)?.title.uppercased() ?? NewStrategy.allCases.first { $0.tag == s }?.title.uppercased() ?? "NORMAL"))))))))) }
+    static func strategyName(_ s: String) -> String { s == "S" ? "SCALP" : (s == "B" ? "BOUNCE" : (s == "L" ? "LAYERS" : (s == "F" ? "FAST LAYERS" : (s == "P" ? "LEVEL SCALPER" : (s == "X" ? "PRO" : (s == "H" ? "BREAKOUT" : (s == "E" ? "SMALL TREND" : (s == "G" ? "LEVEL BOUNCE" : s == "DN" ? "DONCHIAN 96" : s == "FL" ? "FLAG BREAKOUT" : (StructStrategy.of(tag: s)?.title.uppercased() ?? NewStrategy.allCases.first { $0.tag == s }?.title.uppercased() ?? "NORMAL"))))))))) }
 
     private var pollingTimer: Timer?
     private var lastPollTickAt: TimeInterval = 0     // 4.6.2 battery: last full poll cycle

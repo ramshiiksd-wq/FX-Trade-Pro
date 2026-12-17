@@ -20,6 +20,8 @@
   stop caps, the per-method position caps and the method trading hours. Still checked: SL / TP sanity, max spread, max positions per
   direction (app setting, EA input InpMaxSameDirTotal = ceiling, 0 = off). Every other order is unchanged.
 - Trade History: **Export app trades only** button: the trade CSV / summary without manual trades (+ the Signal log files).
+- New Analyze method **Flag Breakout (bull / bear flag)** (tag FL): 2 ATR move over 10 candles, 2-candle pause (< 50% pullback), close
+  beyond the pause with the EMA50 side; stop beyond the pause + 0.1 ATR, target 3R. Test: 30M PF 1.45 (95 trades); 5M / 15M / 1H about flat.
 - Analyze Trade: **5M buttons back** (default OFF). 4H still never trades from there.
 - Analyze **Results log is now one trading day per page** (arrows for older / newer days). The day rolls at 17:00 New York
   (= XM server midnight: 02:00 Dubai in winter, 01:00 in US summer time); the header shows that day's open / close time in Dubai and its
