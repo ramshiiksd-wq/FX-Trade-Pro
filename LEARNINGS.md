@@ -40,7 +40,10 @@ A finding needs evidence (counts, TP %, dates). Nothing here changes the app by 
   all 9 combos TP $3-5 x SL $2-5 lose in train AND test (-$1226 to -$1424, win 22-56%). Rally-pause-break 367 sig: all 9 lose (-$107 to -$199). REJECT on M1 too.
   1M+5M TOGETHER (same M1 file): 5M signal + M1 signal same side inside that 5M bar = 116 sig, all 9 combos lose (-$31 to -$116; best TP4/SL5 53% win,
   sells ~flat -$8..+$4, buys -$35..-$79). M1 break at a 5M 2-ATR run top/bottom = 1183 sig, all lose (-$398 to -$614). REJECT. Sell side at tops
-  is the 'least bad' every time; only idea left: SELL-only with trend filter - not tested.
+  is the 'least bad' every time; only idea left: SELL-only with trend filter.
+  WITH-TREND FILTER both sides (H1 EMA50 or 5M EMA200, TP $3-5 x SL $2-5): every pattern still loses in total (1M big candle -$512..-$826,
+  5M big candle -$88..-$248, 1M pause-break -$22..-$98, 1M+5M -$2..-$72). Test period (27 Oct-25 Nov) small plus in some (1M+5M +$1..+$16, n~15)
+  but train loses -> not stable. FINAL: owner's reversal-candle pattern has no edge on 1M/5M/15M, with or without trend. Stop testing variants.
 - 2026-12-17 TESTED rally exhaustion (owner's M1 chart 22:25 Dubai top): run >= 2-3 ATR over 6/12 bars, then 2-3 small bars (<= 0.4/0.6 ATR)
   near the high, enter on close below the pause low (mirror for buys), SL top +0.1 ATR, TP 1.5/2R, 48-bar max; XM seed, 70/30 split (test from
   2026-06-25), spread incl, 64 settings/TF. No M1 history in repo (M5/M15 only). M5: 25% of settings profit in both periods, median test PF 1.09;
