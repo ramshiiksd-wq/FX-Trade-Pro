@@ -26,6 +26,8 @@ A finding needs evidence (counts, TP %, dates). Nothing here changes the app by 
   trades.csv since Dec 8: MANUAL 305 trades +$184.5 net; LEVEL SCALPER 34 trades -$2.44 (11 wins); LEVEL BOUNCE 3 -$11.39.
 
 ## New method ideas (tested / pending / rejected)
+- 2026-12-17 H4 check (app settings): Donchian 96 train PF 2.27 (n39) / test 3.14 (n12, +$428); $30-$50 train 1.71 (n90) / test 1.93 (n24, +$229);
+  Flag train 0.83 (n44) / test 1.56 (n17) = not stable. 4H buttons added to Analyze Trade (4.9.1); few trades, small samples.
 - 2026-12-17 TESTED NY Open Breakout (range = 60/30 min before 9:30 NY or first 15/30 min after, first close beyond it until 12:00 NY,
   SL range or mid, TP 1-3R, 4 h max, optional H4 EMA50 / D1 EMA20 trend; 96 settings, M5). REJECT: no trend filter 19% of settings profit;
   with trend 94% profit on test BUT the train period lost (pre-open range PF 0.67-0.89) or was flat (first 30 min PF 0.92-1.08) = not stable.

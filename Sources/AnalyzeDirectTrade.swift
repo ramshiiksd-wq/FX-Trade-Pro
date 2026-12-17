@@ -12,7 +12,7 @@ import UIKit
 
 enum AnalyzeTrade {
     static let d = UserDefaults.standard
-    static let tfs = [5, 15, 30, 60]          // 4.9.0: 5M added back as its own ON/OFF (default OFF); 4H never
+    static let tfs = [5, 15, 30, 60, 240]     // 4.9.1: 4H added (own ON/OFF, default OFF)          // 4.9.0: 5M added back as its own ON/OFF (default OFF); 4H never
     static var on: Bool { get { d.bool(forKey: "at_on") } set { d.set(newValue, forKey: "at_on") } }
     /// 4.9.0: only Analyze Trade orders go out (every other app method and the EA's own methods stop). Default OFF.
     static var only: Bool { get { d.bool(forKey: "at_only") } set { d.set(newValue, forKey: "at_only") } }
@@ -135,8 +135,8 @@ struct AnalyzeTradeCard: View {
                 if AnalyzeTrade.only { Task { await engine.publishBridgeConfigIfNeeded(force: true) } }   // EA-side methods follow "only"
                 if $0 { Task { await engine.analyzeTradeIfDue(force: true) } } })) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("ANALYZE TRADE 5M · 15M · 30M · 1H \(on ? "ON" : "OFF")").font(.caption.bold()).foregroundColor(on ? .green : .white)
-                    Text("Every signal of the methods you switch ON below goes to MT5 at once, even when the backtest is red. No Max SL, no max positions. 4H never trades from here. 5M loses in the 1-year test: use it with care.")
+                    Text("ANALYZE TRADE 5M · 15M · 30M · 1H · 4H \(on ? "ON" : "OFF")").font(.caption.bold()).foregroundColor(on ? .green : .white)
+                    Text("Every signal of the methods you switch ON below goes to MT5 at once, even when the backtest is red. No Max SL, no max positions. 5M loses in the 1-year test: use it with care. 4H: few trades (Donchian 96 and $30-$50 tested best).")
                         .font(.caption2).foregroundColor(Theme.muted)
                 }
             }.tint(.green)

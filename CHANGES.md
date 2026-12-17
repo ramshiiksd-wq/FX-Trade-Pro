@@ -4,6 +4,8 @@
 - Flag Breakout now trades only with the 4H trend (last closed H4 candle vs its EMA50): BUY flags above it, SELL flags below.
   XM test 2026-12-17 on 30M: older data PF 1.33 -> 1.35, newest data PF 1.45 -> 1.84, biggest drop $294 -> $223, fewer trades (95 -> 66).
   Needs 60 closed 4H candles (else it waits). App only, EA unchanged.
+- Analyze Trade: **4H buttons** added (default OFF). XM test (test Jun-Nov 2026): Donchian 96 4H PF 3.14 (12 trades; older data 2.27),
+  $30-$50 Trend Move 4H PF 1.93 (24; older 1.71), Flag 4H lost on the older data (0.83).
 
 ## 4.9.0 (66): Analyze Trade 15M / 30M / 1H (Analyze tab, default OFF)
 - New card **ANALYZE TRADE 15M · 30M · 1H** above Auto Pick. Each method has its own 15M / 30M / 1H ON/OFF chip (with its
