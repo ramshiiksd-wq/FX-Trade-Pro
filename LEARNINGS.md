@@ -73,6 +73,12 @@ A finding needs evidence (counts, TP %, dates). Nothing here changes the app by 
   (19-20h alone was +$146 OOS). Hour filter does not hold out-of-sample. Live 19h losses likely news/US-open, not a stable hour edge.
 
 ## Proposed changes waiting for the owner
+- 2026-12-17 OWNER SETUP (app 4.9.1, EA v3.56): Analyze Trade ON + "Analyze Trade only" ON; buttons ON = $30-$50 Trend Move 1H,
+  Donchian 96 1H, Flag Breakout 30M (4H trend filter). All 5M OFF. OWNER ASKED: every run, for each trading day (02:00-02:00 Dubai) report
+  (1) the 3 ON methods: signals, TP/SL, net move, and real Analyze Trade orders (SENT / BLOCKED + why) from signals.csv source "Analyze Trade";
+  (2) Analyze results per timeframe (5M / 15M / 30M / 1H / 4H): TP, SL, net; keep a running table here for 2-4 weeks.
+  If 5M (or any OFF method) stays green on most new days, say so; if an ON method keeps losing, say so. 17 Dec (to ~22:00): 5M +$148,
+  15M +$18, 30M +$93, 1H -$137, 4H -$34; ON methods -$17.55 ($30-$50 1H SL -$20, Flag 30M exp +$2.45, Donchian 1H no signal).
 - 2026-12-15 RETEST ALL (research/backtest-2026-12 runall.py on XM M5 seed resampled, Jul-2025..Nov-2026, 70/30 split, spread incl, no M1).
   Only robust winner: $30-$50 Trend breakout (break 50-bar high/low, TP $30 SL $30): TEST M15 n=163 PF 1.15 +$346 win 55%;
   M30 n=106 PF 1.28 +$394 win 58%; H1 n=70 PF 1.35 +$316 win 59%; 89-100% of its settings profitable on test.
