@@ -26,6 +26,11 @@ A finding needs evidence (counts, TP %, dates). Nothing here changes the app by 
   trades.csv since Dec 8: MANUAL 305 trades +$184.5 net; LEVEL SCALPER 34 trades -$2.44 (11 wins); LEVEL BOUNCE 3 -$11.39.
 
 ## New method ideas (tested / pending / rejected)
+- 2026-12-17 TESTED bull / bear flag (owner's chart idea): impulse >= m ATR over k bars, then f small bars (retrace < 50%, flag range
+  <= 60% of impulse), entry on close beyond the flag, SL beyond the flag +0.1 ATR (0.5-4 ATR), TP 1.5-3R, BE 0/1R, EMA50 filter 0/1
+  (144 settings / TF, same split/spread as above). M30 PASS: best TEST n=108 win 34% PF 1.61 +$529 (buy +$320, sell +$208), 97% of settings
+  profitable, median test PF 1.62 (k10 m2 f2 3R BE1R EMA50). H1 maybe: 90% settings profitable, median PF 1.27, best-by-train flat (PF 1.01).
+  M15 coin-flip (49%, median 0.99). M5 REJECT (32%, median PF 0.92, best -$76).
 - 2026-12-17 TESTED (owner's friend's app): XM M5 seed -> M15/M30/H1, Jul-2025..Nov-2026, 70/30 split (test from 2026-06-26), spread incl,
   SL 1-2 ATR, TP 1-3R, break-even 0/1R, EMA200 filter 0/1 (48 settings each). Donchian 96 breakout (close beyond 96-bar high/low):
   H1 PASS: best TEST n=41 win 37% PF 1.59 +$400 (buy +$204, sell +$196), 100% of settings profitable on test; plain SL 1.5 ATR / TP 2R: n=50 PF 1.47 +$376.
