@@ -11,12 +11,14 @@
 //| patterns LOST after the spread. Test on demo before any real use. |
 //+------------------------------------------------------------------+
 #property copyright "FX Trade / XAU Gold Pro"
-#property version   "1.00"
+#property version   "1.10"
 
 #include <Trade\Trade.mqh>
 
 //--- general
-input double InpLot            = 0.10;   // Lot per trade (rounded to the symbol's min / step)
+input double InpLot            = 0.10;   // Lot per position (rounded to the symbol's min / step)
+input int    InpPositionsPerSignal = 3; // v1.10: positions opened at the same time for every signal (1-10)
+input bool   InpSplitTP        = false;  // v1.10: false = all positions same TP; true = TPs spread 1R ... full target (e.g. 1R / 2R / 3R)
 input bool   InpDemoOnly       = true;   // Trade only on a DEMO account (set false yourself to allow REAL)
 input long   InpMagic          = 2612170; // Magic number (different from the bridge EA)
 input string InpSymbol         = "";     // Symbol ("" = the chart's symbol, e.g. GOLDmicro)
@@ -75,7 +77,7 @@ int OnInit()
    trade.SetDeviationInPoints(100);
    g_lastM5  = iTime(g_sym, PERIOD_M5, 0);      // start with the next closed candle (no old signals)
    g_lastM15 = iTime(g_sym, PERIOD_M15, 0);
-   Print("CandleScalper Demo v1.00 started on ", g_sym, " | account ", (IsDemo() ? "DEMO" : "REAL"),
+   Print("CandleScalper Demo v1.10 started on ", g_sym, " | account ", (IsDemo() ? "DEMO" : "REAL"),
          (InpDemoOnly && !IsDemo() ? " -> NOT TRADING (InpDemoOnly)" : ""));
    EventSetTimer(1);
    ShowStatus();
@@ -206,22 +208,30 @@ void Fire(int side, double risk, double rr, double atr, string pat, string tfNam
    double minStop = (double)SymbolInfoInteger(g_sym, SYMBOL_TRADE_STOPS_LEVEL) * point + (ask - bid);
    if(risk < minStop) risk = minStop;
 
-   double price = (side > 0 ? ask : bid);
-   double sl = NormalizeDouble(price - side * risk, digits);
-   double tp = NormalizeDouble(price + side * risk * rr, digits);
    double lot = NormLot(InpLot);
-   string cmt = "CS-" + tag;
-   bool ok = (side > 0 ? trade.Buy(lot, g_sym, 0.0, sl, tp, cmt) : trade.Sell(lot, g_sym, 0.0, sl, tp, cmt));
-   uint rc = trade.ResultRetcode();
-   if(ok && (rc == TRADE_RETCODE_DONE || rc == TRADE_RETCODE_PLACED))
+   int    nPos = MathMax(1, MathMin(10, InpPositionsPerSignal));
+   for(int k = 0; k < nPos; k++)                                   // v1.10: several positions at once, one market order each
    {
-      g_sent++;
-      g_last = StringFormat("%s %s %s @%.2f SL %.2f TP %.2f", TimeToString(TimeCurrent(), TIME_MINUTES), sideTxt, tag, price, sl, tp);
-      Print("CandleScalper SENT ", sideTxt, " ", tag, " lot ", DoubleToString(lot, 2), " @", DoubleToString(price, digits),
-            " SL ", DoubleToString(sl, digits), " TP ", DoubleToString(tp, digits), " (", why, ")");
-      LogCSV(tag, sideTxt, price, sl, tp, "SENT", why);
+      if(InpMaxOpen > 0 && CountOpen() >= InpMaxOpen) { Skip(tag, sideTxt, "max open positions reached"); return; }
+      ask = SymbolInfoDouble(g_sym, SYMBOL_ASK); bid = SymbolInfoDouble(g_sym, SYMBOL_BID);
+      double price = (side > 0 ? ask : bid);
+      double rrK = rr;
+      if(InpSplitTP && nPos > 1) rrK = 1.0 + (rr - 1.0) * k / (nPos - 1);   // e.g. 1R, 2R, 3R
+      double sl = NormalizeDouble(price - side * risk, digits);
+      double tp = NormalizeDouble(price + side * risk * rrK, digits);
+      string cmt = "CS-" + tag + (nPos > 1 ? "-" + IntegerToString(k + 1) : "");
+      bool ok = (side > 0 ? trade.Buy(lot, g_sym, 0.0, sl, tp, cmt) : trade.Sell(lot, g_sym, 0.0, sl, tp, cmt));
+      uint rc = trade.ResultRetcode();
+      if(ok && (rc == TRADE_RETCODE_DONE || rc == TRADE_RETCODE_PLACED))
+      {
+         g_sent++;
+         g_last = StringFormat("%s %s %s x%d @%.2f SL %.2f TP %.2f", TimeToString(TimeCurrent(), TIME_MINUTES), sideTxt, tag, k + 1, price, sl, tp);
+         Print("CandleScalper SENT ", sideTxt, " ", cmt, " lot ", DoubleToString(lot, 2), " @", DoubleToString(price, digits),
+               " SL ", DoubleToString(sl, digits), " TP ", DoubleToString(tp, digits), " (", why, ")");
+         LogCSV(cmt, sideTxt, price, sl, tp, "SENT", why);
+      }
+      else Skip(cmt, sideTxt, "order failed: " + IntegerToString((int)rc) + " " + trade.ResultRetcodeDescription());
    }
-   else Skip(tag, sideTxt, "order failed: " + IntegerToString((int)rc) + " " + trade.ResultRetcodeDescription());
 }
 
 void Skip(string tag, string sideTxt, string why)
@@ -264,8 +274,7 @@ void ManageBreakeven()
       double open = PositionGetDouble(POSITION_PRICE_OPEN), sl = PositionGetDouble(POSITION_SL), tp = PositionGetDouble(POSITION_TP);
       long type = PositionGetInteger(POSITION_TYPE);
       if(sl <= 0 || tp <= 0) continue;
-      double rr = (StringFind(PositionGetString(POSITION_COMMENT), "CS-FLAG") == 0 ? InpFlagRR : InpRR);
-      double risk = MathAbs(tp - open) / MathMax(rr, 0.1);             // original stop distance (from the target)
+      double risk = MathAbs(open - sl);                                // stop distance (before break-even, sl is still the original)
       double cur = (type == POSITION_TYPE_BUY ? SymbolInfoDouble(g_sym, SYMBOL_BID) : SymbolInfoDouble(g_sym, SYMBOL_ASK));
       if(type == POSITION_TYPE_BUY && sl < open && cur - open >= InpBreakevenR * risk) trade.PositionModify(tk, open, tp);
       if(type == POSITION_TYPE_SELL && sl > open && open - cur >= InpBreakevenR * risk) trade.PositionModify(tk, open, tp);
@@ -290,7 +299,7 @@ void ShowStatus()
 {
    string acct = IsDemo() ? "DEMO" : "REAL";
    string state = (InpDemoOnly && !IsDemo()) ? "NOT TRADING (REAL account, InpDemoOnly ON)" : "TRADING";
-   Comment("CandleScalper Demo v1.00 | ", g_sym, " | ", acct, " | ", state,
+   Comment("CandleScalper Demo v1.10 | x", MathMax(1, MathMin(10, InpPositionsPerSignal)), " per signal | ", g_sym, " | ", acct, " | ", state,
            "\nTimeframes: ", (InpUseM5 ? "M5 " : ""), (InpUseM15 ? "M15" : ""),
            " | Patterns: ", (InpFlag ? "Flag " : ""), (InpEngulf ? "Engulf " : ""), (InpDoji ? "Doji " : ""), (InpPinBar ? "Pin " : ""), (InpInsideBar ? "Inside" : ""),
            "\nOpen now: ", CountOpen(), " | sent ", g_sent, " | skipped ", g_skipped,
