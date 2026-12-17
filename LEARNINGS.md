@@ -26,6 +26,12 @@ A finding needs evidence (counts, TP %, dates). Nothing here changes the app by 
   trades.csv since Dec 8: MANUAL 305 trades +$184.5 net; LEVEL SCALPER 34 trades -$2.44 (11 wins); LEVEL BOUNCE 3 -$11.39.
 
 ## New method ideas (tested / pending / rejected)
+- 2026-12-17 TESTED from owner's marked 16 Dec charts (owner M5 export Dec 10-16 matched the app's Analyze Engulfing exactly).
+  Engulfing with an open-gap tolerance (0 / 0.05 / 0.10 / 0.20, 48 settings/TF): REJECT. App setting (2R, EMA50) test PF: 5M 0.87 -> 0.92 with
+  $0.10 tol (still loses, 0% of settings profit), 15M 1.03 -> 0.97, 30M 0.92 -> 0.90, 1H 0.84 -> 0.86. Keep the exact rule.
+  Doji break (body <= 15-35% of range, next close beyond it, SL other side, 36 settings/TF): 5M REJECT (0% settings profit, median PF 0.83);
+  15M weak-maybe (best PF 1.20 +$568 n=338, 72% settings profit, median 1.04); 30M flat (33%); 1H weak (best 1.06 +$113, 81%, median 1.10).
+  On 16 Dec the with-trend continuation marks (flags / pauses in the 20:50-23:05 server-time rally) were caught and won; counter-trend bottoms are never bought.
 - 2026-12-17 TESTED bull / bear flag (owner's chart idea): impulse >= m ATR over k bars, then f small bars (retrace < 50%, flag range
   <= 60% of impulse), entry on close beyond the flag, SL beyond the flag +0.1 ATR (0.5-4 ATR), TP 1.5-3R, BE 0/1R, EMA50 filter 0/1
   (144 settings / TF, same split/spread as above). M30 PASS: best TEST n=108 win 34% PF 1.61 +$529 (buy +$320, sell +$208), 97% of settings
