@@ -26,6 +26,14 @@ A finding needs evidence (counts, TP %, dates). Nothing here changes the app by 
   trades.csv since Dec 8: MANUAL 305 trades +$184.5 net; LEVEL SCALPER 34 trades -$2.44 (11 wins); LEVEL BOUNCE 3 -$11.39.
 
 ## New method ideas (tested / pending / rejected)
+- 2026-12-17 TESTED NY Open Breakout (range = 60/30 min before 9:30 NY or first 15/30 min after, first close beyond it until 12:00 NY,
+  SL range or mid, TP 1-3R, 4 h max, optional H4 EMA50 / D1 EMA20 trend; 96 settings, M5). REJECT: no trend filter 19% of settings profit;
+  with trend 94% profit on test BUT the train period lost (pre-open range PF 0.67-0.89) or was flat (first 30 min PF 0.92-1.08) = not stable.
+- 2026-12-17 TESTED bigger-trend filter (trade only with the last completed H4 EMA50 or D1 EMA20 side):
+  Flag 30M: train 1.33 -> 1.35 (H4) / 1.38 (D1), TEST 1.45 -> 1.84 / 1.94, DD 294 -> 223 / 144 (n 95 -> 66 / 56) = GOOD, improves both periods.
+  Flag 15M: train 1.14 -> 1.36 / 1.27, test 1.05 -> 1.17 / 1.15 (weak positive). Donchian 96 1H: test 1.47 -> 1.28 / 1.38 (worse, keep without).
+  $30-$50 1H: no change (already trend-filtered). Engulfing 5M still loses (0.85-0.88). Engulfing 15M / Doji 15M: mixed.
+  PROPOSAL: add an H4 (or D1) trend filter to Flag Breakout (owner decides).
 - 2026-12-17 TESTED ADX(14) range filter (only trade when ADX >= 20/25/30 on the signal TF), app settings, test Jun-Nov 2026:
   Flag 30M PF 1.45 -> 1.58 / 1.85 / 2.43 (n 95 -> 86 / 66 / 50, DD 294 -> 108) BUT train did not improve (1.33 -> 1.23 / 1.42 / 1.36) = maybe.
   Donchian 96 1H 1.47 -> 1.44 / 1.64 / 0.78 (no). $30-$50 1H 1.53 -> 1.53 / 1.55 / 1.41 (no). Engulfing 5M 0.87 -> 0.82 / 0.81 / 0.72 (still loses).
