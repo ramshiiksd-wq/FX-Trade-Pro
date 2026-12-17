@@ -106,15 +106,15 @@ input int      InpSignalBars          = 230;     // Bars per timeframe in a full
 
 //--- v3.41: Analyze tab chart bars of YOUR gold symbol (sent ONLY when the app's Analyze tab asks; one message per timeframe)
 input bool     InpAnalyzeBars         = true;    // Answer the app's ANALYZE request with closed M5/M15/M30/H1/H4 bars of the gold trade symbol
-input int      InpAnalyzeDailyMax     = 40;      // Max ANALYZE messages per day (free ntfy.sh without token: at most 20). Also inside the InpPublishBudget gate
+input int      InpAnalyzeDailyMax     = 300;      // Max ANALYZE messages per day (free ntfy.sh without token: at most 20). Also inside the InpPublishBudget gate
 input bool     InpBacktestReplay      = true;    // v3.42: replay the EA Watcher rules over 365 days (v3.45, was 90; Level Bounce removed) (time-sliced) every InpBtPushMinutes; BTRES at most every 4 h
 input bool     InpBtHistSend          = true;    // v3.42: send closed M5 bars of the gold symbol for the app's backtest (BTHIST: on request + the new bars every InpBtPushMinutes)
 input int      InpBtPushMinutes       = 240;     // v3.42: backtest interval: 60, 240 or 1440 min (app "Auto-run" overrides via AI_CONFIG btPushMin)
-input int      InpBtHistDailyMax      = 40;      // v3.42: max BTHIST messages per day (inside the InpPublishBudget gate; 1 message per 10 s at most)
+input int      InpBtHistDailyMax      = 100;      // v3.42: max BTHIST messages per day (inside the InpPublishBudget gate; 1 message per 10 s at most)
 input bool     InpLiveBars            = true;    // v3.43: push the just-closed bars of the timeframes the app asks for (LIVEBARS lease) right at the candle close, so the six app strategies see XM bars within seconds
 input bool     InpTradeHistSend       = true;    // v3.54: answer the app's TRADEHIST request with your closed trades (Trade history export). Read-only
-input int      InpTradeHistDailyMax   = 80;      // v3.54: max TRADEHIST messages per day (about 20 trades each; inside the InpPublishBudget gate)
-input int      InpLiveBarsDailyMax    = 100;     // v3.43: max LIVEBARS messages per day (one per bar-close moment; inside the InpPublishBudget gate on ntfy.sh)
+input int      InpTradeHistDailyMax   = 200;      // v3.54: max TRADEHIST messages per day (about 20 trades each; inside the InpPublishBudget gate)
+input int      InpLiveBarsDailyMax    = 300;     // v3.43: max LIVEBARS messages per day (one per bar-close moment; inside the InpPublishBudget gate on ntfy.sh)
 
 //--- v3.12: LIMIT entry at the app's exact entry price (all strategies: N / S / B / L incl. Fast Layers)
 input bool     UseLimitEntry          = false;   // Used only if the app sends no entryType (old app). ON = LIMIT | OFF = market (v3.11)
