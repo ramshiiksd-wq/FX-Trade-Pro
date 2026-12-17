@@ -26,6 +26,11 @@ A finding needs evidence (counts, TP %, dates). Nothing here changes the app by 
   trades.csv since Dec 8: MANUAL 305 trades +$184.5 net; LEVEL SCALPER 34 trades -$2.44 (11 wins); LEVEL BOUNCE 3 -$11.39.
 
 ## New method ideas (tested / pending / rejected)
+- 2026-12-17 TESTED ADX(14) range filter (only trade when ADX >= 20/25/30 on the signal TF), app settings, test Jun-Nov 2026:
+  Flag 30M PF 1.45 -> 1.58 / 1.85 / 2.43 (n 95 -> 86 / 66 / 50, DD 294 -> 108) BUT train did not improve (1.33 -> 1.23 / 1.42 / 1.36) = maybe.
+  Donchian 96 1H 1.47 -> 1.44 / 1.64 / 0.78 (no). $30-$50 1H 1.53 -> 1.53 / 1.55 / 1.41 (no). Engulfing 5M 0.87 -> 0.82 / 0.81 / 0.72 (still loses).
+  Engulfing 15M 1.03 -> 1.12 / 1.10 / 1.36 (n 138, train 1.21 at 30, weak). Flag 5M/15M, Donchian 15M, Doji 15M: mixed, no clear gain.
+  Verdict: ADX does not fix the losing methods; optional ADX>=25 for Flag 30M only, watch live before relying on it.
 - 2026-12-17 TESTED from owner's marked 16 Dec charts (owner M5 export Dec 10-16 matched the app's Analyze Engulfing exactly).
   Engulfing with an open-gap tolerance (0 / 0.05 / 0.10 / 0.20, 48 settings/TF): REJECT. App setting (2R, EMA50) test PF: 5M 0.87 -> 0.92 with
   $0.10 tol (still loses, 0% of settings profit), 15M 1.03 -> 0.97, 30M 0.92 -> 0.90, 1H 0.84 -> 0.86. Keep the exact rule.
