@@ -5,6 +5,7 @@
 //|   Flag / pause, Engulfing, Doji break, Pin bar / shooting star,   |
 //|   Inside bar, Big candle after a run, Run-pause-break (v1.20).    |
 //| v1.20: fixed small $ SL / TP mode (default SL $2, TP $1.5) + M1.   |
+//| v1.30: candle exit: close when an opposite candle closes in profit.|
 //| Market orders only, every signal taken at once, SL + TP on each.  |
 //| DEMO ONLY by default (InpDemoOnly). Own magic number: the bridge  |
 //| EA and the app are not touched.                                   |
@@ -12,7 +13,7 @@
 //| patterns LOST after the spread. Test on demo before any real use. |
 //+------------------------------------------------------------------+
 #property copyright "FX Trade / XAU Gold Pro"
-#property version   "1.20"
+#property version   "1.30"
 
 #include <Trade\Trade.mqh>
 
@@ -43,6 +44,12 @@ input bool   InpPauseBreak     = true;   // v1.20: run, 2 small candles at the t
 input bool   InpFixedUSD       = true;   // true = every order uses the fixed $ SL / TP below; false = old pattern stop + R target
 input double InpFixedSL        = 2.0;    // Stop loss in USD price move (e.g. 2.0)
 input double InpFixedTP        = 1.5;    // Take profit in USD price move (owner: default 1.5)
+//--- v1.30 candle exit (owner request): close a position early when a candle of its timeframe closes
+//    the other colour and the position is at least InpCandleExitMin USD in profit. TP then = InpCandleExitMaxTP.
+//    XM M1 test 2026-12-17 (SL $2-3, max TP $4, min $0.5-1): still lost overall. DEMO first.
+input bool   InpCandleExit     = true;   // Close on opposite candle when in profit
+input double InpCandleExitMin  = 1.0;    // Smallest profit (USD price move) to close on an opposite candle
+input double InpCandleExitMaxTP = 4.0;   // TP (USD) used when the candle exit is ON (the most a trade can make)
 input bool   InpTrendFilter    = true;   // Only with the EMA50 trend (BUY above EMA50, SELL below)
 input double InpRR             = 2.0;    // Target = stop x this (Engulfing, Doji, Pin bar, Inside bar)
 input double InpFlagRR         = 3.0;    // Target = stop x this (Flag)
@@ -63,6 +70,7 @@ int    CountOpen();
 void   ManageBreakeven();
 void   LogCSV(string tag, string sideTxt, double price, double sl, double tp, string status, string why);
 void   ShowStatus();
+void   CandleExit(ENUM_TIMEFRAMES tf, string tfName);
 string   g_sym;
 datetime g_lastM1 = 0, g_lastM5 = 0, g_lastM15 = 0;
 int      g_atr1 = INVALID_HANDLE, g_ema1 = INVALID_HANDLE;
@@ -89,7 +97,7 @@ int OnInit()
    g_lastM1  = iTime(g_sym, PERIOD_M1, 0);
    g_lastM5  = iTime(g_sym, PERIOD_M5, 0);      // start with the next closed candle (no old signals)
    g_lastM15 = iTime(g_sym, PERIOD_M15, 0);
-   Print("CandleScalper Demo v1.20 started on ", g_sym, " | account ", (IsDemo() ? "DEMO" : "REAL"),
+   Print("CandleScalper Demo v1.30 started on ", g_sym, " | account ", (IsDemo() ? "DEMO" : "REAL"),
          (InpDemoOnly && !IsDemo() ? " -> NOT TRADING (InpDemoOnly)" : ""));
    EventSetTimer(1);
    ShowStatus();
@@ -115,17 +123,17 @@ void Work()
    if(InpUseM1)
    {
       datetime t = iTime(g_sym, PERIOD_M1, 0);
-      if(t > 0 && t != g_lastM1) { g_lastM1 = t; Scan(PERIOD_M1, g_atr1, g_ema1, "M1"); }
+      if(t > 0 && t != g_lastM1) { g_lastM1 = t; if(InpCandleExit) CandleExit(PERIOD_M1, "M1"); Scan(PERIOD_M1, g_atr1, g_ema1, "M1"); }
    }
    if(InpUseM5)
    {
       datetime t = iTime(g_sym, PERIOD_M5, 0);
-      if(t > 0 && t != g_lastM5) { g_lastM5 = t; Scan(PERIOD_M5, g_atr5, g_ema5, "M5"); }
+      if(t > 0 && t != g_lastM5) { g_lastM5 = t; if(InpCandleExit) CandleExit(PERIOD_M5, "M5"); Scan(PERIOD_M5, g_atr5, g_ema5, "M5"); }
    }
    if(InpUseM15)
    {
       datetime t = iTime(g_sym, PERIOD_M15, 0);
-      if(t > 0 && t != g_lastM15) { g_lastM15 = t; Scan(PERIOD_M15, g_atr15, g_ema15, "M15"); }
+      if(t > 0 && t != g_lastM15) { g_lastM15 = t; if(InpCandleExit) CandleExit(PERIOD_M15, "M15"); Scan(PERIOD_M15, g_atr15, g_ema15, "M15"); }
    }
 }
 
@@ -265,7 +273,7 @@ void Fire(int side, double risk, double rr, double atr, string pat, string tfNam
       double rrK = rr;
       if(InpSplitTP && nPos > 1) rrK = 1.0 + (rr - 1.0) * k / (nPos - 1);   // e.g. 1R, 2R, 3R
       double sl = NormalizeDouble(price - side * risk, digits);
-      double tp = NormalizeDouble(price + side * (InpFixedUSD ? InpFixedTP : risk * rrK), digits);   // v1.20: fixed $ TP
+      double tp = NormalizeDouble(price + side * (InpFixedUSD ? (InpCandleExit ? InpCandleExitMaxTP : InpFixedTP) : risk * rrK), digits);   // v1.20: fixed $ TP
       string cmt = "CS-" + tag + (nPos > 1 ? "-" + IntegerToString(k + 1) : "");
       bool ok = (side > 0 ? trade.Buy(lot, g_sym, 0.0, sl, tp, cmt) : trade.Sell(lot, g_sym, 0.0, sl, tp, cmt));
       uint rc = trade.ResultRetcode();
@@ -346,10 +354,43 @@ void ShowStatus()
 {
    string acct = IsDemo() ? "DEMO" : "REAL";
    string state = (InpDemoOnly && !IsDemo()) ? "NOT TRADING (REAL account, InpDemoOnly ON)" : "TRADING";
-   Comment("CandleScalper Demo v1.20 | ", (InpFixedUSD ? StringFormat("SL $%.2f TP $%.2f | ", InpFixedSL, InpFixedTP) : ""), "x", MathMax(1, MathMin(10, InpPositionsPerSignal)), " per signal | ", g_sym, " | ", acct, " | ", state,
+   Comment("CandleScalper Demo v1.30 | ", (InpFixedUSD ? StringFormat("SL $%.2f TP $%.2f | ", InpFixedSL, (InpCandleExit ? InpCandleExitMaxTP : InpFixedTP)) : ""), (InpCandleExit ? StringFormat("candle exit >= $%.2f | ", InpCandleExitMin) : ""), "x", MathMax(1, MathMin(10, InpPositionsPerSignal)), " per signal | ", g_sym, " | ", acct, " | ", state,
            "\nTimeframes: ", (InpUseM1 ? "M1 " : ""), (InpUseM5 ? "M5 " : ""), (InpUseM15 ? "M15" : ""),
            " | Patterns: ", (InpFlag ? "Flag " : ""), (InpEngulf ? "Engulf " : ""), (InpDoji ? "Doji " : ""), (InpPinBar ? "Pin " : ""), (InpInsideBar ? "Inside " : ""), (InpBigCandle ? "Big " : ""), (InpPauseBreak ? "Pause" : ""),
            "\nOpen now: ", CountOpen(), " | sent ", g_sent, " | skipped ", g_skipped,
            "\nLast: ", g_last);
 }
 //+------------------------------------------------------------------+
+
+//--- v1.30: on a new candle of tf, close this EA's positions opened on tf when the closed candle is against them and profit >= min
+void CandleExit(ENUM_TIMEFRAMES tf, string tfName)
+{
+   double o = iOpen(g_sym, tf, 1), c = iClose(g_sym, tf, 1);
+   if(o <= 0 || c <= 0 || o == c) return;
+   int candle = (c > o ? +1 : -1);
+   string key = "-" + tfName;
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong tk = PositionGetTicket(i);
+      if(tk == 0) continue;
+      if(PositionGetInteger(POSITION_MAGIC) != InpMagic || PositionGetString(POSITION_SYMBOL) != g_sym) continue;
+      string cmt = PositionGetString(POSITION_COMMENT);          // e.g. CS-BIG-M5-2
+      int p = StringFind(cmt, key);
+      if(p < 0) continue;
+      int after = p + StringLen(key);
+      if(after < StringLen(cmt) && StringSubstr(cmt, after, 1) != "-") continue;   // "-M1" must not match "-M15"
+      long type = PositionGetInteger(POSITION_TYPE);
+      int side = (type == POSITION_TYPE_BUY ? +1 : -1);
+      if(candle == side) continue;
+      double open = PositionGetDouble(POSITION_PRICE_OPEN);
+      double cur = (side > 0 ? SymbolInfoDouble(g_sym, SYMBOL_BID) : SymbolInfoDouble(g_sym, SYMBOL_ASK));
+      double prof = side * (cur - open);
+      if(prof < InpCandleExitMin) continue;
+      if(trade.PositionClose(tk))
+      {
+         g_last = StringFormat("%s closed %s +$%.2f (opposite %s candle)", TimeToString(TimeCurrent(), TIME_MINUTES), cmt, prof, tfName);
+         Print("CandleScalper CANDLE EXIT ", cmt, " +$", DoubleToString(prof, 2));
+         LogCSV(cmt, (side > 0 ? "BUY" : "SELL"), cur, 0, 0, "CANDLE EXIT", StringFormat("opposite %s candle, +$%.2f", tfName, prof));
+      }
+   }
+}
