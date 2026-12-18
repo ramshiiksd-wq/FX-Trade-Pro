@@ -1,5 +1,65 @@
 Ended (Dubai),Method,Timeframe,Result,Side,Price move $
+2026-12-18 09:43:31,"Engulfing Candle",5M,SL,SELL,-2.29
+2026-12-18 09:29:40,"S/R Bounce Scalp",5M,SL,BUY,-2.00
+2026-12-18 09:10:10,"Inside-Bar Breakout",5M,SL,SELL,-3.21
+2026-12-18 08:29:31,"Engulfing Candle",5M,TP,SELL,6.03
+2026-12-18 08:02:22,"Trend EMA 50/100",5M,SL,BUY,-12.24
+2026-12-18 08:02:22,"S/R Bounce Scalp",5M,SL,BUY,-2.73
+2026-12-18 07:00:00,"Momentum",1H,Expired,BUY,4.88
+2026-12-18 06:50:00,"Simple Breakout",5M,SL,SELL,-7.82
+2026-12-18 06:39:34,"Breakout",30M,SL,BUY,-35.61
+2026-12-18 06:39:16,"Trend EMA 50/100",30M,SL,BUY,-29.27
+2026-12-18 06:35:00,"Morning · Morning Fade 3h",5M,SL,BUY,-6.88
+2026-12-18 06:34:46,"Engulfing Candle",1H,SL,BUY,-16.27
+2026-12-18 06:34:46,"Breakout",15M,SL,BUY,-26.10
+2026-12-18 06:33:43,"$30-$50 Trend Move",15M,SL,BUY,-20.00
+2026-12-18 06:33:43,"Pullback Scalp",30M,SL,BUY,-15.96
+2026-12-18 06:33:16,"Momentum Thrust",30M,SL,BUY,-21.71
+2026-12-18 06:33:16,"Asia Sweep (04:00-11:00 Dubai)",30M,SL,BUY,-14.77
+2026-12-18 06:33:16,"Simple Breakout",1H,SL,BUY,-23.75
+2026-12-18 06:30:34,"Scalping",1H,SL,BUY,-14.00
+2026-12-18 06:30:34,"Scalping",5M,SL,BUY,-13.57
+2026-12-18 06:30:24,"EMA 9 Cross",15M,SL,BUY,-19.20
+2026-12-18 06:29:40,"Momentum Thrust",15M,SL,BUY,-15.36
+2026-12-18 06:26:49,"Momentum Thrust",5M,SL,BUY,-9.28
+2026-12-18 06:26:49,"Scalping",30M,SL,BUY,-14.00
+2026-12-18 06:26:49,"Pullback Scalp",5M,SL,BUY,-6.92
+2026-12-18 06:17:04,"Scalping",15M,SL,BUY,-14.00
+2026-12-18 06:17:04,"Inside-Bar Breakout",5M,SL,BUY,-5.48
+2026-12-18 06:11:40,"EA Watcher 24/7",5M,SL,BUY,-5.73
+2026-12-18 06:08:31,"Engulfing Candle",5M,SL,BUY,-2.45
+2026-12-18 06:00:00,"Higher-Low / Lower-High",15M,Expired,BUY,32.76
+2026-12-18 06:00:00,"Asia Sweep (04:00-11:00 Dubai)",1H,Expired,BUY,32.77
+2026-12-18 06:00:00,"Momentum Thrust",1H,SL,BUY,-31.67
+2026-12-18 05:46:27,"Breakout",5M,SL,SELL,-10.92
+2026-12-18 05:46:27,"EA Watcher 24/7",5M,TP,BUY,9.05
+2026-12-18 05:15:00,"Asia Sweep (04:00-11:00 Dubai)",15M,Expired,BUY,27.14
+2026-12-18 05:01:18,"Pullback Scalp",15M,SL,SELL,-10.51
+2026-12-18 05:00:00,"Scalping",5M,SL,SELL,-10.10
+2026-12-18 05:00:00,"Asia Sweep (04:00-11:00 Dubai)",5M,TP,BUY,12.71
+2026-12-18 05:00:00,"Scalping",15M,SL,SELL,-14.00
+2026-12-18 04:56:04,"Inside-Bar Breakout",15M,SL,SELL,-7.70
+2026-12-18 04:55:45,"EA Watcher 24/7",15M,SL,SELL,-8.41
+2026-12-18 04:55:00,"Higher-Low / Lower-High",5M,SL,SELL,-7.87
+2026-12-18 04:55:00,"Momentum Thrust",5M,SL,SELL,-7.12
+2026-12-18 04:53:12,"Inside-Bar Breakout",5M,SL,SELL,-3.82
+2026-12-18 04:50:00,"Engulfing Candle",5M,SL,SELL,-5.84
+2026-12-18 04:50:00,"Pullback Scalp",5M,SL,SELL,-5.45
+2026-12-18 04:47:30,"S/R Bounce Scalp",5M,SL,BUY,-3.78
+2026-12-18 04:45:00,"Flag Breakout (bull / bear flag)",15M,SL,SELL,-9.90
+2026-12-18 04:28:28,"S/R Bounce Scalp",5M,SL,BUY,-3.05
+2026-12-18 04:28:28,"Pullback Scalp",5M,TP,SELL,8.84
+2026-12-18 04:25:00,"Flag Breakout (bull / bear flag)",5M,SL,BUY,-8.40
+2026-12-18 03:30:00,"Momentum Thrust",30M,Expired,BUY,18.09
+2026-12-18 03:30:00,"Scalping",30M,Expired,BUY,-4.70
+2026-12-18 03:25:00,"Simple Breakout",5M,TP,SELL,10.85
+2026-12-18 03:20:00,"Momentum",5M,SL,BUY,-13.33
+2026-12-18 03:20:00,"Scalping",5M,SL,BUY,-14.00
+2026-12-18 03:15:00,"Donchian 96 Breakout",15M,SL,BUY,-13.05
 2026-12-18 01:34:13,"Momentum Thrust",5M,SL,BUY,-9.29
+2026-12-18 01:30:00,"Simple Breakout",15M,SL,BUY,-13.05
+2026-12-18 01:30:00,"Simple Breakout",30M,SL,BUY,-17.81
+2026-12-18 01:30:00,"Scalping",15M,SL,BUY,-14.00
 2026-12-18 01:02:35,"Higher-Low / Lower-High",5M,SL,BUY,-7.05
 2026-12-18 01:02:35,"Flag Breakout (bull / bear flag)",30M,SL,BUY,-12.48
 2026-12-18 01:02:35,"Pullback Scalp",5M,SL,BUY,-6.81
@@ -8,6 +68,7 @@ Ended (Dubai),Method,Timeframe,Result,Side,Price move $
 2026-12-18 01:02:17,"Flag Breakout (bull / bear flag)",15M,SL,BUY,-8.33
 2026-12-18 01:02:17,"Inside-Bar Breakout",15M,SL,BUY,-7.17
 2026-12-18 01:00:00,"Pullback Scalp",15M,SL,BUY,-11.10
+2026-12-18 01:00:00,"Scalping",1H,SL,BUY,-14.00
 2026-12-18 00:55:31,"Engulfing Candle",30M,SL,BUY,-9.39
 2026-12-18 00:55:31,"Inside-Bar Breakout",30M,SL,BUY,-9.39
 2026-12-18 00:50:16,"Engulfing Candle",15M,SL,BUY,-6.60
