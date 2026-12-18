@@ -104,7 +104,7 @@ A finding needs evidence (counts, TP %, dates). Nothing here changes the app by 
 
 ## Proposed changes waiting for the owner
 - 2026-12-18: (a) Analyze Trade SENT rows stay OPEN forever in signals.csv -> app should write the real result (TP/SL/close $) so runs can score real orders.
-  (b) Why was Flag 30M SELL 12:30 (TP +$32) not sent? Check 4H trend filter / "Analyze Trade only" logic. Running table: 18 Dec 5M -$139, 15M -$52, 30M -$33,
+  (b) Flag 30M SELL 12:30 not sent = owner had Analyze Trade OFF on 18 Dec (owner said). Running table: 18 Dec 5M -$139, 15M -$52, 30M -$33,
   1H -$57, 4H -$51; ON methods (Analyze) +$32 (Flag 30M). S/R Bounce 5M: 0/25 over Dec 16-18, keep OFF.
 - 2026-12-17 OWNER SETUP (app 4.9.1, EA v3.56): Analyze Trade ON + "Analyze Trade only" ON; buttons ON = $30-$50 Trend Move 1H,
   Donchian 96 1H, Flag Breakout 30M (4H trend filter). All 5M OFF. OWNER ASKED: every run, for each trading day (02:00-02:00 Dubai) report
