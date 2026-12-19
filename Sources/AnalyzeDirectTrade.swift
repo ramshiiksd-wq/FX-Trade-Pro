@@ -91,7 +91,7 @@ extension RealtimeGoldEngine {
                 continue
             }
             let ok = await executeMT5Trade(direction: side, entry: live > 0 ? live : s.entry, sl: s.sl, tp: s.tp,
-                                           timeframe: AnalyzeTF.label(s.tf), strategyTag: s.st == .donchian96 ? "DN" : (s.st == .flagBreakout ? "FL" : s.st.btMethod.tag), direct: true)
+                                           timeframe: AnalyzeTF.label(s.tf), strategyTag: s.st == .donchian96 ? "DN" : (s.st == .flagBreakout ? "FL" : (s.st == .amdFvg ? "F" : s.st.btMethod.tag)), direct: true)
             // 4.9.0 Signal log: every Analyze Trade order, SENT or BLOCKED with why (Auto Trade OFF, MT5, invalid SL/TP, ...); TP / SL followed
             SignalJournal.shared.record(source: "Analyze Trade", method: s.st.title, tf: tfl, side: side, entry: live > 0 ? live : s.entry, sl: s.sl, tp: s.tp,
                                         status: ok ? "SENT" : "BLOCKED", reason: ok ? "order sent to MT5" : lastOrderAttempt)

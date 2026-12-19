@@ -24,13 +24,14 @@ enum AnalyzeStrategy: String, CaseIterable, Identifiable {
     case asiaSweep                                                            // 4.4.0 Asia Sweep (tag 2)
     case flagBreakout                                                         // 4.9.0 Bull / bear flag breakout (Analyze + Analyze Trade only, tag FL)
     case donchian96                                                           // 4.9.0 Donchian 96 breakout (Analyze + Analyze Trade only, tag DN)
+    case amdFvg                                                               // 4.12.0 AMD + iFVG (same rules as the EA's tag F, bridge v3.57)
     case ssD1H1, ssM30, ssD1M15, ssPSAR, ssST                                 // 3.2.38: structure / trend strategies (tags 1-5)
     case goldRSniper, goldRBreakout                                           // 3.2.39: the EA's Gold strategy R (tag R), app-side port
     case watchFade, watchTokyo, watchStretch                                  // 3.2.40: WATCH-ONLY setups (tags W1 W2 W3): shown here, never traded
     // 3.2.39: only the kept strategies are analyzed / listed (removed cases stay for old saved data).
     static var allCases: [AnalyzeStrategy] {
         [.scalp, .smallTrend, .breakout, .aiWatcher, .volumeSpike, .momentum, .simpleBreakout, .ema9,
-         .trendMove, .donchian96, .flagBreakout, .hlLh, .asiaSweep, .insideBar, .engulfing, .orderBlock, .stretch, .srBounce, .trendEMA, .rsiFade, .pullScalp, .momThrust,
+         .trendMove, .donchian96, .flagBreakout, .amdFvg, .hlLh, .asiaSweep, .insideBar, .engulfing, .orderBlock, .stretch, .srBounce, .trendEMA, .rsiFade, .pullScalp, .momThrust,
          .ssD1H1, .ssD1M15, .ssPSAR, .ssST, .goldRSniper, .goldRBreakout, .watchFade, .watchTokyo, .watchStretch]
     }
 
@@ -100,6 +101,7 @@ enum AnalyzeStrategy: String, CaseIterable, Identifiable {
         case .goldRBreakout: return "Gold R · Breakout 1H"
         case .donchian96: return "Donchian 96 Breakout"
         case .flagBreakout: return "Flag Breakout (bull / bear flag)"
+        case .amdFvg: return "AMD + iFVG"
         case .watchFade, .watchTokyo, .watchStretch: return watch?.title ?? rawValue
         }
     }
@@ -148,6 +150,7 @@ enum AnalyzeStrategy: String, CaseIterable, Identifiable {
         case .goldRBreakout: return [60]
         case .donchian96: return [60]
         case .flagBreakout: return [30]
+        case .amdFvg: return [15]
         case .watchFade, .watchTokyo, .watchStretch: return AnalyzeTF.all     // same signals on every timeframe
         default: return [5]
         }
@@ -460,7 +463,7 @@ enum AnalyzeCalc {
                     if c.side != 0, c.entry > 0, c.sl > 0, c.tp > 0 {
                         var t = PendingTrigger(side: c.side, barOpen: series[idx].time.timeIntervalSince1970, close: series[idx].close,
                                                riskDist: abs(c.entry - c.sl), tpDist: abs(c.tp - c.entry), kind: "follow", note: c.reason)
-                        if st == .donchian96 || st == .flagBreakout { t.kind = "instant" }            // 4.9.0: entry on the breakout candle (as tested)
+                        if st == .donchian96 || st == .flagBreakout || st == .amdFvg { t.kind = "instant" }            // 4.9.0: entry on the breakout candle (as tested)
                         if st == .breakout, idx >= 21 {                        // the broken Donchian level
                             let prev = series[(idx - 20)..<idx]
                             t.kind = "hold"
@@ -483,7 +486,7 @@ enum AnalyzeCalc {
         // 3.2.37: remember (for the results log) that an active confirmed setup was "Blocked by backtest" in Analyze
         if var ms = mem.setup, ms.active, ms.blocked != true {
             let m = st.btMethod
-            if st != .donchian96 && st != .flagBreakout && (!AnalyzeCalc.backtestVerdict(m, tf: tf, settings: s, now: now).allowed || AnalyzeCalc.backtestRed(m, tf: tf, settings: s)) {
+            if st != .donchian96 && st != .flagBreakout && st != .amdFvg && (!AnalyzeCalc.backtestVerdict(m, tf: tf, settings: s, now: now).allowed || AnalyzeCalc.backtestRed(m, tf: tf, settings: s)) {
                 ms.blocked = true
                 mem.setup = ms
             }
@@ -744,10 +747,10 @@ enum AnalyzeCalc {
                 r.barsAgo = k
                 let m = st.btMethod
                 let v = backtestVerdict(m, tf: tf, settings: s, now: now)
-                r.statsLine = (st == .donchian96 || st == .flagBreakout) ? nil : backtestLine(m, tf: tf, settings: s)
+                r.statsLine = (st == .donchian96 || st == .flagBreakout || st == .amdFvg) ? nil : backtestLine(m, tf: tf, settings: s)
                 // 3.2.36: a red backtest (PF < 1.0, net <= 0 or < 10 trades) is "Blocked by backtest" in Analyze whatever the trade switch
                 // says: Analyze is view-only and must not show a tradeable-looking card for a strategy that is losing
-                if st != .donchian96 && st != .flagBreakout && (!v.allowed || backtestRed(m, tf: tf, settings: s)) {   // 4.9.0: Donchian 96 has no backtest gate
+                if st != .donchian96 && st != .flagBreakout && st != .amdFvg && (!v.allowed || backtestRed(m, tf: tf, settings: s)) {   // 4.9.0: Donchian 96 has no backtest gate
                     r.held = heldText(v.allowed ? "red" : v.reason)
                     r.heldSide = rs.side
                     r.state = rs.side; r.entry = rs.entry; r.sl = rs.sl; r.tp = rs.tp; r.confidence = rs.confidence      // 3.2.40: still drawn, marked NOT TRADING
@@ -810,6 +813,7 @@ enum AnalyzeCalc {
         case .aiWatcher: return aiWatcher(m.series(tf), tf: tf, m: m, s: s)
         case .donchian96: return donchian96(m.series(tf), tf: tf)
         case .flagBreakout: return flagBreakout(m.series(tf), tf: tf, h4: m.series(240))
+        case .amdFvg: return amdFvg(m.series(tf), tf: tf, h1: m.series(60))
         default:
             if let n = st.newStrategy { return newStrategy(n, m.series(tf), tf: tf) }
             guard let p = st.pro else { return .wait("No setup") }
@@ -876,6 +880,76 @@ enum AnalyzeCalc {
                            reason: String(format: "[FL] bear flag: -$%.1f move, 2-candle pause below %.2f, close below %.2f · 4H trend down · stop $%.1f · 3R", dn, fh, fl, r))
         }
         return .wait("No flag breakout on the last closed candle (4H trend " + (h4Side > 0 ? "up" : (h4Side < 0 ? "down" : "flat")) + ")")
+    }
+
+    /// 4.12.0: AMD + iFVG, the same rules as the EA (bridge v3.57, tag F) on any timeframe (the EA trades 15M).
+    /// Accumulation (16 candles sideways, 0.8-3.5 ATR) -> Manipulation (sweep beyond the range by 0.1 ATR, no new extreme since)
+    /// -> Distribution (close through the range middle) -> iFVG (the gap of the push into the sweep closed through) -> FIRST retest
+    /// closing away from the gap = signal at that close. H1 EMA 50 vs 200 must agree when the card's switch is ON. SL beyond the sweep
+    /// + 0.1 ATR (skipped when wider than the card's Max SL), TP = the card's RR x risk.
+    static func amdFvg(_ series: [GoldCandle], tf: Int, h1: [GoldCandle]) -> AnalyzeCall {
+        let R = 16
+        let b = Array(series.suffix(140))
+        let n = b.count
+        guard n >= R + 40 else { return .wait("Needs more \(AnalyzeTF.label(tf)) candles (\(n) of \(R + 40))") }
+        let d = UserDefaults.standard
+        let rr = d.object(forKey: "af_rr") == nil ? 2.0 : min(max(d.double(forKey: "af_rr"), 0.5), 6)
+        let maxSL = d.object(forKey: "af_max_sl") == nil ? 20.0 : min(max(d.double(forKey: "af_max_sl"), 3), 60)
+        let htfOn = d.object(forKey: "af_htf") == nil ? true : d.bool(forKey: "af_htf")
+        let i = n - 1
+        // ATR(14) like the EA: true range of the last 14 closed candles
+        var trs = 0.0
+        for k in (i - 13)...i { trs += max(b[k].high, b[k - 1].close) - min(b[k].low, b[k - 1].close) }
+        let atr = trs / 14
+        guard atr > 0 else { return .wait("ATR not ready") }
+        var bias = 0
+        if htfOn {
+            let hc = h1.suffix(600).map(\.close)
+            if hc.count >= 400 {
+                var e50 = hc[hc.startIndex], e200 = hc[hc.startIndex]
+                for c in hc { e50 += (2.0 / 51.0) * (c - e50); e200 += (2.0 / 201.0) * (c - e200) }
+                bias = e50 > e200 ? 1 : (e50 < e200 ? -1 : 0)
+            }
+        }
+        for side in [-1, 1] {
+            var m = i - 2
+            while m >= max(R + 2, i - 30) {
+                defer { m -= 1 }
+                let rng = b[(m - R)..<m]
+                let rh = rng.map(\.high).max()!, rl = rng.map(\.low).min()!
+                let w = rh - rl
+                guard w >= 0.8 * atr, w <= 3.5 * atr else { continue }
+                guard side < 0 ? b[m].high > rh + 0.1 * atr : b[m].low < rl - 0.1 * atr else { continue }
+                let ext = side < 0 ? b[m].high : b[m].low
+                guard !((m + 1)...i).contains(where: { side < 0 ? b[$0].high > ext : b[$0].low < ext }) else { continue }
+                let mid = (rh + rl) / 2
+                guard (m..<i).contains(where: { side < 0 ? b[$0].close < mid : b[$0].close > mid }) else { continue }
+                var gLo = 0.0, gHi = 0.0, k = -1
+                var j = m
+                while j >= max(2, m - R / 2) {
+                    if side < 0 && b[j].low > b[j - 2].high && b[j].low - b[j - 2].high >= 0.15 * atr { gLo = b[j - 2].high; gHi = b[j].low; k = j; break }
+                    if side > 0 && b[j].high < b[j - 2].low && b[j - 2].low - b[j].high >= 0.15 * atr { gLo = b[j].high; gHi = b[j - 2].low; k = j; break }
+                    j -= 1
+                }
+                guard k >= 0, k + 1 < i else { continue }
+                guard let inv = ((k + 1)..<i).first(where: { side < 0 ? b[$0].close < gLo : b[$0].close > gHi }), i - inv <= 12 else { continue }
+                if inv + 1 < i, ((inv + 1)..<i).contains(where: { side < 0 ? b[$0].high >= gLo : b[$0].low <= gHi }) { continue }
+                let last = b[i]
+                let rt = side < 0 ? (last.high >= gLo && last.close < gLo && last.close < last.open)
+                                  : (last.low <= gHi && last.close > gHi && last.close > last.open)
+                guard rt else { continue }
+                let what = side < 0 ? "SELL" : "BUY"
+                if htfOn && bias != side { return .wait("AMD + iFVG \(what) setup, but the H1 trend (EMA 50/200) is " + (bias == 0 ? "not ready" : "against it")) }
+                let stop = side < 0 ? ext + 0.1 * atr : ext - 0.1 * atr
+                let risk = abs(stop - last.close)
+                guard risk >= 1.5 else { return .wait("AMD + iFVG \(what): price already at the stop") }
+                guard risk <= maxSL else { return .wait(String(format: "AMD + iFVG %@: stop $%.1f wider than Max SL $%.0f", what, risk, maxSL)) }
+                return .signal(side, entry: last.close, sl: stop, tp: last.close + Double(side) * rr * risk,
+                               reason: String(format: "[F] range %.2f-%.2f, sweep %@ %.2f, iFVG %.2f-%.2f broken, retest · stop $%.1f · %.1fR",
+                                              rl, rh, side < 0 ? "high" : "low", ext, gLo, gHi, risk, rr))
+            }
+        }
+        return .wait("No AMD + iFVG retest on the last closed candle")
     }
 
     /// 3.2.34: the same NewStrategies.evaluate the live engine and the backtest call (default settings), entry = signal close.

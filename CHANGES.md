@@ -2,6 +2,12 @@
 
 
 
+
+## 4.12.0: AMD + iFVG in the Analyze tab
+- AMD + iFVG is an Analyze strategy (same rules as the EA's tag F, card settings: TP R, Max SL, H1 trend switch): boxes on the chart,
+  results in the Results log, a row in the Analyze Trade grid (5M-4H, default 15M). Analyze Trade orders go out with tag F
+  (shares the EA's F position limit, so the EA and Analyze can't both open the same setup beyond that limit). No backtest gate.
+
 ## 4.11.0 / Bridge v3.58: AMD + iFVG only mode + demo / live switch
 - **Only AMD + iFVG trades** (default OFF): the app and the EA refuse every other entry (any tag but F, Level Scalper pending orders).
 - **Demo / live mode** (default DEMO only): on a real account the EA blocks AMD entries until "LIVE allowed" is ON.
