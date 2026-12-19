@@ -24,15 +24,24 @@ struct AmdFvgCard: View {
                 Toggle(isOn: Binding(get: { engine.amdFvgOn }, set: { v in engine.scalperSet { engine.amdFvgOn = v } })) { EmptyView() }
                     .labelsHidden().tint(.yellow)
             }
-            Text("Runs inside the EA (bridge v3.58), so it works while the phone sleeps. 15M: sideways range (Accumulation) → false breakout that sweeps the high or low (Manipulation) → strong move back through the range middle (Distribution) → the Fair Value Gap of the sweep move gets broken (iFVG) → SELL / BUY on the first retest of that gap. No entry unless every step is there.")
+            Text("Runs inside the EA (bridge v3.59), so it works while the phone sleeps. 15M: sideways range (Accumulation) → false breakout that sweeps the high or low (Manipulation) → strong move back through the range middle (Distribution) → the Fair Value Gap of the sweep move gets broken (iFVG) → SELL / BUY on the first retest of that gap. No entry unless every step is there.")
                 .font(.caption).foregroundColor(.gray)
                 .fixedSize(horizontal: false, vertical: true)
             Toggle(isOn: Binding(get: { engine.amdFvgHtf }, set: { v in engine.scalperSet { engine.amdFvgHtf = v } })) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("H1 trend must agree").font(.caption.bold()).foregroundColor(.white)
-                    Text("Sells only when H1 EMA 50 is below EMA 200, buys only when above.").font(.caption2).foregroundColor(.gray)
+                    Text("Trend filter").font(.caption.bold()).foregroundColor(.white)
+                    Text("Sells only when EMA 50 is below EMA 200, buys only when above, on the timeframe below.").font(.caption2).foregroundColor(.gray)
                 }
             }.tint(.yellow)
+            if engine.amdFvgHtf {
+                Picker("Trend timeframe", selection: Binding(get: { [1, 2, 3].contains(engine.amdFvgTrendTf) ? engine.amdFvgTrendTf : 1 },
+                                                             set: { v in engine.scalperSet { engine.amdFvgTrendTf = v } })) {
+                    Text("1H").tag(1)
+                    Text("15M").tag(2)
+                    Text("15M + 1H").tag(3)
+                }.pickerStyle(.segmented)
+                Text("15M + 1H = both must point the same way.").font(.caption2).foregroundColor(.gray)
+            }
             Toggle(isOn: Binding(get: { engine.amdFvgOnly }, set: { v in engine.scalperSet { engine.amdFvgOnly = v } })) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Only AMD + iFVG trades").font(.caption.bold()).foregroundColor(engine.amdFvgOnly ? .orange : .white)

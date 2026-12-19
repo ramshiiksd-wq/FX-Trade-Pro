@@ -3,6 +3,11 @@
 
 
 
+
+## 4.13.0 / Bridge v3.59: AMD + iFVG trend filter timeframe
+- Card: Trend filter switch + picker **1H / 15M / 15M + 1H** (EMA 50 vs 200; "15M + 1H" = both must agree). EA input InpAfTrendTf.
+  The Analyze tab uses the same choice.
+
 ## 4.12.0: AMD + iFVG in the Analyze tab
 - AMD + iFVG is an Analyze strategy (same rules as the EA's tag F, card settings: TP R, Max SL, H1 trend switch): boxes on the chart,
   results in the Results log, a row in the Analyze Trade grid (5M-4H, default 15M). Analyze Trade orders go out with tag F

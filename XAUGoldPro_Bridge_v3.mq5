@@ -3,7 +3,7 @@
 //|                                  Copyright 2026, XAUGoldPro App  |
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, XAUGoldPro"
-#property version   "3.58"
+#property version   "3.59"
 #property strict
 
 #include <Trade\Trade.mqh>
@@ -128,7 +128,8 @@ input double   LimitMaxGap            = 0;       // Skip order if |XM price - ap
 input bool     InpAfEnabled           = false;   // v3.57 AMD + iFVG (tag F, 15M, runs in the EA) start state (default OFF; app switch overrides)
 input double   InpAfRR                = 2.0;     // AMD + iFVG take profit in R (risk = entry to stop above / below the manipulation sweep)
 input double   InpAfMaxSL             = 20.0;    // AMD + iFVG: skip the setup when the stop would be wider than this ($)
-input bool     InpAfHtf               = true;    // AMD + iFVG: H1 trend must agree (EMA 50 vs EMA 200)
+input bool     InpAfHtf               = true;    // AMD + iFVG: trend filter ON (which timeframe: InpAfTrendTf)
+input int      InpAfTrendTf           = 1;       // v3.59 trend filter timeframe (EMA 50 vs 200): 1 = 1H, 2 = 15M, 3 = 15M AND 1H must both agree
 input bool     InpAfOnly              = false;   // v3.58 AMD + iFVG as the ONLY entry strategy: every other order (app, EA Watcher, Level Scalper...) is refused
 input bool     InpAfAllowLive         = false;   // v3.58 AMD + iFVG may trade a LIVE (real) account. Default OFF = demo only (safe)
 input bool     InpScalpEnabled        = false;   // v3.49 Level Scalper start state (default OFF; app switch overrides)
@@ -268,6 +269,7 @@ double   g_afRR = 2.0, g_afMaxSL = 20.0, g_afLot = 0.0;
 int      g_afMaxPos = 1;
 bool     g_afHtf = true;
 bool     g_afOnly = false, g_afLive = false;
+int      g_afTrendTf = 1;           // v3.59: 1 = 1H, 2 = 15M, 3 = 15M + 1H
 
 int      g_scTf = 30;
 int      g_scMode = 0;                    // v3.51: 0 = stop orders (breakout), 1 = limit orders (fade at the level)
@@ -599,7 +601,7 @@ int OnInit()
    g_bridgeLastMs = GetTickCount64();
    LoadGoldGates();
    LoadPairsState();
-   Print("XAUGoldPro Bridge v3.58 gold-only started | Account type: ", AccountTypeText(),
+   Print("XAUGoldPro Bridge v3.59 gold-only started | Account type: ", AccountTypeText(),
          " | Signature required: ", (InpRequireSignature ? "YES" : "NO"),
          " | GOLD24-7 signal feed: ", (SigAllowed() ? "ON" : "OFF"), " | price stream: ", (StreamAllowed() ? "ON" : "OFF"),
          " | ntfy published (24 h): ", PubCount24(TimeGMT()), " | publishing paused until: ", (g_pubPauseTo > TimeGMT() ? PubDubai(g_pubPauseTo) : "no"),
@@ -8750,20 +8752,22 @@ void AfPersist()
    GlobalVariableSet("XAUGoldPro_AF_Max", (double)g_afMaxPos);
    GlobalVariableSet("XAUGoldPro_AF_Htf", g_afHtf ? 1.0 : 0.0);
    GlobalVariableSet("XAUGoldPro_AF_Only", g_afOnly ? 1.0 : 0.0);
+   GlobalVariableSet("XAUGoldPro_AF_TrendTf", (double)g_afTrendTf);
    GlobalVariableSet("XAUGoldPro_AF_Live", g_afLive ? 1.0 : 0.0);
 }
 
 string AfConfigText()
 {
-   return StringFormat("AMD+iFVG %s | TP %.1fR | Max SL $%.0f | lot %s | max %d | H1 trend %s | only %s | live %s", (g_afOn ? "ON" : "OFF"), g_afRR, g_afMaxSL,
-                       (g_afLot > 0 ? DoubleToString(g_afLot, 2) : "Connect lot"), g_afMaxPos, (g_afHtf ? "ON" : "OFF"), (g_afOnly ? "ON" : "OFF"),
+   return StringFormat("AMD+iFVG %s | TP %.1fR | Max SL $%.0f | lot %s | max %d | trend %s | only %s | live %s", (g_afOn ? "ON" : "OFF"), g_afRR, g_afMaxSL,
+                       (g_afLot > 0 ? DoubleToString(g_afLot, 2) : "Connect lot"), g_afMaxPos, (!g_afHtf ? "OFF" : (g_afTrendTf == 2 ? "15M" : (g_afTrendTf == 3 ? "15M+1H" : "1H"))), (g_afOnly ? "ON" : "OFF"),
                        (g_afLive ? "allowed" : "demo only"));
 }
 
 void AfInitFromInputs()
 {
    g_afOn = InpAfEnabled; g_afRR = InpAfRR; g_afMaxSL = InpAfMaxSL; g_afHtf = InpAfHtf;
-   g_afOnly = InpAfOnly; g_afLive = InpAfAllowLive;
+   g_afOnly = InpAfOnly; g_afLive = InpAfAllowLive; g_afTrendTf = (InpAfTrendTf >= 1 && InpAfTrendTf <= 3 ? InpAfTrendTf : 1);
+   if(GlobalVariableCheck("XAUGoldPro_AF_TrendTf")) g_afTrendTf = (int)GlobalVariableGet("XAUGoldPro_AF_TrendTf");
    if(GlobalVariableCheck("XAUGoldPro_AF_Only"))  g_afOnly = (GlobalVariableGet("XAUGoldPro_AF_Only") > 0.5);
    if(GlobalVariableCheck("XAUGoldPro_AF_Live"))  g_afLive = (GlobalVariableGet("XAUGoldPro_AF_Live") > 0.5);
    if(GlobalVariableCheck("XAUGoldPro_AF_On"))    g_afOn = (GlobalVariableGet("XAUGoldPro_AF_On") > 0.5);
@@ -8783,6 +8787,7 @@ void AfApplyConfigFromJson(string json)
    if(LbJsonBool(json, "afOn", b)) g_afOn = b;
    if(LbJsonBool(json, "afHtf", b)) g_afHtf = b;
    if(LbJsonBool(json, "afOnly", b)) g_afOnly = b;
+   if(StringFind(json, "\"afTrendTf\":") >= 0) { int t = (int)ExtractJsonDouble(json, "afTrendTf"); g_afTrendTf = (t >= 1 && t <= 3 ? t : 1); }
    if(LbJsonBool(json, "afLive", b)) g_afLive = b;
    if(StringFind(json, "\"afRR\":") >= 0)    g_afRR = MathMax(0.5, MathMin(6.0, ExtractJsonDouble(json, "afRR")));
    if(StringFind(json, "\"afMaxSL\":") >= 0) g_afMaxSL = MathMax(3.0, MathMin(60.0, ExtractJsonDouble(json, "afMaxSL")));
@@ -8808,16 +8813,25 @@ void AfMarkUsed(long t)
    ArrayResize(g_afUsed, n + 1); g_afUsed[n] = t;
 }
 
-// H1 EMA 50 vs EMA 200: +1 up, -1 down, 0 = not enough data
-int AfHtfBias(string sym)
+// EMA 50 vs EMA 200 on one timeframe: +1 up, -1 down, 0 = not enough data
+int AfEmaBias(string sym, ENUM_TIMEFRAMES tf)
 {
    double c[];
    ArraySetAsSeries(c, false);
-   int n = CopyClose(sym, PERIOD_H1, 1, 600, c);
+   int n = CopyClose(sym, tf, 1, 600, c);
    if(n < 400) return 0;
    double e50 = c[0], e200 = c[0], k50 = 2.0 / 51.0, k200 = 2.0 / 201.0;
    for(int i = 1; i < n; i++) { e50 += k50 * (c[i] - e50); e200 += k200 * (c[i] - e200); }
    return e50 > e200 ? 1 : (e50 < e200 ? -1 : 0);
+}
+
+// v3.59 trend filter: 1H, 15M, or both (both must agree, else 0)
+int AfHtfBias(string sym)
+{
+   if(g_afTrendTf == 2) return AfEmaBias(sym, PERIOD_M15);
+   int h1 = AfEmaBias(sym, PERIOD_H1);
+   if(g_afTrendTf == 3) { int m15 = AfEmaBias(sym, PERIOD_M15); return (h1 == m15 ? h1 : 0); }
+   return h1;
 }
 
 // side = +1 BUY / -1 SELL. Returns true with the stop level and the manipulation bar time when the last closed bar is the entry.
@@ -8896,7 +8910,8 @@ void AfEvaluate()
       else if(AiGoldPauseNow()) block = "gold daily pause";
       else { string hw = ""; if(!HrAllowed("F", hw)) block = hw; }
       int bias = 0;
-      if(block == "" && g_afHtf) { bias = AfHtfBias(sym); if(bias != side) block = (bias == 0 ? "H1 trend unknown" : "H1 trend against it"); }
+      if(block == "" && g_afHtf) { bias = AfHtfBias(sym); string tn = (g_afTrendTf == 2 ? "15M" : (g_afTrendTf == 3 ? "15M + 1H" : "1H"));
+         if(bias != side) block = (bias == 0 ? tn + " trend not clear / not agreeing" : tn + " trend against it"); }
       double ask = SymbolInfoDouble(sym, SYMBOL_ASK), bid = SymbolInfoDouble(sym, SYMBOL_BID);
       int digits = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
       double entry = (side > 0 ? ask : bid);

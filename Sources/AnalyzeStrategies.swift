@@ -813,7 +813,7 @@ enum AnalyzeCalc {
         case .aiWatcher: return aiWatcher(m.series(tf), tf: tf, m: m, s: s)
         case .donchian96: return donchian96(m.series(tf), tf: tf)
         case .flagBreakout: return flagBreakout(m.series(tf), tf: tf, h4: m.series(240))
-        case .amdFvg: return amdFvg(m.series(tf), tf: tf, h1: m.series(60))
+        case .amdFvg: return amdFvg(m.series(tf), tf: tf, h1: m.series(60), m15: m.series(15))
         default:
             if let n = st.newStrategy { return newStrategy(n, m.series(tf), tf: tf) }
             guard let p = st.pro else { return .wait("No setup") }
@@ -887,7 +887,7 @@ enum AnalyzeCalc {
     /// -> Distribution (close through the range middle) -> iFVG (the gap of the push into the sweep closed through) -> FIRST retest
     /// closing away from the gap = signal at that close. H1 EMA 50 vs 200 must agree when the card's switch is ON. SL beyond the sweep
     /// + 0.1 ATR (skipped when wider than the card's Max SL), TP = the card's RR x risk.
-    static func amdFvg(_ series: [GoldCandle], tf: Int, h1: [GoldCandle]) -> AnalyzeCall {
+    static func amdFvg(_ series: [GoldCandle], tf: Int, h1: [GoldCandle], m15: [GoldCandle]) -> AnalyzeCall {
         let R = 16
         let b = Array(series.suffix(140))
         let n = b.count
@@ -902,15 +902,21 @@ enum AnalyzeCalc {
         for k in (i - 13)...i { trs += max(b[k].high, b[k - 1].close) - min(b[k].low, b[k - 1].close) }
         let atr = trs / 14
         guard atr > 0 else { return .wait("ATR not ready") }
+        let trendTf = [1, 2, 3].contains(d.integer(forKey: "af_trend_tf")) ? d.integer(forKey: "af_trend_tf") : 1   // 1 = 1H, 2 = 15M, 3 = both
+        func emaBias(_ c: [GoldCandle]) -> Int {
+            let hc = c.suffix(600).map(\.close)
+            guard hc.count >= 400 else { return 0 }
+            var e50 = hc[0], e200 = hc[0]
+            for x in hc { e50 += (2.0 / 51.0) * (x - e50); e200 += (2.0 / 201.0) * (x - e200) }
+            return e50 > e200 ? 1 : (e50 < e200 ? -1 : 0)
+        }
         var bias = 0
         if htfOn {
-            let hc = h1.suffix(600).map(\.close)
-            if hc.count >= 400 {
-                var e50 = hc[hc.startIndex], e200 = hc[hc.startIndex]
-                for c in hc { e50 += (2.0 / 51.0) * (c - e50); e200 += (2.0 / 201.0) * (c - e200) }
-                bias = e50 > e200 ? 1 : (e50 < e200 ? -1 : 0)
-            }
+            if trendTf == 2 { bias = emaBias(m15) }
+            else if trendTf == 3 { let a = emaBias(h1), b2 = emaBias(m15); bias = a == b2 ? a : 0 }
+            else { bias = emaBias(h1) }
         }
+        let trendName = trendTf == 2 ? "15M" : (trendTf == 3 ? "15M + 1H" : "1H")
         for side in [-1, 1] {
             var m = i - 2
             while m >= max(R + 2, i - 30) {
@@ -939,7 +945,7 @@ enum AnalyzeCalc {
                                   : (last.low <= gHi && last.close > gHi && last.close > last.open)
                 guard rt else { continue }
                 let what = side < 0 ? "SELL" : "BUY"
-                if htfOn && bias != side { return .wait("AMD + iFVG \(what) setup, but the H1 trend (EMA 50/200) is " + (bias == 0 ? "not ready" : "against it")) }
+                if htfOn && bias != side { return .wait("AMD + iFVG \(what) setup, but the \(trendName) trend (EMA 50/200) is " + (bias == 0 ? "not clear / not agreeing" : "against it")) }
                 let stop = side < 0 ? ext + 0.1 * atr : ext - 0.1 * atr
                 let risk = abs(stop - last.close)
                 guard risk >= 1.5 else { return .wait("AMD + iFVG \(what): price already at the stop") }
