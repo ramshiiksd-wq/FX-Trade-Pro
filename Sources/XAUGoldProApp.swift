@@ -493,6 +493,10 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     @AppStorage("af_lot") var amdFvgLot: Double = 0
     @AppStorage("af_max") var amdFvgMaxPos: Int = 1
     @AppStorage("af_htf") var amdFvgHtf: Bool = true
+    @AppStorage("af_only") var amdFvgOnly: Bool = false          // 4.11.0 (bridge v3.58): AMD + iFVG is the only entry strategy
+    @AppStorage("af_live") var amdFvgLive: Bool = false          // false = demo account only (safe default)
+    @AppStorage("af_dl") var amdFvgDailyLoss: Bool = false       // daily loss protection for AMD entries
+    @AppStorage("af_dl_pct") var amdFvgDailyLossPct: Double = 2.0
     @AppStorage("sc_on") var scalperOn: Bool = false
     @AppStorage("sc_mode") var scalperMode: Int = 0              // 4.2.0 (bridge v3.51): 0 = STOP orders (breakout), 1 = LIMIT orders (fade at the level)
     @AppStorage("sc_tf") var scalperTF: Int = 30                 // 5, 15, 30, 60, 240, 1440, 0 = Mixed (15M + 1H + 4H)
@@ -1653,6 +1657,10 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
             "afLot": min(max(amdFvgLot, 0), 100),
             "afMax": min(max(amdFvgMaxPos, 1), 4),
             "afHtf": amdFvgHtf,
+            "afOnly": amdFvgOnly,
+            "afLive": amdFvgLive,
+            "afDl": amdFvgDailyLoss,
+            "afDlPct": min(max(amdFvgDailyLossPct, 0.5), 20),
             "scOn": masterPowerOn && scalperOn && !(AutoPick.analyzeOnly || AnalyzeTrade.onlyActive),
             "scTf": scalperTFClamped,
             "scMode": scalperMode == 1 ? 1 : 0,
@@ -2842,6 +2850,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
         let tagNote = strategyTag.isEmpty ? "test" : "tag \(strategyTag)"
         // 3.2.39: removed strategies never send an order, even with an old saved switch
         if !isTest && removedStrategyTags.contains(strategyTag) { noteOrderAttempt("\(sideNote) \(tagNote) NOT sent: this strategy was removed in 3.2.39"); return false }
+        if !isTest && amdFvgOnly { noteOrderAttempt("\(sideNote) \(tagNote) NOT sent: AMD + iFVG is set as the only entry strategy"); return false }   // 4.11.0
         if !isTest && !isAutoTradeEnabled { noteOrderAttempt("\(sideNote) \(tagNote) NOT sent: Auto Trade is OFF"); return false }
         // 4.6.1: Analyze tab "Trades from: Analyze only" = only the methods Auto Pick switched ON may send orders
         // 4.9.0: "Analyze Trade only" = only Analyze Trade orders go out (every other app method stops; EA-side methods stop via the config)

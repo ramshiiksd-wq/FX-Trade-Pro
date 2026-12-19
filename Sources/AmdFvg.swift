@@ -24,7 +24,7 @@ struct AmdFvgCard: View {
                 Toggle(isOn: Binding(get: { engine.amdFvgOn }, set: { v in engine.scalperSet { engine.amdFvgOn = v } })) { EmptyView() }
                     .labelsHidden().tint(.yellow)
             }
-            Text("Runs inside the EA (bridge v3.57), so it works while the phone sleeps. 15M: sideways range (Accumulation) → false breakout that sweeps the high or low (Manipulation) → strong move back through the range middle (Distribution) → the Fair Value Gap of the sweep move gets broken (iFVG) → SELL / BUY on the first retest of that gap. No entry unless every step is there.")
+            Text("Runs inside the EA (bridge v3.58), so it works while the phone sleeps. 15M: sideways range (Accumulation) → false breakout that sweeps the high or low (Manipulation) → strong move back through the range middle (Distribution) → the Fair Value Gap of the sweep move gets broken (iFVG) → SELL / BUY on the first retest of that gap. No entry unless every step is there.")
                 .font(.caption).foregroundColor(.gray)
                 .fixedSize(horizontal: false, vertical: true)
             Toggle(isOn: Binding(get: { engine.amdFvgHtf }, set: { v in engine.scalperSet { engine.amdFvgHtf = v } })) {
@@ -33,6 +33,29 @@ struct AmdFvgCard: View {
                     Text("Sells only when H1 EMA 50 is below EMA 200, buys only when above.").font(.caption2).foregroundColor(.gray)
                 }
             }.tint(.yellow)
+            Toggle(isOn: Binding(get: { engine.amdFvgOnly }, set: { v in engine.scalperSet { engine.amdFvgOnly = v } })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Only AMD + iFVG trades").font(.caption.bold()).foregroundColor(engine.amdFvgOnly ? .orange : .white)
+                    Text("Every other entry (app methods, Analyze, EA Watcher, Level Scalper, manual buttons) is refused by the app and the EA.").font(.caption2).foregroundColor(.gray)
+                }
+            }.tint(.orange)
+            Toggle(isOn: Binding(get: { engine.amdFvgLive }, set: { v in engine.scalperSet { engine.amdFvgLive = v } })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(engine.amdFvgLive ? "Mode: LIVE allowed" : "Mode: DEMO only").font(.caption.bold()).foregroundColor(engine.amdFvgLive ? .red : .green)
+                    Text("OFF (safe) = on a real account the EA blocks AMD entries. Turn ON only after demo testing.").font(.caption2).foregroundColor(.gray)
+                }
+            }.tint(.red)
+            Toggle(isOn: Binding(get: { engine.amdFvgDailyLoss }, set: { v in engine.scalperSet { engine.amdFvgDailyLoss = v } })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Daily loss protection").font(.caption.bold()).foregroundColor(.white)
+                    Text("No new AMD entries once equity is down this much today (open trades are not closed).").font(.caption2).foregroundColor(.gray)
+                }
+            }.tint(.yellow)
+            if engine.amdFvgDailyLoss {
+                row("Daily loss limit", String(format: "%.1f%%", engine.amdFvgDailyLossPct),
+                    minus: { engine.scalperSet { engine.amdFvgDailyLossPct = max(0.5, engine.amdFvgDailyLossPct - 0.5) } },
+                    plus: { engine.scalperSet { engine.amdFvgDailyLossPct = min(20, engine.amdFvgDailyLossPct + 0.5) } })
+            }
             row("Take profit", String(format: "%.1f R", engine.amdFvgRR),
                 minus: { engine.scalperSet { engine.amdFvgRR = max(0.5, ((engine.amdFvgRR - 0.5) * 10).rounded() / 10) } },
                 plus: { engine.scalperSet { engine.amdFvgRR = min(6, ((engine.amdFvgRR + 0.5) * 10).rounded() / 10) } })
