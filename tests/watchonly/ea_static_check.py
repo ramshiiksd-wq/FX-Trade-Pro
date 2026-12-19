@@ -39,7 +39,7 @@ funcs = re.findall(r'^(?:void|bool|int|long|double|string|datetime|ulong|uint)\s
 dupf = {x for x in funcs if funcs.count(x) > 1}
 if dupf: print('FAIL: duplicate function definitions', dupf); bad += 1
 ver = re.search(r'#property version\s+"([\d.]+)"', src).group(1)
-if ver != '3.55' or ('Bridge v' + ver) not in src: print('FAIL: version', ver); bad += 1
+if ver != '3.57' or ('Bridge v' + ver) not in src: print('FAIL: version', ver); bad += 1
 if 'tag == "W' in src: print('FAIL: W tag whitelisted'); bad += 1
 print('EA static check: %d functions, %d inputs, version %s, %s' % (len(funcs), len(inputs), ver, 'OK' if bad == 0 else '%d problems' % bad))
 sys.exit(1 if bad else 0)

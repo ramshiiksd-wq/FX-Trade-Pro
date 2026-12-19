@@ -1,5 +1,15 @@
 # Changes (untested on a device: no Xcode/MT5 available when written)
 
+
+## 4.10.0 / Bridge v3.57: AMD + iFVG (tag F, runs in the EA)
+- New Signals card **AMD + iFVG** (default OFF), EA-side so it trades while the phone sleeps. Once per closed 15M bar the EA looks for:
+  Accumulation (16 bars sideways, 0.8-3.5 ATR) -> Manipulation (sweep above the high / below the low by 0.1 ATR, no new extreme since)
+  -> Distribution (close through the range middle) -> iFVG (the Fair Value Gap of the push into the sweep is closed through)
+  -> FIRST retest of that gap closing away from it = market entry. Optional H1 trend filter (EMA 50 vs 200, default ON).
+  SL beyond the sweep + 0.1 ATR (skipped when wider than Max SL, default $20), TP = RR x risk (default 2R). Each sweep trades once.
+  Lot, max positions (1-4) and trading hours on the card. Taken and blocked signals go to the app with the reason.
+- Follows Analyze only / Analyze Trade: switched off in the EA while those are active.
+
 ## 4.9.1 (67): Flag Breakout + 4H trend filter
 - Flag Breakout now trades only with the 4H trend (last closed H4 candle vs its EMA50): BUY flags above it, SELL flags below.
   XM test 2026-12-17 on 30M: older data PF 1.33 -> 1.35, newest data PF 1.45 -> 1.84, biggest drop $294 -> $223, fewer trades (95 -> 66).

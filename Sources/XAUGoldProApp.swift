@@ -486,6 +486,13 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     @AppStorage("level_bounce_lot") var levelBounceLotRaw: Double = 0     // 0 = follow the Connect lot
     // 4.1.0 LEVEL SCALPER (tag P, runs inside the EA, bridge v3.49): stop orders before unbroken highs / lows + fast trailing stop.
     // The app only switches it and sends the settings (AI_CONFIG sc* fields, unsigned like lb*); the EA trades and trails every 250 ms.
+    // 4.10.0 AMD + iFVG (tag F, runs inside the EA, bridge v3.57): 15M accumulation -> sweep -> distribution, entry on the iFVG retest.
+    @AppStorage("af_on") var amdFvgOn: Bool = false
+    @AppStorage("af_rr") var amdFvgRR: Double = 2.0
+    @AppStorage("af_max_sl") var amdFvgMaxSL: Double = 20
+    @AppStorage("af_lot") var amdFvgLot: Double = 0
+    @AppStorage("af_max") var amdFvgMaxPos: Int = 1
+    @AppStorage("af_htf") var amdFvgHtf: Bool = true
     @AppStorage("sc_on") var scalperOn: Bool = false
     @AppStorage("sc_mode") var scalperMode: Int = 0              // 4.2.0 (bridge v3.51): 0 = STOP orders (breakout), 1 = LIMIT orders (fade at the level)
     @AppStorage("sc_tf") var scalperTF: Int = 30                 // 5, 15, 30, 60, 240, 1440, 0 = Mixed (15M + 1H + 4H)
@@ -897,7 +904,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     }
     private var strategyLocks: [String: StrategyLock] = [:]
     @Published var strategyVotes: [String: [IndicatorVote]] = [:]
-    static func strategyName(_ s: String) -> String { s == "S" ? "SCALP" : (s == "B" ? "BOUNCE" : (s == "L" ? "LAYERS" : (s == "F" ? "FAST LAYERS" : (s == "P" ? "LEVEL SCALPER" : (s == "X" ? "PRO" : (s == "H" ? "BREAKOUT" : (s == "E" ? "SMALL TREND" : (s == "G" ? "LEVEL BOUNCE" : s == "DN" ? "DONCHIAN 96" : s == "FL" ? "FLAG BREAKOUT" : (StructStrategy.of(tag: s)?.title.uppercased() ?? NewStrategy.allCases.first { $0.tag == s }?.title.uppercased() ?? "NORMAL"))))))))) }
+    static func strategyName(_ s: String) -> String { s == "S" ? "SCALP" : (s == "B" ? "BOUNCE" : (s == "L" ? "LAYERS" : (s == "F" ? "AMD + iFVG" : (s == "P" ? "LEVEL SCALPER" : (s == "X" ? "PRO" : (s == "H" ? "BREAKOUT" : (s == "E" ? "SMALL TREND" : (s == "G" ? "LEVEL BOUNCE" : s == "DN" ? "DONCHIAN 96" : s == "FL" ? "FLAG BREAKOUT" : (StructStrategy.of(tag: s)?.title.uppercased() ?? NewStrategy.allCases.first { $0.tag == s }?.title.uppercased() ?? "NORMAL"))))))))) }
 
     private var pollingTimer: Timer?
     private var lastPollTickAt: TimeInterval = 0     // 4.6.2 battery: last full poll cycle
@@ -1639,6 +1646,13 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
             "aiBtLb": BacktestGate.lookback(.aiWatcher),
             "btPushMin": BTConfig.scheduleMinutes(),
             // bridge v3.49 (unsigned): Level Scalper (tag P), the EA places / trails the orders
+            // bridge v3.57 (unsigned): AMD + iFVG (tag F), the EA finds the setup and places the order
+            "afOn": masterPowerOn && amdFvgOn && !(AutoPick.analyzeOnly || AnalyzeTrade.onlyActive),
+            "afRR": min(max(amdFvgRR, 0.5), 6),
+            "afMaxSL": min(max(amdFvgMaxSL, 3), 60),
+            "afLot": min(max(amdFvgLot, 0), 100),
+            "afMax": min(max(amdFvgMaxPos, 1), 4),
+            "afHtf": amdFvgHtf,
             "scOn": masterPowerOn && scalperOn && !(AutoPick.analyzeOnly || AnalyzeTrade.onlyActive),
             "scTf": scalperTFClamped,
             "scMode": scalperMode == 1 ? 1 : 0,
@@ -5858,6 +5872,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
         var seen = Set<String>(), out = [String]()
         for m in BTMethod.allCases where m.watch == nil && m.tag != "?" { if seen.insert(m.tag).inserted { out.append(m.tag) } }
         if seen.insert("P").inserted { out.append("P") }
+        if seen.insert("F").inserted { out.append("F") }      // 4.10.0 AMD + iFVG (EA-side)
         return out
     }
     var tradeHoursPayload: String { TradeHours.payload(tradeHoursTags) }
@@ -8127,6 +8142,7 @@ struct RealtimeSignalsTab: View {
                     }
 
                     LevelScalperCard(engine: engine)   // 4.1.0: EA-side Level Scalper (tag P)
+                    AmdFvgCard(engine: engine)         // 4.10.0: EA-side AMD + iFVG (tag F)
                     TradeHistoryCard(engine: engine)   // 4.5.0: closed-trade history + CSV export (bridge v3.54)
                     LearningUploadCard()               // 4.8.0: daily upload to GitHub for the Claude learning run
                     NewStrategyCards(engine: engine)   // 3.2.39: Momentum, Volume spike, Simple Breakout, EMA9 cross (moved from the Pro tab, same switches)

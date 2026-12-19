@@ -3,7 +3,7 @@
 //|                                  Copyright 2026, XAUGoldPro App  |
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, XAUGoldPro"
-#property version   "3.56"
+#property version   "3.57"
 #property strict
 
 #include <Trade\Trade.mqh>
@@ -125,6 +125,10 @@ input double   LimitMaxGap            = 0;       // Skip order if |XM price - ap
 // Stop orders a little before the nearest UNBROKEN swing high (buy-stop) and swing low (sell-stop) of the level timeframe, a tight stop,
 // then a fast trailing stop (checked every 250 ms). Distances scale with the level timeframe's 24-bar average range (R).
 // Self-check: the EA paper-trades the same orders on live ticks and only trades for real while the last N paper trades have PF >= the minimum.
+input bool     InpAfEnabled           = false;   // v3.57 AMD + iFVG (tag F, 15M, runs in the EA) start state (default OFF; app switch overrides)
+input double   InpAfRR                = 2.0;     // AMD + iFVG take profit in R (risk = entry to stop above / below the manipulation sweep)
+input double   InpAfMaxSL             = 20.0;    // AMD + iFVG: skip the setup when the stop would be wider than this ($)
+input bool     InpAfHtf               = true;    // AMD + iFVG: H1 trend must agree (EMA 50 vs EMA 200)
 input bool     InpScalpEnabled        = false;   // v3.49 Level Scalper start state (default OFF; app switch overrides)
 input int      InpScalpMode           = 0;       // v3.51 Order type: 0 = STOP (breakout: buy-stop below the high, sell-stop above the low), 1 = LIMIT (fade: buy-limit above the low, sell-limit below the high)
 input int      InpScalpLevelTf        = 30;      // Level timeframe in minutes: 5, 15, 30, 60, 240, 1440 (Daily), 0 = Mixed (15M + 1H + 4H)
@@ -294,6 +298,9 @@ void     BtTick();
 void     BtHistHandleRequest(string json);
 // v3.54 trade history export (defined at the end of the file)
 void     ThHandleRequest(string json);
+void     AfInitFromInputs();
+void     AfApplyConfigFromJson(string json);
+void     AfEvaluate();
 void     ThTick();
 void     ThTrackTick();
 void     BtApplyConfigFromJson(string json);
@@ -583,7 +590,7 @@ int OnInit()
    g_bridgeLastMs = GetTickCount64();
    LoadGoldGates();
    LoadPairsState();
-   Print("XAUGoldPro Bridge v3.56 gold-only started | Account type: ", AccountTypeText(),
+   Print("XAUGoldPro Bridge v3.57 gold-only started | Account type: ", AccountTypeText(),
          " | Signature required: ", (InpRequireSignature ? "YES" : "NO"),
          " | GOLD24-7 signal feed: ", (SigAllowed() ? "ON" : "OFF"), " | price stream: ", (StreamAllowed() ? "ON" : "OFF"),
          " | ntfy published (24 h): ", PubCount24(TimeGMT()), " | publishing paused until: ", (g_pubPauseTo > TimeGMT() ? PubDubai(g_pubPauseTo) : "no"),
@@ -604,6 +611,7 @@ int OnInit()
    StInitFromInputs();                  // v3.38 Small Trend limit / breakeven / trend filter + Level Bounce limit
    Print("Level Bounce (tag G): ", LbConfigText());
    Print("Small Trend / Level Bounce extras: ", StConfigText());
+   AfInitFromInputs();                  // v3.57 AMD + iFVG (tag F)
    ScInitFromInputs();                  // v3.49 Level Scalper (tag P): inputs, then the last settings saved from the app
    HrLoad();                            // v3.53 trading hours per method, as last sent by the app
    ScPaperLoad();
@@ -649,6 +657,7 @@ void BridgeTimerTick()
    PairsTick();
    AiEvaluateClosed();
    LbEvaluate();                        // v3.37 Level Bounce (tag G), once per closed M5 bar
+   AfEvaluate();                        // v3.57 AMD + iFVG (tag F), once per closed M15 bar
    ManageAiBreakeven();
    LbManagePositions(true);             // v3.37 Level Bounce max hold + optional breakeven
    StManageBE();                        // v3.38 Small Trend breakeven (default OFF)
@@ -1556,6 +1565,8 @@ string CleanTag(string tag)
    // J K Q = v3.46 the app's three morning setups (Morning Fade 3h, Tokyo 30-min follow, Stretch fade from 00:00): own slots, cap from the order (1),
    // no breakeven. They are closed by the app's signed CLOSE_TAG at their time exit (04:00-11:00 Dubai window). W is NOT whitelisted: watch-only tags never trade.
    if(tag == "J" || tag == "K" || tag == "Q") return tag;
+   // F = v3.57 AMD + iFVG (EA-side, 15M): own slot, cap from the order (1-4). (The app's old Fast Layers "F" always went out as L.)
+   if(tag == "F") return tag;
    // v3.48: 0 6 7 8 9 O Z Y U (+ I T, already whitelisted above) = the app's BACKTEST PICKS (app 4.0.0): EMA 50/100 [0], $30-$50 trend move [6], Higher-Low / Lower-High [7],
    // Inside-bar [8], Engulfing [9], Order block [O], Market stretch [Z], S/R bounce [Y], RSI fade [U]. Own slots, cap from the order (1-4),
    // optional EA-side break-even from the order's "beR" (PkManageBE).
@@ -4791,6 +4802,7 @@ void HandleAiConfig(string json)
    }
    LbApplyConfigFromJson(json);         // v3.37 Level Bounce settings (applied even when the AI part is unchanged)
    StApplyConfigFromJson(json);         // v3.38 Small Trend limit / breakeven / trend filter + Level Bounce limit
+   AfApplyConfigFromJson(json);         // v3.57 AMD + iFVG (tag F) settings from the app's card
    ScApplyConfigFromJson(json);         // v3.49 Level Scalper (tag P) settings from the app's card
    HrApplyConfigFromJson(json);         // v3.53 trading hours per method (Dubai time)
    BtApplyConfigFromJson(json);         // v3.42 "only trade when backtest is green" gates for Level Bounce / EA Watcher
@@ -8689,4 +8701,217 @@ void ThTick()
       if(last) { Print("TRADEHIST done: ", g_thIdx, " closed trades sent"); g_thFrom = -1; }
    }
    else if(res != -2) { Print("TRADEHIST publish failed (HTTP ", res, ")"); g_thSeq--; }
+}
+
+
+//+------------------------------------------------------------------+
+//| v3.57 AMD + iFVG (tag F, 15M, runs in the EA 24/7)                |
+//| SELL (BUY is the mirror):                                         |
+//|  A  Accumulation: 16 closed 15M bars move sideways (range 0.8-3.5 |
+//|     ATR) and build liquidity above the high / below the low.      |
+//|  M  Manipulation: a bar sweeps above the range high (+0.1 ATR)    |
+//|     = false breakout.                                             |
+//|  D  Distribution: a later bar closes below the range middle and   |
+//|     price makes no new high after the sweep.                      |
+//|  iFVG: the bullish Fair Value Gap of the push into the sweep      |
+//|     (low[k] > high[k-2]) is closed through (close < gap bottom)   |
+//|     = invalidated, it now acts as resistance.                     |
+//|  Entry: the FIRST retest - a closed bar reaches the gap bottom    |
+//|     and closes bearish below it -> SELL at market.                |
+//|  HTF: H1 EMA 50 < EMA 200 for sells (switch). SL above the sweep  |
+//|     high + 0.1 ATR (skip if wider than Max SL), TP = RR x risk.   |
+//|  No entry without every step; each sweep trades once.             |
+//+------------------------------------------------------------------+
+bool     g_afOn = false;
+double   g_afRR = 2.0, g_afMaxSL = 20.0, g_afLot = 0.0;
+int      g_afMaxPos = 1;
+bool     g_afHtf = true;
+datetime g_afLastBar = 0;
+long     g_afUsed[];                // manipulation bar times already traded
+#define  AF_RANGE 16
+
+void AfPersist()
+{
+   GlobalVariableSet("XAUGoldPro_AF_On", g_afOn ? 1.0 : 0.0);
+   GlobalVariableSet("XAUGoldPro_AF_RR", g_afRR);
+   GlobalVariableSet("XAUGoldPro_AF_MaxSL", g_afMaxSL);
+   GlobalVariableSet("XAUGoldPro_AF_Lot", g_afLot);
+   GlobalVariableSet("XAUGoldPro_AF_Max", (double)g_afMaxPos);
+   GlobalVariableSet("XAUGoldPro_AF_Htf", g_afHtf ? 1.0 : 0.0);
+}
+
+string AfConfigText()
+{
+   return StringFormat("AMD+iFVG %s | TP %.1fR | Max SL $%.0f | lot %s | max %d | H1 trend %s", (g_afOn ? "ON" : "OFF"), g_afRR, g_afMaxSL,
+                       (g_afLot > 0 ? DoubleToString(g_afLot, 2) : "Connect lot"), g_afMaxPos, (g_afHtf ? "ON" : "OFF"));
+}
+
+void AfInitFromInputs()
+{
+   g_afOn = InpAfEnabled; g_afRR = InpAfRR; g_afMaxSL = InpAfMaxSL; g_afHtf = InpAfHtf;
+   if(GlobalVariableCheck("XAUGoldPro_AF_On"))    g_afOn = (GlobalVariableGet("XAUGoldPro_AF_On") > 0.5);
+   if(GlobalVariableCheck("XAUGoldPro_AF_RR"))    g_afRR = GlobalVariableGet("XAUGoldPro_AF_RR");
+   if(GlobalVariableCheck("XAUGoldPro_AF_MaxSL")) g_afMaxSL = GlobalVariableGet("XAUGoldPro_AF_MaxSL");
+   if(GlobalVariableCheck("XAUGoldPro_AF_Lot"))   g_afLot = GlobalVariableGet("XAUGoldPro_AF_Lot");
+   if(GlobalVariableCheck("XAUGoldPro_AF_Max"))   g_afMaxPos = (int)GlobalVariableGet("XAUGoldPro_AF_Max");
+   if(GlobalVariableCheck("XAUGoldPro_AF_Htf"))   g_afHtf = (GlobalVariableGet("XAUGoldPro_AF_Htf") > 0.5);
+   Print(AfConfigText());
+}
+
+void AfApplyConfigFromJson(string json)
+{
+   if(StringFind(json, "\"afOn\":") < 0) return;          // older app: keep the current settings
+   string before = AfConfigText();
+   bool b = false;
+   if(LbJsonBool(json, "afOn", b)) g_afOn = b;
+   if(LbJsonBool(json, "afHtf", b)) g_afHtf = b;
+   if(StringFind(json, "\"afRR\":") >= 0)    g_afRR = MathMax(0.5, MathMin(6.0, ExtractJsonDouble(json, "afRR")));
+   if(StringFind(json, "\"afMaxSL\":") >= 0) g_afMaxSL = MathMax(3.0, MathMin(60.0, ExtractJsonDouble(json, "afMaxSL")));
+   if(StringFind(json, "\"afLot\":") >= 0)   g_afLot = MathMax(0.0, MathMin(100.0, ExtractJsonDouble(json, "afLot")));
+   if(StringFind(json, "\"afMax\":") >= 0)   g_afMaxPos = (int)MathMax(1, MathMin(4, ExtractJsonDouble(json, "afMax")));
+   AfPersist();
+   string after = AfConfigText();
+   if(after != before) Print("AMD+iFVG settings from the app: ", after);
+}
+
+double AfAtr(const MqlRates &r[], int end, int len)
+{
+   double s = 0; int c = 0;
+   for(int i = MathMax(1, end - len + 1); i <= end; i++) { s += MathMax(r[i].high, r[i - 1].close) - MathMin(r[i].low, r[i - 1].close); c++; }
+   return c > 0 ? s / c : 0;
+}
+
+bool AfUsed(long t) { for(int i = ArraySize(g_afUsed) - 1; i >= 0; i--) if(g_afUsed[i] == t) return true; return false; }
+void AfMarkUsed(long t)
+{
+   int n = ArraySize(g_afUsed);
+   if(n >= 50) { for(int i = 1; i < n; i++) g_afUsed[i - 1] = g_afUsed[i]; n--; ArrayResize(g_afUsed, n); }
+   ArrayResize(g_afUsed, n + 1); g_afUsed[n] = t;
+}
+
+// H1 EMA 50 vs EMA 200: +1 up, -1 down, 0 = not enough data
+int AfHtfBias(string sym)
+{
+   double c[];
+   ArraySetAsSeries(c, false);
+   int n = CopyClose(sym, PERIOD_H1, 1, 600, c);
+   if(n < 400) return 0;
+   double e50 = c[0], e200 = c[0], k50 = 2.0 / 51.0, k200 = 2.0 / 201.0;
+   for(int i = 1; i < n; i++) { e50 += k50 * (c[i] - e50); e200 += k200 * (c[i] - e200); }
+   return e50 > e200 ? 1 : (e50 < e200 ? -1 : 0);
+}
+
+// side = +1 BUY / -1 SELL. Returns true with the stop level and the manipulation bar time when the last closed bar is the entry.
+bool AfFind(const MqlRates &r[], int n, int side, double &stop, long &manipT, string &why)
+{
+   int i = n - 1;                               // last closed bar = retest candidate
+   double atr = AfAtr(r, i, 14);
+   if(atr <= 0) return false;
+   for(int m = i - 2; m >= MathMax(AF_RANGE + 2, i - 30); m--)
+   {
+      double rh = -DBL_MAX, rl = DBL_MAX;
+      for(int j = m - AF_RANGE; j < m; j++) { rh = MathMax(rh, r[j].high); rl = MathMin(rl, r[j].low); }
+      double w = rh - rl;
+      if(w < 0.8 * atr || w > 3.5 * atr) continue;                                        // A: sideways range
+      bool sweep = (side < 0) ? (r[m].high > rh + 0.1 * atr) : (r[m].low < rl - 0.1 * atr); // M: false breakout
+      if(!sweep) continue;
+      // the sweep is the extreme of everything after it (no new high / low since)
+      double ext = (side < 0) ? r[m].high : r[m].low;
+      bool newer = false;
+      for(int j = m + 1; j <= i; j++) if((side < 0 && r[j].high > ext) || (side > 0 && r[j].low < ext)) { newer = true; break; }
+      if(newer) continue;
+      // D: a close through the range middle after the sweep (aggressive move away)
+      double mid = (rh + rl) / 2;
+      int dIdx = -1;
+      for(int j = m; j < i; j++) if((side < 0 && r[j].close < mid) || (side > 0 && r[j].close > mid)) { dIdx = j; break; }
+      if(dIdx < 0) continue;
+      // iFVG: the gap of the push INTO the sweep (bullish gap for a sell), closest to the sweep
+      double gLo = 0, gHi = 0; int k = -1;
+      for(int j = m; j >= MathMax(2, m - AF_RANGE / 2); j--)
+      {
+         if(side < 0 && r[j].low > r[j - 2].high && r[j].low - r[j - 2].high >= 0.15 * atr) { gLo = r[j - 2].high; gHi = r[j].low; k = j; break; }
+         if(side > 0 && r[j].high < r[j - 2].low && r[j - 2].low - r[j].high >= 0.15 * atr) { gLo = r[j].high; gHi = r[j - 2].low; k = j; break; }
+      }
+      if(k < 0) continue;
+      // invalidated: first close through the far side of the gap (below the bottom for a sell)
+      int inv = -1;
+      for(int j = k + 1; j < i; j++) if((side < 0 && r[j].close < gLo) || (side > 0 && r[j].close > gHi)) { inv = j; break; }
+      if(inv < 0 || i - inv > 12) continue;
+      // first retest only: no bar between the invalidation and now has reached the gap again
+      bool earlier = false;
+      for(int j = inv + 1; j < i; j++) if((side < 0 && r[j].high >= gLo) || (side > 0 && r[j].low <= gHi)) { earlier = true; break; }
+      if(earlier) continue;
+      // retest bar: reaches the gap and closes back away from it in the trade direction
+      bool rt = (side < 0) ? (r[i].high >= gLo && r[i].close < gLo && r[i].close < r[i].open)
+                           : (r[i].low <= gHi && r[i].close > gHi && r[i].close > r[i].open);
+      if(!rt) continue;
+      manipT = (long)r[m].time;
+      if(AfUsed(manipT)) { why = "this sweep was already traded"; return false; }
+      stop = (side < 0) ? ext + 0.1 * atr : ext - 0.1 * atr;
+      why = StringFormat("range %.2f-%.2f, sweep %s %.2f, iFVG %.2f-%.2f invalidated, retest", rl, rh, (side < 0 ? "high" : "low"), ext, gLo, gHi);
+      return true;
+   }
+   return false;
+}
+
+void AfEvaluate()
+{
+   if(!g_afOn) return;
+   string sym = GoldTradeSymbol();
+   if(sym == "") return;
+   MqlRates r[];
+   ArraySetAsSeries(r, false);
+   int n = CopyRates(sym, PERIOD_M15, 1, 120, r);
+   if(n < AF_RANGE + 40) return;
+   if(r[n - 1].time <= g_afLastBar) return;                 // once per closed 15M bar
+   g_afLastBar = r[n - 1].time;
+   if((long)TimeCurrent() - ((long)r[n - 1].time + 900) > 300) return;   // stale bar (terminal was offline)
+   for(int side = -1; side <= 1; side += 2)
+   {
+      double stop = 0; long mt = 0; string why = "";
+      if(!AfFind(r, n, side, stop, mt, why)) { if(why != "") Print("AMD+iFVG ", (side > 0 ? "BUY" : "SELL"), " skipped: ", why); continue; }
+      string action = (side > 0 ? "BUY" : "SELL");
+      string block = "";
+      if(!g_goldTradingEnabled) block = "gold trading OFF";
+      else if(AiGoldPauseNow()) block = "gold daily pause";
+      else { string hw = ""; if(!HrAllowed("F", hw)) block = hw; }
+      int bias = 0;
+      if(block == "" && g_afHtf) { bias = AfHtfBias(sym); if(bias != side) block = (bias == 0 ? "H1 trend unknown" : "H1 trend against it"); }
+      double ask = SymbolInfoDouble(sym, SYMBOL_ASK), bid = SymbolInfoDouble(sym, SYMBOL_BID);
+      int digits = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
+      double entry = (side > 0 ? ask : bid);
+      double risk = (side > 0 ? entry - stop : stop - entry);
+      if(block == "" && (ask <= 0 || bid <= 0)) block = "no price";
+      if(block == "" && risk < 1.5) block = "price already past the stop";
+      if(block == "" && risk > g_afMaxSL) block = "stop $" + DoubleToString(risk, 2) + " wider than Max SL $" + DoubleToString(g_afMaxSL, 0);
+      if(block != "")
+      {
+         Print("AMD+iFVG ", action, " NOT placed: ", block, " | ", why);
+         SendSignalToApp(sym, action, 0, entry, 0, 0, "AMD + iFVG", "F", "15M", "blocked: " + block + " | " + why, false, true);
+         AfMarkUsed(mt);
+         continue;
+      }
+      double sl = NormalizeDouble(stop, digits);
+      double tp = NormalizeDouble(side > 0 ? entry + g_afRR * risk : entry - g_afRR * risk, digits);
+      double lot = (g_afLot > 0 ? g_afLot : (g_aiLot > 0 ? g_aiLot : InpDefaultLot));
+      if(InpMaxLot > 0 && lot > InpMaxLot) lot = InpMaxLot;
+      lot = ClampLotForSymbol(sym, lot);
+      string reason = "[F AMD+iFVG] 15M " + action + " " + why + StringFormat(", SL $%.2f, TP %.1fR", risk, g_afRR);
+      string id    = "af-" + IntegerToString((long)TimeGMT()) + "-" + IntegerToString(MathRand());
+      long ts      = (long)TimeGMT();
+      string acct  = AccountTypeText();
+      string canonical = id + "|" + action + "|" + sym + "|" + DoubleToString(lot, 2) + "|" + DoubleToString(entry, 2) + "|" +
+                         DoubleToString(sl, 2) + "|" + DoubleToString(tp, 2) + "|" + acct + "|" + IntegerToString(ts);
+      string sig = HmacSha256Hex(InpSecret, canonical);
+      string orderJson = "{\"id\":\"" + id + "\",\"action\":\"" + action + "\",\"symbol\":\"" + sym + "\",\"accountType\":\"" + acct +
+                         "\",\"volume\":" + DoubleToString(lot, 2) + ",\"entry\":" + DoubleToString(entry, 2) + ",\"stopLoss\":" + DoubleToString(sl, 2) +
+                         ",\"takeProfit\":" + DoubleToString(tp, 2) + ",\"entryType\":\"MARKET\",\"tag\":\"F\",\"layers\":1,\"maxPositions\":" +
+                         IntegerToString(g_afMaxPos) + ",\"ts\":" + IntegerToString(ts) + ",\"sig\":\"" + sig + "\",\"note\":\"" + AiEscapeJson(reason) + "\"}";
+      Print("AMD+iFVG: ", action, " tag=F | ", reason);
+      g_lastRejectWhy = "";
+      AfMarkUsed(mt);
+      bool placed = HandleOrder(orderJson, action);
+      if(placed) SendSignalToApp(sym, action, lot, entry, sl, tp, "AMD + iFVG", "F", "15M", reason, true);
+      else       SendSignalToApp(sym, action, lot, entry, sl, tp, "AMD + iFVG", "F", "15M", "blocked: " + g_lastRejectWhy + " | " + reason, false, true);
+   }
 }
