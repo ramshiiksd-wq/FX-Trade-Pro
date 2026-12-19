@@ -4,6 +4,7 @@ Read this first on every run. Add dated findings at the top of the right section
 A finding needs evidence (counts, TP %, dates). Nothing here changes the app by itself: code changes are proposed, the owner approves.
 
 ## Market behaviour (XAUUSD, Dubai time)
+- 2026-12-19 (Sat): market closed. No new app data since last run (signals last 18 Dec 21:30, trades 19:05) -> no new method numbers. Next week: Mon open ~03:00 Dubai, thin pre-Christmas trade; Tue Dec 23 US PCE + GDP ~17:30 Dubai = main risk; Dec 25 closed.
 - 2026-12-18 (Fri, BoJ day): gold fell again ~3714 (00h) -> ~3628 (19h), small bounce ~3646 by 21:30. Weekend next; Tue Dec 23 US PCE + GDP (~17:30 Dubai) is next big risk.
 - 2026-12-17: BoE/ECB day. Gold bounced from ~3622-3663 to ~3706 by 21:40 Dubai (evening rally). Fri Dec 18: BoJ decision ~12:00 Dubai (Japan CPI early morning).
 - 2026-12-16: gold kept falling, ~3690 -> ~3622-3630 (UK CPI + US retail sales day). Sell side paid; buys lost. Thu Dec 17: BoE/ECB decisions + US jobless claims (afternoon/evening Dubai).
