@@ -495,8 +495,6 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     @AppStorage("af_htf") var amdFvgHtf: Bool = true
     @AppStorage("af_only") var amdFvgOnly: Bool = false          // 4.11.0 (bridge v3.58): AMD + iFVG is the only entry strategy
     @AppStorage("af_live") var amdFvgLive: Bool = false          // false = demo account only (safe default)
-    @AppStorage("af_dl") var amdFvgDailyLoss: Bool = false       // daily loss protection for AMD entries
-    @AppStorage("af_dl_pct") var amdFvgDailyLossPct: Double = 2.0
     @AppStorage("sc_on") var scalperOn: Bool = false
     @AppStorage("sc_mode") var scalperMode: Int = 0              // 4.2.0 (bridge v3.51): 0 = STOP orders (breakout), 1 = LIMIT orders (fade at the level)
     @AppStorage("sc_tf") var scalperTF: Int = 30                 // 5, 15, 30, 60, 240, 1440, 0 = Mixed (15M + 1H + 4H)
@@ -1659,8 +1657,6 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
             "afHtf": amdFvgHtf,
             "afOnly": amdFvgOnly,
             "afLive": amdFvgLive,
-            "afDl": amdFvgDailyLoss,
-            "afDlPct": min(max(amdFvgDailyLossPct, 0.5), 20),
             "scOn": masterPowerOn && scalperOn && !(AutoPick.analyzeOnly || AnalyzeTrade.onlyActive),
             "scTf": scalperTFClamped,
             "scMode": scalperMode == 1 ? 1 : 0,

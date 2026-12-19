@@ -131,8 +131,6 @@ input double   InpAfMaxSL             = 20.0;    // AMD + iFVG: skip the setup w
 input bool     InpAfHtf               = true;    // AMD + iFVG: H1 trend must agree (EMA 50 vs EMA 200)
 input bool     InpAfOnly              = false;   // v3.58 AMD + iFVG as the ONLY entry strategy: every other order (app, EA Watcher, Level Scalper...) is refused
 input bool     InpAfAllowLive         = false;   // v3.58 AMD + iFVG may trade a LIVE (real) account. Default OFF = demo only (safe)
-input bool     InpAfDailyLoss         = false;   // v3.58 AMD + iFVG daily loss protection: no new AMD entries once equity is down InpAfDailyLossPct today
-input double   InpAfDailyLossPct      = 2.0;     // v3.58 daily loss limit in % of the day's starting equity (server day)
 input bool     InpScalpEnabled        = false;   // v3.49 Level Scalper start state (default OFF; app switch overrides)
 input int      InpScalpMode           = 0;       // v3.51 Order type: 0 = STOP (breakout: buy-stop below the high, sell-stop above the low), 1 = LIMIT (fade: buy-limit above the low, sell-limit below the high)
 input int      InpScalpLevelTf        = 30;      // Level timeframe in minutes: 5, 15, 30, 60, 240, 1440 (Daily), 0 = Mixed (15M + 1H + 4H)
@@ -269,8 +267,7 @@ bool     g_afOn = false;
 double   g_afRR = 2.0, g_afMaxSL = 20.0, g_afLot = 0.0;
 int      g_afMaxPos = 1;
 bool     g_afHtf = true;
-bool     g_afOnly = false, g_afLive = false, g_afDl = false;
-double   g_afDlPct = 2.0;
+bool     g_afOnly = false, g_afLive = false;
 
 int      g_scTf = 30;
 int      g_scMode = 0;                    // v3.51: 0 = stop orders (breakout), 1 = limit orders (fade at the level)
@@ -8754,25 +8751,21 @@ void AfPersist()
    GlobalVariableSet("XAUGoldPro_AF_Htf", g_afHtf ? 1.0 : 0.0);
    GlobalVariableSet("XAUGoldPro_AF_Only", g_afOnly ? 1.0 : 0.0);
    GlobalVariableSet("XAUGoldPro_AF_Live", g_afLive ? 1.0 : 0.0);
-   GlobalVariableSet("XAUGoldPro_AF_Dl", g_afDl ? 1.0 : 0.0);
-   GlobalVariableSet("XAUGoldPro_AF_DlPct", g_afDlPct);
 }
 
 string AfConfigText()
 {
-   return StringFormat("AMD+iFVG %s | TP %.1fR | Max SL $%.0f | lot %s | max %d | H1 trend %s | only %s | live %s | daily loss %s", (g_afOn ? "ON" : "OFF"), g_afRR, g_afMaxSL,
+   return StringFormat("AMD+iFVG %s | TP %.1fR | Max SL $%.0f | lot %s | max %d | H1 trend %s | only %s | live %s", (g_afOn ? "ON" : "OFF"), g_afRR, g_afMaxSL,
                        (g_afLot > 0 ? DoubleToString(g_afLot, 2) : "Connect lot"), g_afMaxPos, (g_afHtf ? "ON" : "OFF"), (g_afOnly ? "ON" : "OFF"),
-                       (g_afLive ? "allowed" : "demo only"), (g_afDl ? DoubleToString(g_afDlPct, 1) + "%" : "OFF"));
+                       (g_afLive ? "allowed" : "demo only"));
 }
 
 void AfInitFromInputs()
 {
    g_afOn = InpAfEnabled; g_afRR = InpAfRR; g_afMaxSL = InpAfMaxSL; g_afHtf = InpAfHtf;
-   g_afOnly = InpAfOnly; g_afLive = InpAfAllowLive; g_afDl = InpAfDailyLoss; g_afDlPct = InpAfDailyLossPct;
+   g_afOnly = InpAfOnly; g_afLive = InpAfAllowLive;
    if(GlobalVariableCheck("XAUGoldPro_AF_Only"))  g_afOnly = (GlobalVariableGet("XAUGoldPro_AF_Only") > 0.5);
    if(GlobalVariableCheck("XAUGoldPro_AF_Live"))  g_afLive = (GlobalVariableGet("XAUGoldPro_AF_Live") > 0.5);
-   if(GlobalVariableCheck("XAUGoldPro_AF_Dl"))    g_afDl = (GlobalVariableGet("XAUGoldPro_AF_Dl") > 0.5);
-   if(GlobalVariableCheck("XAUGoldPro_AF_DlPct")) g_afDlPct = GlobalVariableGet("XAUGoldPro_AF_DlPct");
    if(GlobalVariableCheck("XAUGoldPro_AF_On"))    g_afOn = (GlobalVariableGet("XAUGoldPro_AF_On") > 0.5);
    if(GlobalVariableCheck("XAUGoldPro_AF_RR"))    g_afRR = GlobalVariableGet("XAUGoldPro_AF_RR");
    if(GlobalVariableCheck("XAUGoldPro_AF_MaxSL")) g_afMaxSL = GlobalVariableGet("XAUGoldPro_AF_MaxSL");
@@ -8791,8 +8784,6 @@ void AfApplyConfigFromJson(string json)
    if(LbJsonBool(json, "afHtf", b)) g_afHtf = b;
    if(LbJsonBool(json, "afOnly", b)) g_afOnly = b;
    if(LbJsonBool(json, "afLive", b)) g_afLive = b;
-   if(LbJsonBool(json, "afDl", b)) g_afDl = b;
-   if(StringFind(json, "\"afDlPct\":") >= 0) g_afDlPct = MathMax(0.5, MathMin(20.0, ExtractJsonDouble(json, "afDlPct")));
    if(StringFind(json, "\"afRR\":") >= 0)    g_afRR = MathMax(0.5, MathMin(6.0, ExtractJsonDouble(json, "afRR")));
    if(StringFind(json, "\"afMaxSL\":") >= 0) g_afMaxSL = MathMax(3.0, MathMin(60.0, ExtractJsonDouble(json, "afMaxSL")));
    if(StringFind(json, "\"afLot\":") >= 0)   g_afLot = MathMax(0.0, MathMin(100.0, ExtractJsonDouble(json, "afLot")));
@@ -8807,22 +8798,6 @@ double AfAtr(const MqlRates &r[], int end, int len)
    double s = 0; int c = 0;
    for(int i = MathMax(1, end - len + 1); i <= end; i++) { s += MathMax(r[i].high, r[i - 1].close) - MathMin(r[i].low, r[i - 1].close); c++; }
    return c > 0 ? s / c : 0;
-}
-
-// v3.58 daily loss protection: day-start equity per server day (kept in a global variable, survives a restart)
-bool AfDailyLossHit(string &why)
-{
-   if(!g_afDl) return false;
-   MqlDateTime dt; TimeToStruct(TimeTradeServer(), dt);
-   string key = StringFormat("XAUGoldPro_AF_Day_%04d%02d%02d", dt.year, dt.mon, dt.day);
-   double eq = AccountInfoDouble(ACCOUNT_EQUITY);
-   if(!GlobalVariableCheck(key)) GlobalVariableSet(key, eq);
-   double start = GlobalVariableGet(key);
-   if(start <= 0) return false;
-   double lossPct = (start - eq) * 100.0 / start;
-   if(lossPct < g_afDlPct) return false;
-   why = StringFormat("daily loss protection: equity down %.1f%% today (limit %.1f%%)", lossPct, g_afDlPct);
-   return true;
 }
 
 bool AfUsed(long t) { for(int i = ArraySize(g_afUsed) - 1; i >= 0; i--) if(g_afUsed[i] == t) return true; return false; }
@@ -8916,10 +8891,8 @@ void AfEvaluate()
       if(!AfFind(r, n, side, stop, mt, why)) { if(why != "") Print("AMD+iFVG ", (side > 0 ? "BUY" : "SELL"), " skipped: ", why); continue; }
       string action = (side > 0 ? "BUY" : "SELL");
       string block = "";
-      string dlWhy = "";
       if(!g_goldTradingEnabled) block = "gold trading OFF";
       else if(!g_afLive && AccountInfoInteger(ACCOUNT_TRADE_MODE) != ACCOUNT_TRADE_MODE_DEMO) block = "live account: AMD + iFVG is set to demo only";
-      else if(AfDailyLossHit(dlWhy)) block = dlWhy;
       else if(AiGoldPauseNow()) block = "gold daily pause";
       else { string hw = ""; if(!HrAllowed("F", hw)) block = hw; }
       int bias = 0;

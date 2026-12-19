@@ -2,11 +2,10 @@
 
 
 
-## 4.11.0 / Bridge v3.58: AMD + iFVG safety switches
+## 4.11.0 / Bridge v3.58: AMD + iFVG only mode + demo / live switch
 - **Only AMD + iFVG trades** (default OFF): the app and the EA refuse every other entry (any tag but F, Level Scalper pending orders).
 - **Demo / live mode** (default DEMO only): on a real account the EA blocks AMD entries until "LIVE allowed" is ON.
-- **Daily loss protection** (default OFF, 2%): no new AMD entries once equity is down that % from the server day's start (open trades stay).
-- EA inputs InpAfOnly / InpAfAllowLive / InpAfDailyLoss / InpAfDailyLossPct; the app's card overrides them.
+- EA inputs InpAfOnly / InpAfAllowLive; the app's card overrides them.
 
 ## 4.10.0 / Bridge v3.57: AMD + iFVG (tag F, runs in the EA)
 - New Signals card **AMD + iFVG** (default OFF), EA-side so it trades while the phone sleeps. Once per closed 15M bar the EA looks for:
