@@ -1,7 +1,12 @@
 Signal time (Dubai),Source,Method,Timeframe,Side,Entry,SL,TP,Status,Why blocked / note,Result,Ended (Dubai),Price move $
+2026-12-19 01:20:00,Analyze,Higher-Low / Lower-High,5M,SELL,3650.01,3654.64,3636.11,ANALYZE (blocked by backtest),,SL,2026-12-19 01:35:00,-4.63
+2026-12-19 01:15:00,Analyze,Inside-Bar Breakout,5M,SELL,3651.02,3653.43,3646.20,ANALYZE (blocked by backtest),,SL,2026-12-19 01:30:00,-2.41
+2026-12-19 01:00:00,Analyze,S/R Bounce Scalp,5M,BUY,3651.46,3647.75,3658.88,ANALYZE (blocked by backtest),,TP,2026-12-19 01:55:00,7.42
 2026-12-19 00:50:31,App,EMA 9 Cross,5M,SELL,3651.62,3658.65,3630.54,BLOCKED,SIGNAL ONLY (Auto Trade OFF),OPEN,,
+2026-12-19 00:45:00,Analyze,Engulfing Candle,5M,SELL,3651.81,3654.66,3646.11,ANALYZE (blocked by backtest),,SL,2026-12-19 01:35:00,-2.85
 2026-12-19 00:08:32,App,Higher-Low / Lower-High,5M,SELL,3653.62,3657.09,3643.20,BLOCKED,SIGNAL ONLY (Auto Trade OFF),OPEN,,
 2026-12-19 00:00:00,Analyze,Higher-Low / Lower-High,5M,SELL,3652.68,3656.15,3642.26,ANALYZE,,SL,2026-12-19 00:14:50,-3.47
+2026-12-18 23:45:00,Analyze,Pullback Scalp,5M,SELL,3653.53,3658.44,3643.71,ANALYZE (blocked by backtest),,SL,2026-12-19 01:55:00,-4.91
 2026-12-18 22:35:00,Analyze,Pullback Scalp,5M,BUY,3658.30,3652.37,3670.16,ANALYZE,,SL,2026-12-18 23:15:00,-5.93
 2026-12-18 22:30:00,Analyze,Order Block (BSL / SSL),5M,BUY,3656.24,3652.44,3667.63,ANALYZE,,SL,2026-12-18 23:15:00,-3.80
 2026-12-18 22:00:00,Analyze,Donchian 96 Breakout,5M,BUY,3662.03,3655.63,3674.83,ANALYZE,,SL,2026-12-18 22:30:00,-6.40
@@ -87,6 +92,7 @@ Signal time (Dubai),Source,Method,Timeframe,Side,Entry,SL,TP,Status,Why blocked 
 2026-12-18 13:05:00,Analyze,Simple Breakout,5M,SELL,3654.89,3660.89,3642.88,ANALYZE (blocked by backtest),,TP,2026-12-18 17:34:13,12.01
 2026-12-18 13:00:00,Analyze,Donchian 96 Breakout,15M,SELL,3656.53,3666.02,3637.54,ANALYZE,,TP,2026-12-18 17:35:16,18.99
 2026-12-18 13:00:00,Analyze,Donchian 96 Breakout,5M,SELL,3655.04,3661.04,3643.03,ANALYZE,,TP,2026-12-18 17:30:00,12.01
+2026-12-18 13:00:00,Analyze,Breakout,30M,SELL,3653.38,3679.39,3601.36,ANALYZE (blocked by backtest),,Expired,2026-12-19 01:30:00,1.49
 2026-12-18 12:50:00,Analyze,S/R Bounce Scalp,5M,BUY,3668.39,3665.97,3673.22,ANALYZE (blocked by backtest),,SL,2026-12-18 12:58:32,-2.42
 2026-12-18 12:45:33,App,Inside-Bar Breakout,15M,SELL,3669.05,3673.32,3660.51,BLOCKED,SIGNAL ONLY (Auto Trade OFF),OPEN,,
 2026-12-18 12:35:00,Analyze,S/R Bounce Scalp,5M,BUY,3668.74,3665.96,3674.30,ANALYZE (blocked by backtest),,SL,2026-12-18 12:45:00,-2.78
