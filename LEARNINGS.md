@@ -4,6 +4,7 @@ Read this first on every run. Add dated findings at the top of the right section
 A finding needs evidence (counts, TP %, dates). Nothing here changes the app by itself: code changes are proposed, the owner approves.
 
 ## Market behaviour (XAUUSD, Dubai time)
+- 2026-12-20 (Sun): market closed. Week ahead: Mon Dec 21 quiet (open ~03:00 Dubai, thin holiday trade); Tue Dec 23 US PCE + GDP ~17:30 Dubai = main risk; Dec 24 early close, Dec 25 closed.
 - 2026-12-19 (Sat): market closed. No new app data since last run (signals last 18 Dec 21:30, trades 19:05) -> no new method numbers. Next week: Mon open ~03:00 Dubai, thin pre-Christmas trade; Tue Dec 23 US PCE + GDP ~17:30 Dubai = main risk; Dec 25 closed.
 - 2026-12-18 (Fri, BoJ day): gold fell again ~3714 (00h) -> ~3628 (19h), small bounce ~3646 by 21:30. Weekend next; Tue Dec 23 US PCE + GDP (~17:30 Dubai) is next big risk.
 - 2026-12-17: BoE/ECB day. Gold bounced from ~3622-3663 to ~3706 by 21:40 Dubai (evening rally). Fri Dec 18: BoJ decision ~12:00 Dubai (Japan CPI early morning).
@@ -11,6 +12,8 @@ A finding needs evidence (counts, TP %, dates). Nothing here changes the app by 
 - 2026-12-15: gold weak, ~3780 (Dec 10) -> ~3690-3705 (Dec 15, US PPI day). Fed hiked Dec 9 (4.00-4.25%). Central-bank week: BoE/ECB Thu, BoJ Fri.
 
 ## Method results (from learning-data/signals.csv, trades.csv, analyze_results.csv)
+- 2026-12-20 run: new rows only Fri 18 Dec 21:42 -> Sat 02:00 (last close of the week). Analyze 15 TP/SL: 3 TP, net -$83. 5M 3/11 -$5.8, 15M 0/1 -$20.9, 30M 0/1 -$12.4, 1H 0/2 -$44.
+  SELL 0/9 -$95.6, BUY 3/6 +$12.5 (late-Friday bounce: sells into the drop end lost). signals.csv: 8 Analyze 5M signals, 1 TP (S/R Bounce BUY +$7.4); no ON-method signal, no SENT order. No new idea tested (weekend).
 - 2026-12-18 day (02:00-21:42 Dubai), Analyze 149 TP/SL: 40 TP (27%), net -$331. By TF: 5M 22/92 -$139, 15M 10/32 -$52, 30M 6/15 -$33, 1H 2/9 -$57, 4H 0/1 -$51.
   Down day: SELL 37/98 +$231, BUY 3/51 -$562 (3rd day: side with the day trend wins, other side loses big). Hours 02-08h 5/48 -$495 (buys into the drop),
   09-14h 15/37 +$102, 15-21h 20/64 +$62 (evening NOT worst today -> hour pattern not stable, matches Dec 15 OOS test).
