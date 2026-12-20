@@ -1,4 +1,4 @@
-SIGNAL LOG SUMMARY (563 signals, last 120 days)
+SIGNAL LOG SUMMARY (569 signals, last 120 days)
 group: signals · TP · SL · TP% · price move $
 Analyze Trade · Asia Sweep (04:00-11:00 Dubai) · 1H · SENT: 1 · 0 TP · 0 SL · 0% · +0.00
 Analyze Trade · Asia Sweep (04:00-11:00 Dubai) · 30M · SENT: 1 · 0 TP · 0 SL · 0% · +0.00
@@ -32,6 +32,8 @@ Analyze · Asia Sweep (04:00-11:00 Dubai) · 1H · ANALYZE (blocked by backtest)
 Analyze · Asia Sweep (04:00-11:00 Dubai) · 30M · ANALYZE: 3 · 1 TP · 2 SL · 33% · +19.22
 Analyze · Asia Sweep (04:00-11:00 Dubai) · 5M · ANALYZE: 2 · 2 TP · 0 SL · 100% · +18.72
 Analyze · Asia Sweep (04:00-11:00 Dubai) · 5M · ANALYZE (blocked by backtest): 1 · 1 TP · 0 SL · 100% · +43.30
+Analyze · Break & Retest (swing level) · 15M · ANALYZE: 1 · 0 TP · 1 SL · 0% · -7.55
+Analyze · Break & Retest (swing level) · 5M · ANALYZE: 1 · 0 TP · 1 SL · 0% · -2.21
 Analyze · Breakout · 15M · ANALYZE: 4 · 2 TP · 1 SL · 66% · +67.82
 Analyze · Breakout · 15M · ANALYZE (blocked by backtest): 1 · 0 TP · 1 SL · 0% · -25.62
 Analyze · Breakout · 1H · ANALYZE: 3 · 0 TP · 0 SL · 0% · -70.74
@@ -62,6 +64,8 @@ Analyze · Engulfing Candle · 4H · ANALYZE: 1 · 0 TP · 1 SL · 0% · -50.95
 Analyze · Engulfing Candle · 4H · ANALYZE (blocked by backtest): 1 · 0 TP · 1 SL · 0% · -41.94
 Analyze · Engulfing Candle · 5M · ANALYZE: 28 · 13 TP · 15 SL · 46% · +57.39
 Analyze · Engulfing Candle · 5M · ANALYZE (blocked by backtest): 3 · 1 TP · 2 SL · 33% · +2.39
+Analyze · FVG 50% (CE) + 4H Trend · 1H · ANALYZE: 2 · 2 TP · 0 SL · 100% · +41.66
+Analyze · FVG 50% (CE) + 4H Trend · 5M · ANALYZE: 1 · 0 TP · 1 SL · 0% · -2.20
 Analyze · Flag Breakout (bull / bear flag) · 15M · ANALYZE: 4 · 0 TP · 3 SL · 0% · -3.87
 Analyze · Flag Breakout (bull / bear flag) · 1H · ANALYZE: 2 · 1 TP · 1 SL · 50% · +12.25
 Analyze · Flag Breakout (bull / bear flag) · 30M · ANALYZE: 4 · 1 TP · 2 SL · 33% · +10.71
@@ -134,6 +138,7 @@ Analyze · Small Trend · 5M · ANALYZE: 2 · 0 TP · 2 SL · 0% · -28.32
 Analyze · Trend EMA 50/100 · 15M · ANALYZE (blocked by backtest): 2 · 1 TP · 1 SL · 50% · +48.84
 Analyze · Trend EMA 50/100 · 30M · ANALYZE: 1 · 0 TP · 1 SL · 0% · -29.27
 Analyze · Trend EMA 50/100 · 5M · ANALYZE (blocked by backtest): 4 · 1 TP · 3 SL · 25% · -9.67
+Analyze · Triangle / Pennant Breakout · 15M · ANALYZE: 1 · 0 TP · 1 SL · 0% · -10.72
 App · $30-$50 TREND MOVE · 5M · BLOCKED: 1 · 0 TP · 0 SL · 0% · +0.00
 App · $30-$50 Trend Move · 5M · BLOCKED: 2 · 0 TP · 0 SL · 0% · +0.00
 App · Asia Sweep (04:00-11:00 Dubai) · 15M · BLOCKED: 2 · 0 TP · 0 SL · 0% · +0.00
