@@ -3,7 +3,7 @@
 //|                                  Copyright 2026, XAUGoldPro App  |
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, XAUGoldPro"
-#property version   "3.59"
+#property version   "3.60"
 #property strict
 
 #include <Trade\Trade.mqh>
@@ -125,6 +125,8 @@ input double   LimitMaxGap            = 0;       // Skip order if |XM price - ap
 // Stop orders a little before the nearest UNBROKEN swing high (buy-stop) and swing low (sell-stop) of the level timeframe, a tight stop,
 // then a fast trailing stop (checked every 250 ms). Distances scale with the level timeframe's 24-bar average range (R).
 // Self-check: the EA paper-trades the same orders on live ticks and only trades for real while the last N paper trades have PF >= the minimum.
+input bool     InpBeAllOn             = true;    // v3.60 break-even for app + Analyze trades: SL to entry (+$0.30) once a trade is +InpBeAllR in profit
+input double   InpBeAllR              = 1.0;     // v3.60 trigger in R (R = the trade's own stop distance). The app's switch overrides both
 input bool     InpAfEnabled           = false;   // v3.57 AMD + iFVG (tag F, 15M, runs in the EA) start state (default OFF; app switch overrides)
 input double   InpAfRR                = 2.0;     // AMD + iFVG take profit in R (risk = entry to stop above / below the manipulation sweep)
 input double   InpAfMaxSL             = 20.0;    // AMD + iFVG: skip the setup when the stop would be wider than this ($)
@@ -254,6 +256,9 @@ bool     g_stTrend      = true;
 bool     g_lbLimit      = false;
 void     StManageBE();
 void     PkManageBE();
+void     BeAllManage();
+void     BeAllInit();
+void     BeAllApplyConfigFromJson(string json);
 bool     IsPickTag(string tag);
 void     HandleGeminiTest();
 bool     g_ordEntryRefBid = false;        // v3.50: per-order limit settings from the app (set in HandleOrder, read by TryLimitBatch)
@@ -263,6 +268,8 @@ double   g_ordLimitRunaway = 0.0;         // v3.52: delete the unfilled limit wh
 bool     g_ordLimitCancelOpp = false;     // v3.52: delete it when the same method sends an order in the opposite direction
 // v3.49 Level Scalper (tag P) state (functions at the end of the file)
 bool     g_scOn = false;
+bool     g_beAllOn = true;          // v3.60 break-even at +g_beAllR for app / Analyze trades
+double   g_beAllR = 1.0;
 // v3.57/3.58 AMD + iFVG (tag F) settings (declared here: HandleOrder / ScalpTick read g_afOnly)
 bool     g_afOn = false;
 double   g_afRR = 2.0, g_afMaxSL = 20.0, g_afLot = 0.0;
@@ -601,7 +608,7 @@ int OnInit()
    g_bridgeLastMs = GetTickCount64();
    LoadGoldGates();
    LoadPairsState();
-   Print("XAUGoldPro Bridge v3.59 gold-only started | Account type: ", AccountTypeText(),
+   Print("XAUGoldPro Bridge v3.60 gold-only started | Account type: ", AccountTypeText(),
          " | Signature required: ", (InpRequireSignature ? "YES" : "NO"),
          " | GOLD24-7 signal feed: ", (SigAllowed() ? "ON" : "OFF"), " | price stream: ", (StreamAllowed() ? "ON" : "OFF"),
          " | ntfy published (24 h): ", PubCount24(TimeGMT()), " | publishing paused until: ", (g_pubPauseTo > TimeGMT() ? PubDubai(g_pubPauseTo) : "no"),
@@ -623,6 +630,7 @@ int OnInit()
    Print("Level Bounce (tag G): ", LbConfigText());
    Print("Small Trend / Level Bounce extras: ", StConfigText());
    AfInitFromInputs();                  // v3.57 AMD + iFVG (tag F)
+   BeAllInit();                         // v3.60 break-even at +1R
    ScInitFromInputs();                  // v3.49 Level Scalper (tag P): inputs, then the last settings saved from the app
    HrLoad();                            // v3.53 trading hours per method, as last sent by the app
    ScPaperLoad();
@@ -673,6 +681,7 @@ void BridgeTimerTick()
    LbManagePositions(true);             // v3.37 Level Bounce max hold + optional breakeven
    StManageBE();                        // v3.38 Small Trend breakeven (default OFF)
    PkManageBE();                        // v3.48 Backtest Picks breakeven (beR from the app's order)
+   BeAllManage();                       // v3.60 break-even at +1R for every other app / Analyze trade (switch from the app)
    EgMetaPrune();
    ThTick();                            // v3.54 trade history export (max 1 message per tick, only after a TRADEHIST request)
 }
@@ -685,6 +694,7 @@ void OnTick()
    LbManagePositions(false);            // breakeven only (max-hold closes run on the timer)
    StManageBE();
    PkManageBE();
+   BeAllManage();
    ScalpTick();                         // v3.49 (self-throttled to 250 ms)
    ThTrackTick();                       // v3.54 best / worst price move of every open EA trade (for the history export)
 }
@@ -4819,6 +4829,7 @@ void HandleAiConfig(string json)
    LbApplyConfigFromJson(json);         // v3.37 Level Bounce settings (applied even when the AI part is unchanged)
    StApplyConfigFromJson(json);         // v3.38 Small Trend limit / breakeven / trend filter + Level Bounce limit
    AfApplyConfigFromJson(json);         // v3.57 AMD + iFVG (tag F) settings from the app's card
+   BeAllApplyConfigFromJson(json);      // v3.60 break-even at +1R switch
    ScApplyConfigFromJson(json);         // v3.49 Level Scalper (tag P) settings from the app's card
    HrApplyConfigFromJson(json);         // v3.53 trading hours per method (Dubai time)
    BtApplyConfigFromJson(json);         // v3.42 "only trade when backtest is green" gates for Level Bounce / EA Watcher
@@ -8948,5 +8959,75 @@ void AfEvaluate()
       bool placed = HandleOrder(orderJson, action);
       if(placed) SendSignalToApp(sym, action, lot, entry, sl, tp, "AMD + iFVG", "F", "15M", reason, true);
       else       SendSignalToApp(sym, action, lot, entry, sl, tp, "AMD + iFVG", "F", "15M", "blocked: " + g_lastRejectWhy + " | " + reason, false, true);
+   }
+}
+
+
+//+------------------------------------------------------------------+
+//| v3.60 BREAK-EVEN AT +1R for app + Analyze trades                  |
+//| Every position of this EA (magic) whose stop is still on the loss |
+//| side: once price is g_beAllR x the stop distance in profit, the   |
+//| SL moves to entry + $0.30 (covers the spread). Skipped: manual    |
+//| trades, Level Scalper (P, own trailing stop), Small Trend (E, own |
+//| break-even switch) and Backtest Picks with their own beR set.     |
+//| Runs every 0.5 s. Never widens a stop.                            |
+//+------------------------------------------------------------------+
+void BeAllInit()
+{
+   g_beAllOn = InpBeAllOn; g_beAllR = InpBeAllR;
+   if(GlobalVariableCheck("XAUGoldPro_BEALL_On")) g_beAllOn = (GlobalVariableGet("XAUGoldPro_BEALL_On") > 0.5);
+   if(GlobalVariableCheck("XAUGoldPro_BEALL_R"))  g_beAllR = GlobalVariableGet("XAUGoldPro_BEALL_R");
+   if(g_beAllR < 0.3 || g_beAllR > 5) g_beAllR = 1.0;
+   Print("Break-even for app / Analyze trades: ", (g_beAllOn ? "ON at +" + DoubleToString(g_beAllR, 1) + "R" : "OFF"));
+}
+
+void BeAllApplyConfigFromJson(string json)
+{
+   if(StringFind(json, "\"beAllOn\":") < 0) return;   // older app: keep the current setting
+   bool b = g_beAllOn, before = g_beAllOn; double r0 = g_beAllR;
+   if(LbJsonBool(json, "beAllOn", b)) g_beAllOn = b;
+   if(StringFind(json, "\"beAllR\":") >= 0) g_beAllR = MathMax(0.3, MathMin(5.0, ExtractJsonDouble(json, "beAllR")));
+   GlobalVariableSet("XAUGoldPro_BEALL_On", g_beAllOn ? 1.0 : 0.0);
+   GlobalVariableSet("XAUGoldPro_BEALL_R", g_beAllR);
+   if(before != g_beAllOn || MathAbs(r0 - g_beAllR) > 0.001)
+      Print("Break-even for app / Analyze trades from the app: ", (g_beAllOn ? "ON at +" + DoubleToString(g_beAllR, 1) + "R" : "OFF"));
+}
+
+void BeAllManage()
+{
+   if(!g_beAllOn) return;
+   static ulong lastMs = 0;
+   ulong nowMs = GetTickCount64();
+   if(nowMs - lastMs < 500) return;
+   lastMs = nowMs;
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong ticket = PositionGetTicket(i);
+      if(ticket == 0) continue;
+      if((ulong)PositionGetInteger(POSITION_MAGIC) != InpMagicNumber) continue;   // manual trades are never touched
+      string tag = TagFromComment(PositionGetString(POSITION_COMMENT));
+      if(tag == "") tag = RecallPosTag(ticket);
+      if(tag == "P" || tag == "E") continue;                                       // own trailing / own break-even
+      if(IsPickTag(tag) && GlobalVariableCheck("XAUGoldPro_PKBE_" + tag) && GlobalVariableGet("XAUGoldPro_PKBE_" + tag) > 0) continue;
+      string sym = PositionGetString(POSITION_SYMBOL);
+      if(!SymbolIsGold(sym)) continue;
+      int side = ((ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY) ? 1 : -1;
+      double open = PositionGetDouble(POSITION_PRICE_OPEN), curSL = PositionGetDouble(POSITION_SL), curTP = PositionGetDouble(POSITION_TP);
+      if(curSL == 0) continue;
+      double risk = (open - curSL) * side;
+      if(risk <= 0) continue;                                                       // already at / past break-even
+      double bid = SymbolInfoDouble(sym, SYMBOL_BID), ask = SymbolInfoDouble(sym, SYMBOL_ASK);
+      if(ask <= 0 || bid <= 0) continue;
+      double newSL = EgBeNewSL(side, open, curSL, bid, ask, g_beAllR * risk, 0.30);
+      if(newSL == 0) continue;
+      double point = SymbolInfoDouble(sym, SYMBOL_POINT), tickSize = SymbolInfoDouble(sym, SYMBOL_TRADE_TICK_SIZE);
+      int digits = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
+      if(tickSize <= 0) tickSize = point;
+      double stopsLvl = (double)SymbolInfoInteger(sym, SYMBOL_TRADE_STOPS_LEVEL) * point;
+      newSL = NormalizePriceToTick(newSL, tickSize, digits);
+      bool validNow = (side > 0) ? (newSL <= bid - stopsLvl) : (newSL >= ask + stopsLvl);
+      if(!validNow) continue;
+      if(trade.PositionModify(ticket, newSL, curTP))
+         Print("BREAK-EVEN +", DoubleToString(g_beAllR, 1), "R (", (tag == "" ? "untagged" : tag), "): #", ticket, " SL -> ", DoubleToString(newSL, digits));
    }
 }

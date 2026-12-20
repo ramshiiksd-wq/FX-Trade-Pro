@@ -22,7 +22,7 @@ done
 MB=$(awk '/MARK: 3.2.40 Morning setups \(tags J K Q\)/{f=1} /Accounts the open position of this tag went to/{f=0} f' "$APP")
 if echo "$MB" | grep -n 'isAutoTradeEnabled *=\|masterPowerOn *=\|setAutoTrade\|setMasterPower'; then echo "FAIL: the morning code must never toggle Auto Trade / Power"; exit 1; fi
 # EA: v3.46 whitelists J K Q (not W), HandleCloseTag accepts them, poll interval 12
-grep -q '#property version   "3.59"' "$EA" || { echo "FAIL: EA version must be 3.59"; exit 1; }
+grep -q '#property version   "3.60"' "$EA" || { echo "FAIL: EA version must be 3.60"; exit 1; }
 grep -q 'tag == "J" || tag == "K" || tag == "Q") return tag;' "$EA" || { echo "FAIL: CleanTag must whitelist J K Q"; exit 1; }
 grep -q 'tag == "5" || tag == "J" || tag == "K" || tag == "Q"))' "$EA" || { echo "FAIL: HandleCloseTag must accept J K Q"; exit 1; }
 if grep -n 'tag == "W' "$EA"; then echo "FAIL: the EA must not whitelist W tags"; exit 1; fi

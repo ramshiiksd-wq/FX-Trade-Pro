@@ -487,6 +487,8 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     // 4.1.0 LEVEL SCALPER (tag P, runs inside the EA, bridge v3.49): stop orders before unbroken highs / lows + fast trailing stop.
     // The app only switches it and sends the settings (AI_CONFIG sc* fields, unsigned like lb*); the EA trades and trails every 250 ms.
     // 4.10.0 AMD + iFVG (tag F, runs inside the EA, bridge v3.57): 15M accumulation -> sweep -> distribution, entry on the iFVG retest.
+    @AppStorage("be_all_on") var beAllOn: Bool = true             // 4.15.0 (bridge v3.60): break-even at +R for app + Analyze trades
+    @AppStorage("be_all_r") var beAllR: Double = 1.0
     @AppStorage("af_on") var amdFvgOn: Bool = false
     @AppStorage("af_rr") var amdFvgRR: Double = 2.0
     @AppStorage("af_max_sl") var amdFvgMaxSL: Double = 20
@@ -1650,6 +1652,8 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
             "btPushMin": BTConfig.scheduleMinutes(),
             // bridge v3.49 (unsigned): Level Scalper (tag P), the EA places / trails the orders
             // bridge v3.57 (unsigned): AMD + iFVG (tag F), the EA finds the setup and places the order
+            "beAllOn": beAllOn,                                   // bridge v3.60: break-even at +R for app / Analyze trades
+            "beAllR": min(max(beAllR, 0.3), 5),
             "afOn": masterPowerOn && amdFvgOn && !(AutoPick.analyzeOnly || AnalyzeTrade.onlyActive),
             "afRR": min(max(amdFvgRR, 0.5), 6),
             "afMaxSL": min(max(amdFvgMaxSL, 3), 60),

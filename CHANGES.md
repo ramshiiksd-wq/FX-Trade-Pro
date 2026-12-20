@@ -5,6 +5,13 @@
 
 
 
+
+## 4.15.0 / Bridge v3.60: break-even at +1R for app + Analyze trades
+- Analyze Trade card: **Break-even at +1R** (default ON, 0.5-3R). The EA moves the SL to entry + $0.30 once a trade is that many R
+  in profit (R = its own stop distance), every 0.5 s, phone asleep or not. Covers every EA-magic position except Level Scalper (P),
+  Small Trend (E) and Backtest Picks with their own beR. Manual trades are never touched. EA inputs InpBeAllOn / InpBeAllR.
+- Why: in Dec, 6 of 16 app SL trades were +0.5R or more in profit first (3 reached +1R) before falling back to the full stop.
+
 ## 4.14.0: the six backtest-report winners in the Analyze tab
 - New Analyze strategies (rows in the Analyze Trade grid, every timeframe its own ON / OFF, default OFF, no backtest gate):
   Break & Retest (1H), 4H Trend + EMA 9/21 Cross (1H), London Open Range Breakout (15M), NY Opening Range Breakout (15M),

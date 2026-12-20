@@ -152,6 +152,25 @@ struct AnalyzeTradeCard: View {
                         .font(.caption2).foregroundColor(Theme.muted)
                 }
             }.tint(.green).disabled(!on)
+            // 4.15.0: break-even at +R for every app / Analyze trade (EA-side, bridge v3.60)
+            Toggle(isOn: Binding(get: { engine.beAllOn }, set: { v in engine.beAllOn = v; tick += 1
+                Task { await engine.publishBridgeConfigIfNeeded(force: true) } })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Break-even at +\(String(format: "%.1f", engine.beAllR))R").font(.caption.bold()).foregroundColor(engine.beAllOn ? .green : .white)
+                    Text("Once a trade is that far in profit (R = its own stop distance), the EA moves its SL to entry + $0.30, so it can no longer become a full loss. Works for Analyze and app trades, also while the phone sleeps. Not for manual trades or the Level Scalper.")
+                        .font(.caption2).foregroundColor(Theme.muted)
+                }
+            }.tint(.green)
+            if engine.beAllOn {
+                HStack {
+                    Text("Move to break-even at").font(.caption2).foregroundColor(.white)
+                    Spacer()
+                    Text(String(format: "+%.1fR", engine.beAllR)).font(.caption.bold().monospacedDigit()).foregroundColor(.yellow)
+                    Stepper("", onIncrement: { engine.beAllR = min(3, engine.beAllR + 0.5); tick += 1; Task { await engine.publishBridgeConfigIfNeeded(force: true) } },
+                            onDecrement: { engine.beAllR = max(0.5, engine.beAllR - 0.5); tick += 1; Task { await engine.publishBridgeConfigIfNeeded(force: true) } })
+                        .labelsHidden().fixedSize()
+                }
+            }
             if on && !engine.isAutoTradeEnabled {
                 Text("Auto Trade is OFF: nothing is sent until you switch it ON.").font(.caption2.bold()).foregroundColor(.orange)
             }
