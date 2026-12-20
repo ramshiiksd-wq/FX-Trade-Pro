@@ -1,4 +1,14 @@
 Ended (Dubai),Method,Timeframe,Result,Side,Price move $
+2026-12-19 00:14:50,"Higher-Low / Lower-High",5M,SL,SELL,-3.47
+2026-12-18 23:30:00,"Scalping",30M,Expired,SELL,-0.27
+2026-12-18 23:15:00,"Order Block (BSL / SSL)",5M,SL,BUY,-3.80
+2026-12-18 23:15:00,"Pullback Scalp",5M,SL,BUY,-5.93
+2026-12-18 22:30:00,"Donchian 96 Breakout",5M,SL,BUY,-6.40
+2026-12-18 22:05:54,"EA Watcher 24/7",30M,SL,SELL,-12.39
+2026-12-18 22:05:00,"Pullback Scalp",5M,TP,BUY,14.81
+2026-12-18 22:04:48,"Engulfing Candle",1H,SL,SELL,-23.09
+2026-12-18 22:03:45,"Small Trend",15M,SL,SELL,-20.93
+2026-12-18 22:03:45,"Pullback Scalp",1H,SL,SELL,-20.91
 2026-12-18 21:42:14,"Engulfing Candle",5M,TP,BUY,6.40
 2026-12-18 21:37:02,"Inside-Bar Breakout",15M,SL,SELL,-3.74
 2026-12-18 21:35:00,"EA Watcher 24/7",5M,SL,SELL,-5.06
@@ -34,6 +44,7 @@ Ended (Dubai),Method,Timeframe,Result,Side,Price move $
 2026-12-18 18:41:33,"Engulfing Candle",30M,TP,SELL,18.85
 2026-12-18 18:35:00,"$30-$50 Trend Move",5M,TP,SELL,40.00
 2026-12-18 18:20:00,"Flag Breakout (bull / bear flag)",5M,SL,SELL,-6.32
+2026-12-18 18:00:00,"Momentum",4H,Expired,SELL,38.50
 2026-12-18 17:46:59,"Momentum Thrust",5M,SL,SELL,-9.12
 2026-12-18 17:40:00,"Pullback Scalp",5M,SL,SELL,-6.84
 2026-12-18 17:35:16,"Donchian 96 Breakout",15M,TP,SELL,18.99
