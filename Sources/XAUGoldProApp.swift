@@ -3017,7 +3017,9 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
             if layerCount > 1 { body["layers"] = layerCount }       // EA opens this many positions (signed below)
             if stepUsed > 0 { body["lotStep"] = stepUsed; body["layerMaxLot"] = maxUsed }   // lot increase per layer
             // Small Trend with its own limit switch ON: the EA places the pending order itself, so the signed order stays a MARKET order.
-            let entryType = (methodLimitOn(strategyTag) && !(strategyTag == "E" && smallTrendLimitEntry)) ? "LIMIT" : "MARKET"   // every strategy (N / S / B / L / P) goes through here
+            let forcedLimit = direct && extras["limitEntry"] != nil          // 4.14.0 Analyze Trade FVG 50%: its own limit order
+            body.removeValue(forKey: "limitEntry"); body.removeValue(forKey: "limitExpiryOverride"); body.removeValue(forKey: "limitRunawayOverride")
+            let entryType = (forcedLimit || (methodLimitOn(strategyTag) && !(strategyTag == "E" && smallTrendLimitEntry))) ? "LIMIT" : "MARKET"   // every strategy (N / S / B / L / P) goes through here
             body["entryType"] = entryType
             if entryType == "LIMIT" {
                 // 4.1.2: the entry is a BID-level price (XM bid / mid). Bridge v3.50 places a BUY limit at entry + the live spread (it fills
@@ -3027,6 +3029,12 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
                 if limitCancelRunOn { body["limitRunaway"] = (min(max(limitCancelRunUSD, 0.5), 50) * 100).rounded() / 100 }
                 if limitCancelOppOn { body["limitCancelOpp"] = 1 }
                 body["limitExpiryMin"] = min(max(limitExpiryMin, 1), 1440)
+                if forcedLimit {                                           // 4.14.0: the method's own limit settings, not the card's
+                    body["limitOffset"] = 0
+                    body.removeValue(forKey: "limitCancelOpp")
+                    if let e = extras["limitExpiryOverride"] as? Int { body["limitExpiryMin"] = e }
+                    if let r = extras["limitRunawayOverride"] as? Double { body["limitRunaway"] = r } else { body.removeValue(forKey: "limitRunaway") }
+                }
             }
             let limitNote = entryType == "LIMIT" ? " LIMIT" : ""
             let ts = Int(now)

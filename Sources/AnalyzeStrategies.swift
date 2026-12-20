@@ -25,13 +25,14 @@ enum AnalyzeStrategy: String, CaseIterable, Identifiable {
     case flagBreakout                                                         // 4.9.0 Bull / bear flag breakout (Analyze + Analyze Trade only, tag FL)
     case donchian96                                                           // 4.9.0 Donchian 96 breakout (Analyze + Analyze Trade only, tag DN)
     case amdFvg                                                               // 4.12.0 AMD + iFVG (same rules as the EA's tag F, bridge v3.57)
+    case breakRetest, trend4hEma, londonORB, nyORB, fvgCE, triangleBO         // 4.14.0 the six backtest-report winners (Analyze + Analyze Trade only)
     case ssD1H1, ssM30, ssD1M15, ssPSAR, ssST                                 // 3.2.38: structure / trend strategies (tags 1-5)
     case goldRSniper, goldRBreakout                                           // 3.2.39: the EA's Gold strategy R (tag R), app-side port
     case watchFade, watchTokyo, watchStretch                                  // 3.2.40: WATCH-ONLY setups (tags W1 W2 W3): shown here, never traded
     // 3.2.39: only the kept strategies are analyzed / listed (removed cases stay for old saved data).
     static var allCases: [AnalyzeStrategy] {
         [.scalp, .smallTrend, .breakout, .aiWatcher, .volumeSpike, .momentum, .simpleBreakout, .ema9,
-         .trendMove, .donchian96, .flagBreakout, .amdFvg, .hlLh, .asiaSweep, .insideBar, .engulfing, .orderBlock, .stretch, .srBounce, .trendEMA, .rsiFade, .pullScalp, .momThrust,
+         .trendMove, .donchian96, .flagBreakout, .amdFvg, .breakRetest, .trend4hEma, .londonORB, .nyORB, .fvgCE, .triangleBO, .hlLh, .asiaSweep, .insideBar, .engulfing, .orderBlock, .stretch, .srBounce, .trendEMA, .rsiFade, .pullScalp, .momThrust,
          .ssD1H1, .ssD1M15, .ssPSAR, .ssST, .goldRSniper, .goldRBreakout, .watchFade, .watchTokyo, .watchStretch]
     }
 
@@ -40,6 +41,24 @@ enum AnalyzeStrategy: String, CaseIterable, Identifiable {
     var chipName: String { watch?.name ?? title }
 
     /// 3.2.40: the watch-only setup behind this strategy (nil for every trading strategy).
+    /// Analyze-only methods with no in-app backtest: no backtest gate, signal on the trigger candle.
+    var noBacktestGate: Bool { [.donchian96, .flagBreakout, .amdFvg, .breakRetest, .trend4hEma, .londonORB, .nyORB, .fvgCE, .triangleBO].contains(self) }
+    /// Order tag for Analyze Trade orders of the Analyze-only methods (nil = the backtest method's tag).
+    var analyzeTag: String? {
+        switch self {
+        case .donchian96: return "DN"
+        case .flagBreakout: return "FL"
+        case .amdFvg: return "F"
+        case .breakRetest: return "BR"
+        case .trend4hEma: return "TE"
+        case .londonORB: return "LO"
+        case .nyORB: return "NO"
+        case .fvgCE: return "CE"
+        case .triangleBO: return "TR"
+        default: return nil
+        }
+    }
+
     var watch: WatchSetup? {
         switch self {
         case .watchFade: return .fade
@@ -102,6 +121,12 @@ enum AnalyzeStrategy: String, CaseIterable, Identifiable {
         case .donchian96: return "Donchian 96 Breakout"
         case .flagBreakout: return "Flag Breakout (bull / bear flag)"
         case .amdFvg: return "AMD + iFVG"
+        case .breakRetest: return "Break & Retest (swing level)"
+        case .trend4hEma: return "4H Trend + EMA 9/21 Cross"
+        case .londonORB: return "London Open Range Breakout"
+        case .nyORB: return "NY Opening Range Breakout"
+        case .fvgCE: return "FVG 50% (CE) + 4H Trend"
+        case .triangleBO: return "Triangle / Pennant Breakout"
         case .watchFade, .watchTokyo, .watchStretch: return watch?.title ?? rawValue
         }
     }
@@ -151,6 +176,8 @@ enum AnalyzeStrategy: String, CaseIterable, Identifiable {
         case .donchian96: return [60]
         case .flagBreakout: return [30]
         case .amdFvg: return [15]
+        case .breakRetest, .trend4hEma: return [60]
+        case .londonORB, .nyORB, .fvgCE, .triangleBO: return [15]
         case .watchFade, .watchTokyo, .watchStretch: return AnalyzeTF.all     // same signals on every timeframe
         default: return [5]
         }
@@ -463,7 +490,8 @@ enum AnalyzeCalc {
                     if c.side != 0, c.entry > 0, c.sl > 0, c.tp > 0 {
                         var t = PendingTrigger(side: c.side, barOpen: series[idx].time.timeIntervalSince1970, close: series[idx].close,
                                                riskDist: abs(c.entry - c.sl), tpDist: abs(c.tp - c.entry), kind: "follow", note: c.reason)
-                        if st == .donchian96 || st == .flagBreakout || st == .amdFvg { t.kind = "instant" }            // 4.9.0: entry on the breakout candle (as tested)
+                        if st.noBacktestGate { t.kind = "instant" }            // 4.9.0: entry on the breakout candle (as tested)
+                        if st == .fvgCE { t.kind = "limit"; t.close = c.entry }  // 4.14.0: limit at the middle of the gap (as tested)
                         if st == .breakout, idx >= 21 {                        // the broken Donchian level
                             let prev = series[(idx - 20)..<idx]
                             t.kind = "hold"
@@ -486,7 +514,7 @@ enum AnalyzeCalc {
         // 3.2.37: remember (for the results log) that an active confirmed setup was "Blocked by backtest" in Analyze
         if var ms = mem.setup, ms.active, ms.blocked != true {
             let m = st.btMethod
-            if st != .donchian96 && st != .flagBreakout && st != .amdFvg && (!AnalyzeCalc.backtestVerdict(m, tf: tf, settings: s, now: now).allowed || AnalyzeCalc.backtestRed(m, tf: tf, settings: s)) {
+            if !st.noBacktestGate && (!AnalyzeCalc.backtestVerdict(m, tf: tf, settings: s, now: now).allowed || AnalyzeCalc.backtestRed(m, tf: tf, settings: s)) {
                 ms.blocked = true
                 mem.setup = ms
             }
@@ -747,10 +775,10 @@ enum AnalyzeCalc {
                 r.barsAgo = k
                 let m = st.btMethod
                 let v = backtestVerdict(m, tf: tf, settings: s, now: now)
-                r.statsLine = (st == .donchian96 || st == .flagBreakout || st == .amdFvg) ? nil : backtestLine(m, tf: tf, settings: s)
+                r.statsLine = st.noBacktestGate ? nil : backtestLine(m, tf: tf, settings: s)
                 // 3.2.36: a red backtest (PF < 1.0, net <= 0 or < 10 trades) is "Blocked by backtest" in Analyze whatever the trade switch
                 // says: Analyze is view-only and must not show a tradeable-looking card for a strategy that is losing
-                if st != .donchian96 && st != .flagBreakout && st != .amdFvg && (!v.allowed || backtestRed(m, tf: tf, settings: s)) {   // 4.9.0: Donchian 96 has no backtest gate
+                if !st.noBacktestGate && (!v.allowed || backtestRed(m, tf: tf, settings: s)) {   // 4.9.0: Donchian 96 has no backtest gate
                     r.held = heldText(v.allowed ? "red" : v.reason)
                     r.heldSide = rs.side
                     r.state = rs.side; r.entry = rs.entry; r.sl = rs.sl; r.tp = rs.tp; r.confidence = rs.confidence      // 3.2.40: still drawn, marked NOT TRADING
@@ -814,6 +842,12 @@ enum AnalyzeCalc {
         case .donchian96: return donchian96(m.series(tf), tf: tf)
         case .flagBreakout: return flagBreakout(m.series(tf), tf: tf, h4: m.series(240))
         case .amdFvg: return amdFvg(m.series(tf), tf: tf, h1: m.series(60), m15: m.series(15))
+        case .breakRetest: return Top6.breakRetest(m.series(tf), tf: tf)
+        case .trend4hEma: return Top6.trend4hEma(m.series(tf), tf: tf, h4: m.series(240))
+        case .londonORB: return Top6.londonORB(m.series(tf), tf: tf)
+        case .nyORB: return Top6.nyORB(m.series(tf), tf: tf)
+        case .fvgCE: return Top6.fvgCE(m.series(tf), tf: tf, h4: m.series(240))
+        case .triangleBO: return Top6.triangle(m.series(tf), tf: tf)
         default:
             if let n = st.newStrategy { return newStrategy(n, m.series(tf), tf: tf) }
             guard let p = st.pro else { return .wait("No setup") }

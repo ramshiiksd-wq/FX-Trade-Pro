@@ -90,8 +90,12 @@ extension RealtimeGoldEngine {
                                             status: "BLOCKED", reason: why)
                 continue
             }
-            let ok = await executeMT5Trade(direction: side, entry: live > 0 ? live : s.entry, sl: s.sl, tp: s.tp,
-                                           timeframe: AnalyzeTF.label(s.tf), strategyTag: s.st == .donchian96 ? "DN" : (s.st == .flagBreakout ? "FL" : (s.st == .amdFvg ? "F" : s.st.btMethod.tag)), direct: true)
+            // 4.14.0: FVG 50% is a LIMIT order at the middle of the gap (4 h expiry, cancelled when price runs 3 ATR away), as tested
+            let isLimit = s.st == .fvgCE
+            let extras: [String: Any] = isLimit ? ["limitEntry": 1, "limitExpiryOverride": 240,
+                                                    "limitRunawayOverride": (min(max(abs(s.entry - s.sl) * 3 / 1.5, 2), 50) * 100).rounded() / 100] : [:]
+            let ok = await executeMT5Trade(direction: side, entry: isLimit ? s.entry : (live > 0 ? live : s.entry), sl: s.sl, tp: s.tp,
+                                           timeframe: AnalyzeTF.label(s.tf), strategyTag: s.st.analyzeTag ?? s.st.btMethod.tag, extras: extras, direct: true)
             // 4.9.0 Signal log: every Analyze Trade order, SENT or BLOCKED with why (Auto Trade OFF, MT5, invalid SL/TP, ...); TP / SL followed
             SignalJournal.shared.record(source: "Analyze Trade", method: s.st.title, tf: tfl, side: side, entry: live > 0 ? live : s.entry, sl: s.sl, tp: s.tp,
                                         status: ok ? "SENT" : "BLOCKED", reason: ok ? "order sent to MT5" : lastOrderAttempt)

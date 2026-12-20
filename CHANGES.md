@@ -4,6 +4,15 @@
 
 
 
+
+## 4.14.0: the six backtest-report winners in the Analyze tab
+- New Analyze strategies (rows in the Analyze Trade grid, every timeframe its own ON / OFF, default OFF, no backtest gate):
+  Break & Retest (1H), 4H Trend + EMA 9/21 Cross (1H), London Open Range Breakout (15M), NY Opening Range Breakout (15M),
+  FVG 50% (CE) + 4H Trend (15M, LIMIT order at the gap middle, 4 h expiry), Triangle / Pennant Breakout (15M).
+  Rules = research/backtest-2026-12-20 (report 2026-12-20: PF 1.25-1.41, 150+ trades each, profitable in both halves).
+- Order tags BR / TE / LO / NO / CE / TR (Analyze Trade orders, the EA's caps and hours are not applied to them).
+- Confirmation kind "limit": the setup's entry is the limit price, not the candle close.
+
 ## 4.13.0 / Bridge v3.59: AMD + iFVG trend filter timeframe
 - Card: Trend filter switch + picker **1H / 15M / 15M + 1H** (EMA 50 vs 200; "15M + 1H" = both must agree). EA input InpAfTrendTf.
   The Analyze tab uses the same choice.

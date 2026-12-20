@@ -94,12 +94,13 @@ enum Confirmation {
             let cool = mem.lastTrigger > 0 && (open - mem.lastTrigger) / barSec < Double(max(0, cooldownBars)) - 0.001
             if !cool && !SetupLock.blocks(mem.setup, bars: bars, barOpen: open) {
                 mem.lastTrigger = open
-                if t.kind == "instant" {
+                if t.kind == "instant" || t.kind == "limit" {
                     // 4.0.0 Backtest Picks: no confirmation candle. The signal is issued on the trigger candle itself (entry = its close),
                     // exactly like the backtest; still one setup at a time until its SL / TP / expiry (SetupLock).
-                    let sl = ((c.close - Double(t.side) * t.riskDist) * 100).rounded() / 100
-                    let tp = ((c.close + Double(t.side) * t.tpDist) * 100).rounded() / 100
-                    let sig = LockSignal(side: t.side, entry: c.close, sl: sl, tp: tp, reason: t.note)
+                    let e0 = t.kind == "limit" ? t.close : c.close        // 4.14.0 "limit": the entry is the limit price, not the close
+                    let sl = ((e0 - Double(t.side) * t.riskDist) * 100).rounded() / 100
+                    let tp = ((e0 + Double(t.side) * t.tpDist) * 100).rounded() / 100
+                    let sig = LockSignal(side: t.side, entry: e0, sl: sl, tp: tp, reason: t.note)
                     mem.setup = SetupLock.make(key: key, sig: sig, bar: c, barSec: barSec, expirySec: expirySec)
                     issued = sig
                 } else {
