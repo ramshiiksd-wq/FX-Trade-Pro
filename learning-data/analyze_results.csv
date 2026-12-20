@@ -1,4 +1,9 @@
 Ended (Dubai),Method,Timeframe,Result,Side,Price move $
+2026-12-19 01:55:00,"S/R Bounce Scalp",5M,TP,BUY,7.42
+2026-12-19 01:55:00,"Pullback Scalp",5M,SL,SELL,-4.91
+2026-12-19 01:35:00,"Higher-Low / Lower-High",5M,SL,SELL,-4.63
+2026-12-19 01:35:00,"Engulfing Candle",5M,SL,SELL,-2.85
+2026-12-19 01:30:00,"Inside-Bar Breakout",5M,SL,SELL,-2.41
 2026-12-19 00:14:50,"Higher-Low / Lower-High",5M,SL,SELL,-3.47
 2026-12-18 23:30:00,"Scalping",30M,Expired,SELL,-0.27
 2026-12-18 23:15:00,"Order Block (BSL / SSL)",5M,SL,BUY,-3.80
