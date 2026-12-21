@@ -1,4 +1,39 @@
 Ended (Dubai),Method,Timeframe,Result,Side,Price move $
+2026-12-21 15:10:00,"Engulfing Candle",5M,SL,SELL,-2.68
+2026-12-21 15:03:24,"Inside-Bar Breakout",5M,SL,SELL,-2.95
+2026-12-21 14:46:36,"S/R Bounce Scalp",15M,SL,BUY,-3.53
+2026-12-21 14:30:00,"Higher-Low / Lower-High",5M,SL,BUY,-2.56
+2026-12-21 14:16:45,"FVG 50% (CE) + 4H Trend",5M,TP,SELL,4.51
+2026-12-21 14:10:00,"Pullback Scalp",5M,SL,BUY,-4.86
+2026-12-21 13:49:54,"Break & Retest (swing level)",15M,SL,SELL,-6.03
+2026-12-21 13:43:45,"Higher-Low / Lower-High",5M,SL,SELL,-5.38
+2026-12-21 13:43:00,"Engulfing Candle",5M,SL,SELL,-4.91
+2026-12-21 13:43:00,"Pullback Scalp",5M,SL,SELL,-4.97
+2026-12-21 13:40:00,"Simple Breakout",5M,SL,SELL,-5.02
+2026-12-21 13:32:57,"Engulfing Candle",15M,SL,SELL,-2.34
+2026-12-21 13:32:57,"EA Watcher 24/7",5M,SL,SELL,-3.91
+2026-12-21 13:00:06,"EA Watcher 24/7",5M,SL,SELL,-4.27
+2026-12-21 12:28:00,"Inside-Bar Breakout",5M,TP,SELL,14.58
+2026-12-21 12:27:51,"Pullback Scalp",5M,TP,SELL,9.21
+2026-12-21 12:27:42,"Engulfing Candle",15M,TP,SELL,7.95
+2026-12-21 12:20:22,"Higher-Low / Lower-High",5M,TP,SELL,7.79
+2026-12-21 12:15:00,"FVG 50% (CE) + 4H Trend",5M,TP,SELL,4.98
+2026-12-21 12:02:48,"Break & Retest (swing level)",15M,TP,SELL,18.62
+2026-12-21 12:02:30,"4H Trend + EMA 9/21 Cross",5M,TP,SELL,11.09
+2026-12-21 12:02:30,"EA Watcher 24/7",5M,TP,SELL,6.33
+2026-12-21 12:02:30,"Engulfing Candle",5M,TP,SELL,4.87
+2026-12-21 12:00:00,"Higher-Low / Lower-High",1H,SL,BUY,-12.82
+2026-12-21 11:30:24,"EA Watcher 24/7",5M,SL,SELL,-4.22
+2026-12-21 11:20:00,"Scalping",5M,Expired,SELL,21.30
+2026-12-21 11:14:57,"Pullback Scalp",5M,TP,SELL,10.62
+2026-12-21 11:00:00,"FVG 50% (CE) + 4H Trend",5M,TP,SELL,4.82
+2026-12-21 11:00:00,"Higher-Low / Lower-High",5M,SL,BUY,-11.01
+2026-12-21 11:00:00,"Engulfing Candle",5M,TP,SELL,4.00
+2026-12-21 10:45:00,"EMA 9 Cross",5M,SL,BUY,-9.09
+2026-12-21 10:15:00,"FVG 50% (CE) + 4H Trend",5M,SL,SELL,-2.37
+2026-12-21 09:33:42,"Trend EMA 50/100",5M,SL,BUY,-9.31
+2026-12-21 09:30:00,"Break & Retest (swing level)",5M,SL,BUY,-3.36
+2026-12-21 09:30:00,"Pullback Scalp",5M,SL,BUY,-5.35
 2026-12-21 08:50:56,"Scalping",15M,SL,SELL,-14.00
 2026-12-21 08:44:56,"Pullback Scalp",15M,SL,SELL,-11.22
 2026-12-21 08:43:52,"S/R Bounce Scalp",15M,TP,BUY,13.67
@@ -23,6 +58,7 @@ Ended (Dubai),Method,Timeframe,Result,Side,Price move $
 2026-12-21 07:30:00,"Morning · Morning Fade 3h",5M,TIME,SELL,36.66
 2026-12-21 07:19:45,"S/R Bounce Scalp",5M,SL,BUY,-3.47
 2026-12-21 07:19:45,"S/R Bounce Scalp",15M,SL,BUY,-5.88
+2026-12-21 06:45:00,"FVG 50% (CE) + 4H Trend",15M,TP,SELL,11.72
 2026-12-21 06:40:00,"FVG 50% (CE) + 4H Trend",5M,TP,SELL,6.40
 2026-12-21 06:38:46,"EA Watcher 24/7",5M,TP,SELL,9.89
 2026-12-21 06:36:40,"FVG 50% (CE) + 4H Trend",5M,TP,SELL,6.60
