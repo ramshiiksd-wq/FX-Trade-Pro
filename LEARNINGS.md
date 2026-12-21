@@ -4,6 +4,7 @@ Read this first on every run. Add dated findings at the top of the right section
 A finding needs evidence (counts, TP %, dates). Nothing here changes the app by itself: code changes are proposed, the owner approves.
 
 ## Market behaviour (XAUUSD, Dubai time)
+- 2026-12-21 (Mon): open ~3661-3667, early pop to ~3687 (03-08h), then steady fall to ~3617-3621 by 21:15 Dubai (4th down day of 5). Drivers: strong USD, Fed hike bets (Jan hike priced ~85% on Dec 14). Tue Dec 22 quiet (UK GDP 11:00 Dubai); Wed Dec 23 US PCE + GDP final + durables ~17:30 Dubai = main risk; Dec 24 early close, Dec 25 closed.
 - 2026-12-20 (Sun): market closed. Week ahead: Mon Dec 21 quiet (open ~03:00 Dubai, thin holiday trade); Tue Dec 23 US PCE + GDP ~17:30 Dubai = main risk; Dec 24 early close, Dec 25 closed.
 - 2026-12-19 (Sat): market closed. No new app data since last run (signals last 18 Dec 21:30, trades 19:05) -> no new method numbers. Next week: Mon open ~03:00 Dubai, thin pre-Christmas trade; Tue Dec 23 US PCE + GDP ~17:30 Dubai = main risk; Dec 25 closed.
 - 2026-12-18 (Fri, BoJ day): gold fell again ~3714 (00h) -> ~3628 (19h), small bounce ~3646 by 21:30. Weekend next; Tue Dec 23 US PCE + GDP (~17:30 Dubai) is next big risk.
@@ -12,6 +13,14 @@ A finding needs evidence (counts, TP %, dates). Nothing here changes the app by 
 - 2026-12-15: gold weak, ~3780 (Dec 10) -> ~3690-3705 (Dec 15, US PPI day). Fed hiked Dec 9 (4.00-4.25%). Central-bank week: BoE/ECB Thu, BoJ Fri.
 
 ## Method results (from learning-data/signals.csv, trades.csv, analyze_results.csv)
+- 2026-12-21 day (02:00-21:28 Dubai), Analyze 279 TP/SL: 114 TP (41%), net +$328. By TF: 5M 72/169 +$265, 15M 30/65 +$241, 30M 9/29 -$61, 1H 3/15 -$93, 4H 0/1 -$24.
+  Down day again: SELL 86/173 +$708, BUY 28/106 -$380 (4th day in 5: day-trend side wins). Hours 02-08h 43/128 -$406 (early pop then drop), 09-14h 16/49 -$36, 15-23h 55/102 +$770.
+  signals.csv: not blocked 72/131 +$631 vs blocked by backtest 19/57 -$70 (block helped; 3 of last 4 days).
+  Best n>=3: Pullback Scalp 15M 5/7 +$80, Momentum Thrust 5M 5/8 +$77, FVG 50% CE+4H 5M 11/13 +$60 / 15M 5/6 +$55, 4H Trend+EMA9/21 5M 4/5 +$40.
+  Worst: $30-$50 5M 0/3 -$60, EA Watcher 30M 0/3 -$37, HL/LH 5M 3/14 -$31 (1H 0/3 -$26), Simple Breakout 5M 2/10 -$27 (owner demo test: weak).
+  ON 3 methods (Analyze): Flag 30M 1 TP +$31.7 (18:25); $30-$50 1H / Donchian 1H none. Analyze Trade SENT 16 orders 08:00-19:00, ALL SELL, now many methods on
+  15M/30M (Break & Retest x6, FVG CE x3, London ORB x2, Flag x2, 4H+EMA9/21, Triangle, $30-$50 15M) -> owner seems to have changed the ON list (not the Dec 17 setup). 2 blocked 07:04 (Auto Trade OFF).
+  trades.csv today: MANUAL 48 trades 34 wins +$40.2; EA small.
 - 2026-12-20 run: new rows only Fri 18 Dec 21:42 -> Sat 02:00 (last close of the week). Analyze 15 TP/SL: 3 TP, net -$83. 5M 3/11 -$5.8, 15M 0/1 -$20.9, 30M 0/1 -$12.4, 1H 0/2 -$44.
   SELL 0/9 -$95.6, BUY 3/6 +$12.5 (late-Friday bounce: sells into the drop end lost). signals.csv: 8 Analyze 5M signals, 1 TP (S/R Bounce BUY +$7.4); no ON-method signal, no SENT order. No new idea tested (weekend).
 - 2026-12-18 day (02:00-21:42 Dubai), Analyze 149 TP/SL: 40 TP (27%), net -$331. By TF: 5M 22/92 -$139, 15M 10/32 -$52, 30M 6/15 -$33, 1H 2/9 -$57, 4H 0/1 -$51.
@@ -45,6 +54,7 @@ A finding needs evidence (counts, TP %, dates). Nothing here changes the app by 
   trades.csv since Dec 8: MANUAL 305 trades +$184.5 net; LEVEL SCALPER 34 trades -$2.44 (11 wins); LEVEL BOUNCE 3 -$11.39.
 
 ## New method ideas (tested / pending / rejected)
+- 2026-12-21: no new idea tested this run. Candidate for next run: FVG 50% CE + 4H trend (16/19 TP live today) -> backtest on XM M5 with OOS split.
 - 2026-12-17 TESTED owner's "big red after green at top" (and mirror) on M5, entry at close, fixed TP $3/4/5 x SL $2/3/4/5, spread incl:
   2668 signals (~4/day), ALL 12 combos lose in train AND test (net -$1045 to -$1531 price move; TP5/SL2 wins 22%, TP3/SL5 57%). Sell and buy both lose.
   Rally-pause-break version: 5M works 51% sell / 46% buy at 1:1, 15M 46%. REJECT. Small $2 SL = spread is 20% of risk. Owner sees it on M1 too.
@@ -107,6 +117,7 @@ A finding needs evidence (counts, TP %, dates). Nothing here changes the app by 
   (19-20h alone was +$146 OOS). Hour filter does not hold out-of-sample. Live 19h losses likely news/US-open, not a stable hour edge.
 
 ## Proposed changes waiting for the owner
+- 2026-12-21: (a) Still open: SENT rows stay OPEN in signals.csv -> app should log real result. (b) Owner: confirm which methods are now ON in Analyze Trade (16 SELL orders on 15M/30M today, not only the 3 from Dec 17) so runs can score the right list.
 - 2026-12-18: (a) Analyze Trade SENT rows stay OPEN forever in signals.csv -> app should write the real result (TP/SL/close $) so runs can score real orders.
   (b) Flag 30M SELL 12:30 not sent = owner had Analyze Trade OFF on 18 Dec because of too many SL (owner said). Running table: 18 Dec 5M -$139, 15M -$52, 30M -$33,
   1H -$57, 4H -$51; ON methods (Analyze) +$32 (Flag 30M). S/R Bounce 5M: 0/25 over Dec 16-18, keep OFF.
