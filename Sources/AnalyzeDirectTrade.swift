@@ -94,14 +94,20 @@ extension RealtimeGoldEngine {
             }
             // 4.14.0: FVG 50% is a LIMIT order at the middle of the gap (4 h expiry, cancelled when price runs 3 ATR away), as tested
             let isLimit = s.st == .fvgCE
-            let extras: [String: Any] = isLimit ? ["limitEntry": 1, "limitExpiryOverride": 240,
-                                                    "limitRunawayOverride": (min(max(abs(s.entry - s.sl) / (s.wide ? WideSL.slFactor : 1) * 3 / 1.5, 2), 50) * 100).rounded() / 100] : [:]
+            let ownRisk: Double = abs(s.entry - s.sl) / (s.wide ? WideSL.slFactor : 1.0)      // 4.17.0: the method's own stop distance
+            let runaway: Double = (min(max(ownRisk * 2.0, 2.0), 50.0) * 100.0).rounded() / 100.0
+            var extras: [String: Any] = [:]
+            if isLimit { extras = ["limitEntry": 1, "limitExpiryOverride": 240, "limitRunawayOverride": runaway] }
             let ok = await executeMT5Trade(direction: side, entry: isLimit ? s.entry : (live > 0 ? live : s.entry), sl: s.sl, tp: s.tp,
                                            timeframe: AnalyzeTF.label(s.tf), strategyTag: s.st.analyzeTag ?? s.st.btMethod.tag, extras: extras, direct: true)
+            var sentText: String = isLimit ? "LIMIT order sent to MT5" : "order sent to MT5"
+            if s.wide { sentText += " · Wide SL / TP" }
             // 4.9.0 Signal log: every Analyze Trade order, SENT or BLOCKED with why (Auto Trade OFF, MT5, invalid SL/TP, ...); TP / SL followed
             SignalJournal.shared.record(source: "Analyze Trade", method: s.st.title, tf: tfl, side: side, entry: isLimit ? s.entry : (live > 0 ? live : s.entry), sl: s.sl, tp: s.tp,
-                                        status: ok ? "SENT" : "BLOCKED", reason: ok ? (isLimit ? "LIMIT order sent to MT5" : "order sent to MT5") + (s.wide ? " · Wide SL / TP" : "") : lastOrderAttempt)
-            AnalyzeTrade.note("\(name) " + (ok ? "SENT\(s.wide ? " WIDE" : "") · SL \(String(format: "%.2f", s.sl)) TP \(String(format: "%.2f", s.tp))" : "NOT sent: " + lastOrderAttempt))
+                                        status: ok ? "SENT" : "BLOCKED", reason: ok ? sentText : lastOrderAttempt)
+            let levels: String = String(format: "SL %.2f TP %.2f", s.sl, s.tp)
+            let noteText: String = ok ? (s.wide ? "SENT WIDE · " : "SENT · ") + levels : "NOT sent: " + lastOrderAttempt
+            AnalyzeTrade.note("\(name) " + noteText)
         }
         objectWillChange.send()
     }
@@ -138,10 +144,26 @@ struct AnalyzeTradeCard: View {
     @State private var tick = 0
     @State private var showMethods = true
 
+    private func wideToggle(_ wide: Bool, _ lossText: String) -> some View {
+        Toggle(isOn: Binding(get: { AnalyzeTrade.wide }, set: { AnalyzeTrade.wide = $0; tick += 1 })) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Wide SL / TP \(wide ? "ON" : "OFF")").font(.caption.bold()).foregroundColor(wide ? .green : .white)
+                Text("ON = SL 2x wider, TP 3x that SL, for every new Analyze signal: chart box, MT5 order and results. Open trades keep their SL and TP. About 3 of 10 trades win. Not for AMD + iFVG, Gold R, structure / trend and morning setups; the Signals tab is unchanged.")
+                    .font(.caption2).foregroundColor(Theme.muted)
+                Text(lossText).font(.caption2.bold()).foregroundColor(.yellow)
+                if wide && AutoPick.on {
+                    Text("Auto Pick gets no new results while Wide is ON (its methods trade the normal SL / TP).").font(.caption2).foregroundColor(.orange)
+                }
+            }
+        }.tint(.green)
+    }
+
     var body: some View {
         let wide = AnalyzeTrade.wide
         let statsN = AnalyzeTPStats.shared.stats(days: 14), statsW = wide ? AnalyzeTPStats.shared.stats(days: 14, wide: true) : [:]
-        let perMove = engine.mt5LotSize * engine.usdPerMovePerLot(for: engine.mt5Symbol)      // $ in the account per $1 gold move
+        let perMove: Double = engine.mt5LotSize * engine.usdPerMovePerLot(for: engine.mt5Symbol)      // $ in the account per $1 gold move
+        let lossText: String = String(format: "Loss per SL at your %.2f lot: typical about $%.2f normal, $%.2f wide. Some 1H trades: $%.2f normal, $%.2f wide.",
+                                      engine.mt5LotSize, 9.0 * perMove, 18.0 * perMove, 25.0 * perMove, 55.0 * perMove)
         return VStack(alignment: .leading, spacing: 8) {
             Toggle(isOn: Binding(get: { on }, set: { on = $0; AnalyzeTrade.on = $0; tick += 1
                 if AnalyzeTrade.only { Task { await engine.publishBridgeConfigIfNeeded(force: true) } }   // EA-side methods follow "only"
@@ -187,19 +209,7 @@ struct AnalyzeTradeCard: View {
                         .labelsHidden().fixedSize()
                 }
             }
-            Toggle(isOn: Binding(get: { AnalyzeTrade.wide }, set: { AnalyzeTrade.wide = $0; tick += 1 })) {      // 4.17.0
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Wide SL / TP \(wide ? "ON" : "OFF")").font(.caption.bold()).foregroundColor(wide ? .green : .white)
-                    Text("ON = SL 2x wider, TP 3x that SL, for every new Analyze signal: chart box, MT5 order and results. Open trades keep their SL and TP. About 3 of 10 trades win. Not for AMD + iFVG, Gold R, structure / trend and morning setups; the Signals tab is unchanged.")
-                        .font(.caption2).foregroundColor(Theme.muted)
-                    Text(String(format: "Loss per SL at your %.2f lot: typical about $%.2f normal, $%.2f wide. Some 1H trades: $%.2f normal, $%.2f wide.",
-                                engine.mt5LotSize, 9 * perMove, 18 * perMove, 25 * perMove, 55 * perMove))
-                        .font(.caption2.bold()).foregroundColor(.yellow)
-                    if wide && AutoPick.on {
-                        Text("Auto Pick gets no new results while Wide is ON (its methods trade the normal SL / TP).").font(.caption2).foregroundColor(.orange)
-                    }
-                }
-            }.tint(.green)
+            wideToggle(wide, lossText)      // 4.17.0
             Toggle(isOn: Binding(get: { TrendGuard.on }, set: { TrendGuard.on = $0; tick += 1 })) {      // 4.16.0
                 let s = TrendGuard.shared.current(now: Date().timeIntervalSince1970)
                 VStack(alignment: .leading, spacing: 2) {
