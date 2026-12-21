@@ -31,7 +31,9 @@ final class AnalyzeModel: ObservableObject {
             let hitSL = long ? lp <= r.sl : lp >= r.sl
             let hitTP = long ? lp >= r.tp : lp <= r.tp
             guard hitSL || hitTP, let t = r.signalTime else { continue }
-            let pnl = hitSL ? -abs(r.entry - r.sl) : abs(r.tp - r.entry)
+            // 4.16.0: a limit setup that is not filled yet has no result (the closed candles decide its fill)
+            if SetupLockStore.shared.get("\(r.strategy.rawValue)|\(r.tf)").setup?.limit == true { continue }
+            let pnl = (hitSL ? -abs(r.entry - r.sl) : abs(r.tp - r.entry)) - AnalyzeResultLog.spread
             found.append(AnalyzeLogEntry(id: "\(r.strategy.rawValue)|\(r.tf)|\(Int(t.timeIntervalSince1970))|\(r.state)", method: r.strategy.rawValue,
                                          title: r.strategy.title, tf: r.tf, scanTF: r.signalTF, side: r.state, entry: r.entry, sl: r.sl, tp: r.tp,
                                          signalOpen: t.timeIntervalSince1970, outcome: hitSL ? "SL" : "TP", pnl: (pnl * 100).rounded() / 100, endedAt: now,
@@ -49,6 +51,9 @@ final class AnalyzeModel: ObservableObject {
         status = "Loading candles…"
         let loaded = await engine.analyzeLoadCandlesMT5()   // 3.2.33: MT5 bars of your gold symbol first, old feed as fallback
         let settings = engine.analyzeSettingsSnapshot()
+        TrendGuard.shared.update(loaded.bars[240] ?? [], now: now)   // 4.16.0
+        MethodRules.shared.update(loaded.bars)
+        SetupLock.nearTPLock = engine.nearLockOn                     // 4.16.0
         // 3.2.36: holes in the recent XM bars (never analysed, never drawn across; the app re-requests the bars)
         var holeText: [Int: String] = [:]
         for (tf, b) in loaded.bars where loaded.sources[tf]?.hasPrefix("MT5") == true {
@@ -446,7 +451,7 @@ struct AnalyzeTab: View {
         }
         if let f = focusedResult, hidden.contains(f.strategy.rawValue), f.hasBox, f.state != 0 || showGhost { out.append(mk(f)) }
         if let e = pickedLog, e.tf == tfSafe {                                  // 3.2.37: a tapped results-log row
-            let col = e.outcome == "TP" ? "#26a69a" : (e.outcome == "SL" ? "#ef5350" : "#9e9e9e")
+            let col = ["TP", "LOCK"].contains(e.outcome) ? "#26a69a" : (e.outcome == "SL" ? "#ef5350" : "#9e9e9e")
             out.append(AnalyzeLWBox(id: "log", title: e.title, side: e.side, entry: e.entry, sl: e.sl, tp: e.tp, start: Int(e.signalOpen),
                                     ghost: false, color: col,
                                     label: "\(e.sideText) · \(e.title) · \(e.outcome == "Expired" ? "Expired" : (e.outcome == "Exit" ? "Exit" : e.outcome + " hit")) \(e.pnlText) · \(e.timeText)"))
@@ -491,10 +496,12 @@ struct AnalyzeTab: View {
                     header
                     tfChips
                     chartCard
+                    NewsSetupCard(engine: engine)      // 4.16.0: next high-impact news + its setup
                     AnalyzeTradeCard(engine: engine)   // 4.9.0: Analyze Trade 15M / 30M / 1H
                     AutoPickCard(engine: engine)   // 4.6.0: Auto Pick TP methods + Analyze results export
                     resultsLog
                     focusCard
+                    NewsFeedCard(limit: 5)             // 4.16.0: latest headlines
                     strategyList
                     summaryGrid
                     notes
@@ -927,7 +934,7 @@ struct AnalyzeTab: View {
 
     private var resultsLog: some View {
         let rows = logRows
-        let wins = rows.filter { $0.outcome == "TP" || ($0.outcome == "Exit" && $0.pnl > 0) }.count      // 3.2.38: Exit = flip / structure exit
+        let wins = rows.filter { ["TP", "LOCK"].contains($0.outcome) || ($0.outcome == "Exit" && $0.pnl > 0) }.count      // 3.2.38: Exit = flip / structure exit
         let losses = rows.filter { $0.outcome == "SL" || ($0.outcome == "Exit" && $0.pnl <= 0) }.count
         let expired = rows.filter { $0.outcome == "Expired" }.count
         let net = rows.reduce(0.0) { $0 + $1.pnl }
@@ -990,7 +997,7 @@ struct AnalyzeTab: View {
                     }
                     Spacer()
                 }
-                let shownRows = logOutcome == 1 ? rows.filter { $0.outcome == "TP" || ($0.outcome == "Exit" && $0.pnl > 0) }
+                let shownRows = logOutcome == 1 ? rows.filter { ["TP", "LOCK"].contains($0.outcome) || ($0.outcome == "Exit" && $0.pnl > 0) }
                               : (logOutcome == 2 ? rows.filter { $0.outcome == "SL" || ($0.outcome == "Exit" && $0.pnl <= 0) } : rows)
                 if shownRows.isEmpty {
                     Text(logOutcome == 1 ? "No TP on this day." : "No SL on this day.").font(.caption2).foregroundColor(Theme.muted)
@@ -1009,7 +1016,7 @@ struct AnalyzeTab: View {
                                 .frame(width: 30)
                                 .padding(.vertical, 3)
                                 .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                    .fill(e.outcome == "TP" ? AnalyzeStyle.long : (e.outcome == "SL" ? AnalyzeStyle.short : Color.gray)))
+                                    .fill(["TP", "LOCK"].contains(e.outcome) ? AnalyzeStyle.long : (e.outcome == "SL" ? AnalyzeStyle.short : Color.gray)))
                             VStack(alignment: .leading, spacing: 1) {
                                 HStack(spacing: 4) {
                                     Text(e.title).font(.caption2.bold()).foregroundColor(.white)

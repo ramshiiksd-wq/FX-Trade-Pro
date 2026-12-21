@@ -24,6 +24,7 @@
     const o = setup.status === 'TP hit' ? 'TP' : setup.status === 'SL hit' ? 'SL' : 'Expired';
     let pnl = o === 'TP' ? Math.abs(setup.tp - setup.entry) : o === 'SL' ? -Math.abs(setup.entry - setup.sl) : 0;
     if (o === 'Expired') pnl = setup.side * ((setup.exitPx || setup.entry) - setup.entry);
+    pnl -= 0.40;   // 4.16.0: spread, as a real trade pays
     AN.rows.push({ id, m, tf, o, pnl: Math.round(pnl * 100) / 100, t: setup.endedAt || now() });
   }
 
@@ -67,7 +68,7 @@
           if (r.status !== 'active') {
             const lastIn = win.filter((b) => b.t + tf * 60 <= r.expiresAt + 0.5).pop(); r.exitPx = lastIn ? lastIn.c : r.entry;
             const o = r.status === 'TP hit' ? 'TP' : r.status === 'SL hit' ? 'SL' : 'Expired';
-            const pnl = o === 'TP' ? Math.abs(r.tp - r.entry) : o === 'SL' ? -Math.abs(r.entry - r.sl) : r.side * (r.exitPx - r.entry);
+            const pnl = (o === 'TP' ? Math.abs(r.tp - r.entry) : o === 'SL' ? -Math.abs(r.entry - r.sl) : r.side * (r.exitPx - r.entry)) - 0.40;
             out.push({ id: 'fill|' + s.id + '|' + tf + '|' + r.signalOpen + '|' + r.side, m: s.id, tf, o, pnl: Math.round(pnl * 100) / 100, t: r.endedAt || now() });
             mem.setup.recorded = true;
           }

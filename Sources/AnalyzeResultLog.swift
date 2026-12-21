@@ -30,6 +30,8 @@ struct AnalyzeLogEntry: Codable, Identifiable, Equatable {
 }
 
 final class AnalyzeResultLog {
+    /// 4.16.0: every logged result pays the spread (XM GOLD median $0.40), as a real trade does. Before, results were $0.40 too good each.
+    static let spread = 0.40
     static let shared = AnalyzeResultLog()
     static let keep = 3000          // 4.9.0: was 50; now kept by trading day (last `keepDays` days, max 3000 rows)
     static let keepDays = 21
@@ -92,6 +94,7 @@ final class AnalyzeResultLog {
         switch s.status {
         case "SL hit": outcome = "SL"; pnl = -abs(s.entry - s.sl)
         case "TP hit": outcome = "TP"; pnl = abs(s.tp - s.entry)
+        case "profit lock": outcome = "LOCK"; pnl = SetupLock.lockAt * abs(s.tp - s.entry)     // 4.16.0 near miss of TP, closed in profit
         case "expired":
             outcome = "Expired"
             // unrealised result at the close of the last candle that closed by the expiry
@@ -99,6 +102,7 @@ final class AnalyzeResultLog {
             pnl = Double(s.side) * (px - s.entry)
         default: return nil
         }
+        pnl -= Self.spread
         let ended = s.endedAt ?? max(s.resumeOpen - s.barSec, s.signalOpen)
         return AnalyzeLogEntry(id: "\(st.rawValue)|\(tf)|\(Int(s.signalOpen))|\(s.side)", method: st.rawValue, title: st.title, tf: tf,
                                scanTF: scanTF, side: s.side, entry: s.entry, sl: s.sl, tp: s.tp, signalOpen: s.signalOpen,

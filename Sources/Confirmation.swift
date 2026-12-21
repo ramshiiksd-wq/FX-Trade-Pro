@@ -102,6 +102,11 @@ enum Confirmation {
                     let tp = ((e0 + Double(t.side) * t.tpDist) * 100).rounded() / 100
                     let sig = LockSignal(side: t.side, entry: e0, sl: sl, tp: tp, reason: t.note)
                     mem.setup = SetupLock.make(key: key, sig: sig, bar: c, barSec: barSec, expirySec: expirySec)
+                    if t.kind == "limit" {      // 4.16.0: same rules as the order: 4 h to fill, cancelled when price runs 2 x the stop distance away
+                        mem.setup?.limit = true
+                        mem.setup?.cancelPx = e0 + Double(t.side) * min(max(t.riskDist * 2, 2), 50)
+                        mem.setup?.fillBy = open + barSec + 4 * 3600
+                    }
                     issued = sig
                 } else {
                     mem.pending = t

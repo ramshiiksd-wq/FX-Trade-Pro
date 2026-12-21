@@ -760,7 +760,7 @@ enum AnalyzeCalc {
             var rs = SetupLock.resolve(l, bars: series)
             // 3.2.36: the live XM price already went through SL / TP but that candle has not closed yet: the setup is over for display
             // (the stored memory is resolved by the closed candle as before, which also frees the slot for a new setup)
-            if rs.active, live > 0 {
+            if rs.active, live > 0, rs.limit != true {      // 4.16.0: limit setups are decided by closed candles only
                 let hitSL = rs.side > 0 ? live <= rs.sl : live >= rs.sl
                 let hitTP = rs.side > 0 ? live >= rs.tp : live <= rs.tp
                 if hitSL || hitTP {

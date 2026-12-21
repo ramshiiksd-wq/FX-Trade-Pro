@@ -6,6 +6,30 @@
 
 
 
+## 4.16.0 (74) / Bridge v3.61: fewer bad SL, honest results, NEWS tab
+All methods were replayed (43,439 trades, XM M5, Jul 2025 - Nov 2026, spread included; older data to Apr 2026 / newest data May - Nov 2026).
+- **FVG 50% results fixed.** It is a limit order, but Analyze counted a TP even when price never came back to fill it.
+  Replay: 5M 68% -> 32% TP, 15M 73% -> 37% TP. Now "not filled" after 4 h or when price runs away. Old FVG 50% counts are cleared once.
+- **4H trend guard** (Analyze Trade card, default ON): orders on 5M-1H go out only with the 4H trend (last closed 4H candle vs EMA 50).
+  With it PF 1.27 / 1.11, against it 0.92 / 0.91. Not for 4H, Asia Sweep, Market Stretch, RSI Fade, structure, R, AMD, morning setups.
+- **One extra rule for 15 method + timeframe pairs** (shown under the method; follows the 4H trend guard switch). Kept only where it held in all three
+  test periods. Examples, SL before -> after: Breakout 30M 117 -> 55, Inside-Bar 1H 145 -> 79, Momentum Thrust 30M 133 -> 68, $30-$50 30M 156 -> 87.
+- EA Watcher and Flag Breakout tested on history: EA Watcher earns nothing on 5M-1H (PF 0.96-1.03 on the newest data); Flag 15M / 30M are GOOD.
+- **Test grade on every Analyze Trade button** (GOOD / WEAK / LOSES) and one button that switches ON only the GOOD ones.
+- **Near-TP profit lock** (default ON, EA + Analyze results): at 90% of the way to TP the SL moves to +50% of the target. Result "LOCK".
+  Net almost unchanged (46,291 -> 45,598); moving the TP $1-$3 closer earned less.
+- **Break-even default +1.5R** (was +1R, which cost 25% of the tested net). A value you set yourself is kept.
+- Analyze results now pay the spread ($0.40 each), in the Windows app too.
+- SENT orders get their real TP / SL in the signal log (from closed candles). The EA keeps the two-letter tags (BR TE LO NO CE TR DN FL):
+  before, those trades were logged as MANUAL / no tag.
+- **NEWS tab + card in Analyze** (default OFF, demo only): NFP, CPI, FOMC, PCE dates, countdown, what can happen, two-sided order setup.
+  The EA (tag NW) places BUY STOP / SELL STOP 5 s before the release, checks every 10 ms, removes the other side on a fill,
+  unfilled orders after 15 min, open trades after 4 h. Test ($5 away, SL $8, 2R, $3 cost): NFP PF 4.73 (15), CPI 1.97 (16), FOMC 0.51 (10, OFF).
+- **World news feed** (News tab and Analyze): FXStreet + Federal Reserve headlines by topic (Trump, Fed, tariff, war, US data, dollar, oil, gold)
+  with a simple "often up / often down" label. For reading only: headlines never open or stop a trade.
+- AMD + iFVG and break-even switches reach the EA at once (before: up to 20 minutes).
+- Not compiled in Xcode or MetaEditor here. Tests: tests/guards, tests/news (EA block against a simulated broker).
+
 ## 4.15.0 / Bridge v3.60: break-even at +1R for app + Analyze trades
 - Analyze Trade card: **Break-even at +1R** (default ON, 0.5-3R). The EA moves the SL to entry + $0.30 once a trade is that many R
   in profit (R = its own stop distance), every 0.5 s, phone asleep or not. Covers every EA-magic position except Level Scalper (P),

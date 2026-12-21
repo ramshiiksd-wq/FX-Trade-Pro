@@ -24,6 +24,11 @@ final class AnalyzeTPStats {
 
     init() {
         if let d = UserDefaults.standard.data(forKey: key), let a = try? JSONDecoder().decode([TPStatRow].self, from: d) { rows = a }
+        if !UserDefaults.standard.bool(forKey: "fvgce_stats_reset_416") {      // 4.16.0: old FVG 50% counts include TPs that were never filled
+            rows = rows.filter { $0.m != "fvgCE" }
+            if let d = try? JSONEncoder().encode(rows) { UserDefaults.standard.set(d, forKey: key) }
+            UserDefaults.standard.set(true, forKey: "fvgce_stats_reset_416")
+        }
     }
 
     /// 4.6.3: backtest seed rows (ids start with "bt|"); a fresh seed replaces the old one.

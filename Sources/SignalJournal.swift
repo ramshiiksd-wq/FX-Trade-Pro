@@ -79,13 +79,40 @@ final class SignalJournal {
         saveLocked()
     }
 
+    /// 4.16.0: closed M5 candles end the open rows too (SENT orders stayed OPEN when the price stream was off or the phone slept).
+    /// SL first when one candle spans both. A limit order that price never came back to = "Not filled".
+    func candles(_ m5: [GoldCandle], now: TimeInterval) {
+        guard let first = m5.first?.time.timeIntervalSince1970 else { return }
+        lock.lock(); defer { lock.unlock() }
+        var changed = false
+        for i in items.indices where items[i].result == "OPEN" && items[i].t >= first {
+            let r = items[i], buy = r.side == "BUY", isLimit = r.reason.contains("LIMIT")
+            var filled = !isLimit
+            for b in m5 {
+                let t = b.time.timeIntervalSince1970
+                guard t >= r.t, t + 300 <= now else { continue }
+                var fillBar = false
+                if !filled {
+                    if t > r.t + 4 * 3600 { items[i].result = "Not filled"; items[i].ended = t; changed = true; break }
+                    guard buy ? b.low <= r.entry : b.high >= r.entry else { continue }
+                    filled = true; fillBar = true
+                }
+                if buy ? b.low <= r.sl : b.high >= r.sl { items[i].result = "SL"; items[i].move = -abs(r.entry - r.sl) }
+                else if !fillBar, buy ? b.high >= r.tp : b.low <= r.tp { items[i].result = "TP"; items[i].move = abs(r.tp - r.entry) }
+                else { continue }
+                items[i].ended = t; changed = true; break
+            }
+        }
+        if changed { saveLocked(force: true) }
+    }
+
     /// Live price: ends open app signals at TP / SL (24 h = Expired).
     func price(_ px: Double) {
         guard px > 0 else { return }
         let now = Date().timeIntervalSince1970
         lock.lock(); defer { lock.unlock() }
         var changed = false
-        for i in items.indices where items[i].result == "OPEN" {
+        for i in items.indices where items[i].result == "OPEN" && !items[i].reason.contains("LIMIT") {
             let r = items[i]
             let buy = r.side == "BUY"
             if buy ? px >= r.tp : px <= r.tp { items[i].result = "TP"; items[i].move = abs(r.tp - r.entry) }
@@ -106,7 +133,7 @@ final class SignalJournal {
         var out = ["Signal time (Dubai),Source,Method,Timeframe,Side,Entry,SL,TP,Status,Why blocked / note,Result,Ended (Dubai),Price move $"]
         for r in all {
             out.append([TradeHistoryStore.dubai(r.t), r.source, q(r.method), r.tf, r.side, n(r.entry), n(r.sl), n(r.tp), q(r.status), q(r.reason),
-                        r.result, r.ended > 0 ? TradeHistoryStore.dubai(r.ended) : "", r.result == "OPEN" || r.result == "-" ? "" : String(format: "%.2f", r.move)]
+                        r.result, r.ended > 0 ? TradeHistoryStore.dubai(r.ended) : "", r.result == "OPEN" || r.result == "-" || r.result == "Not filled" ? "" : String(format: "%.2f", r.move)]
                 .joined(separator: ","))
         }
         return out.joined(separator: "\n") + "\n"

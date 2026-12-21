@@ -3,7 +3,7 @@
 //|                                  Copyright 2026, XAUGoldPro App  |
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, XAUGoldPro"
-#property version   "3.60"
+#property version   "3.61"
 #property strict
 
 #include <Trade\Trade.mqh>
@@ -126,7 +126,10 @@ input double   LimitMaxGap            = 0;       // Skip order if |XM price - ap
 // then a fast trailing stop (checked every 250 ms). Distances scale with the level timeframe's 24-bar average range (R).
 // Self-check: the EA paper-trades the same orders on live ticks and only trades for real while the last N paper trades have PF >= the minimum.
 input bool     InpBeAllOn             = true;    // v3.60 break-even for app + Analyze trades: SL to entry (+$0.30) once a trade is +InpBeAllR in profit
-input double   InpBeAllR              = 1.0;     // v3.60 trigger in R (R = the trade's own stop distance). The app's switch overrides both
+input double   InpBeAllR              = 1.5;     // v3.60 trigger in R (R = the trade's own stop distance). The app's switch overrides both
+input bool     InpNearLock            = true;    // v3.61 near-TP profit lock: at 90% of the way to TP the SL moves to +50% of the target (app switch overrides)
+input bool     InpNwEnabled           = false;   // v3.61 NEWS orders (tag NW) start state (default OFF; the app's News tab overrides)
+input bool     InpNwAllowLive         = false;   // v3.61 NEWS orders may trade a LIVE (real) account. Default OFF = demo only (safe)
 input bool     InpAfEnabled           = false;   // v3.57 AMD + iFVG (tag F, 15M, runs in the EA) start state (default OFF; app switch overrides)
 input double   InpAfRR                = 2.0;     // AMD + iFVG take profit in R (risk = entry to stop above / below the manipulation sweep)
 input double   InpAfMaxSL             = 20.0;    // AMD + iFVG: skip the setup when the stop would be wider than this ($)
@@ -269,7 +272,8 @@ bool     g_ordLimitCancelOpp = false;     // v3.52: delete it when the same meth
 // v3.49 Level Scalper (tag P) state (functions at the end of the file)
 bool     g_scOn = false;
 bool     g_beAllOn = true;          // v3.60 break-even at +g_beAllR for app / Analyze trades
-double   g_beAllR = 1.0;
+double   g_beAllR = 1.5;
+bool     g_nlOn = true;             // v3.61 near-TP profit lock
 // v3.57/3.58 AMD + iFVG (tag F) settings (declared here: HandleOrder / ScalpTick read g_afOnly)
 bool     g_afOn = false;
 double   g_afRR = 2.0, g_afMaxSL = 20.0, g_afLot = 0.0;
@@ -317,6 +321,10 @@ void     BtHistHandleRequest(string json);
 // v3.54 trade history export (defined at the end of the file)
 void     ThHandleRequest(string json);
 void     AfInitFromInputs();
+void     NwInit();                 // v3.61 NEWS orders
+void     NwApplyConfigFromJson(string json);
+void     NwTick();
+bool     NwHot();
 void     AfApplyConfigFromJson(string json);
 void     AfEvaluate();
 void     ThTick();
@@ -608,7 +616,7 @@ int OnInit()
    g_bridgeLastMs = GetTickCount64();
    LoadGoldGates();
    LoadPairsState();
-   Print("XAUGoldPro Bridge v3.60 gold-only started | Account type: ", AccountTypeText(),
+   Print("XAUGoldPro Bridge v3.61 gold-only started | Account type: ", AccountTypeText(),
          " | Signature required: ", (InpRequireSignature ? "YES" : "NO"),
          " | GOLD24-7 signal feed: ", (SigAllowed() ? "ON" : "OFF"), " | price stream: ", (StreamAllowed() ? "ON" : "OFF"),
          " | ntfy published (24 h): ", PubCount24(TimeGMT()), " | publishing paused until: ", (g_pubPauseTo > TimeGMT() ? PubDubai(g_pubPauseTo) : "no"),
@@ -629,6 +637,7 @@ int OnInit()
    StInitFromInputs();                  // v3.38 Small Trend limit / breakeven / trend filter + Level Bounce limit
    Print("Level Bounce (tag G): ", LbConfigText());
    Print("Small Trend / Level Bounce extras: ", StConfigText());
+   NwInit();                            // v3.61 NEWS orders (tag NW)
    AfInitFromInputs();                  // v3.57 AMD + iFVG (tag F)
    BeAllInit();                         // v3.60 break-even at +1R
    ScInitFromInputs();                  // v3.49 Level Scalper (tag P): inputs, then the last settings saved from the app
@@ -652,6 +661,8 @@ void OnDeinit(const int reason)
 void OnTimer()
 {
    // v3.49: the timer ticks every 250 ms. The Level Scalper (trail + pending orders) runs every tick, the bridge work every InpPollSeconds.
+   NwTick();                            // v3.61 NEWS orders first: nothing may delay them
+   if(NwHot()) return;                  // 20 s before to 60 s after a release: no web requests (each can block for seconds)
    ScalpTick();
    HrCloseTick();                       // v3.53 close at the end of a method's trading hours (self-throttled to 2 s)
    ulong nowMs = GetTickCount64();
@@ -689,6 +700,8 @@ void BridgeTimerTick()
 void OnTick()
 {
    // Chart ticks are unused for entries. Gold strategy and gold AI are OnTimer-only.
+   NwTick();                            // v3.61
+   if(NwHot()) return;
    LiveBarsTick();                      // v3.43 cheap bar-time check (once per 0.7 s); a web request only when a bar just closed
    ManageAiBreakeven();
    LbManagePositions(false);            // breakeven only (max-hold closes run on the timer)
@@ -1593,11 +1606,25 @@ string CleanTag(string tag)
    if(tag == "J" || tag == "K" || tag == "Q") return tag;
    // F = v3.57 AMD + iFVG (EA-side, 15M): own slot, cap from the order (1-4). (The app's old Fast Layers "F" always went out as L.)
    if(tag == "F") return tag;
+   if(IsTwoLetterTag(tag)) return tag;   // v3.61: these came back as "" before, so their trades were logged as MANUAL / no tag
    // v3.48: 0 6 7 8 9 O Z Y U (+ I T, already whitelisted above) = the app's BACKTEST PICKS (app 4.0.0): EMA 50/100 [0], $30-$50 trend move [6], Higher-Low / Lower-High [7],
    // Inside-bar [8], Engulfing [9], Order block [O], Market stretch [Z], S/R bounce [Y], RSI fade [U]. Own slots, cap from the order (1-4),
    // optional EA-side break-even from the order's "beR" (PkManageBE).
    if(IsPickTag(tag)) return tag;
    return "";
+}
+// v3.61: Analyze Trade methods (app 4.9.0 / 4.14.0): DN Donchian 96, FL Flag, BR Break & Retest, TE 4H trend + EMA 9/21, LO London ORB,
+// NO NY ORB, CE FVG 50%, TR Triangle. NW = NEWS orders (placed by this EA).
+bool IsTwoLetterTag(string tag)
+{
+   return (tag == "DN" || tag == "FL" || tag == "BR" || tag == "TE" || tag == "LO" || tag == "NO" || tag == "CE" || tag == "TR" || tag == "NW");
+}
+// The tag part of an order comment "XAUGoldPro-<tag>": two letters when they are a known two-letter tag, else one.
+string TagPart(string c)
+{
+   string two = StringSubstr(c, 11, 2);
+   StringToUpper(two);
+   return (IsTwoLetterTag(two) ? two : StringSubstr(c, 11, 1));
 }
 bool IsPickTag(string tag)
 {
@@ -1615,7 +1642,7 @@ string PositionTag()
 {
    string c = PositionGetString(POSITION_COMMENT);
    if(StringFind(c, "XAUGoldPro-") != 0) return "";
-   return CleanTag(StringSubstr(c, 11, 1));
+   return CleanTag(TagPart(c));
 }
 
 // Open positions of this EA on this symbol that carry this strategy tag
@@ -1697,7 +1724,7 @@ int CountOurPending(string sym, string tag)
       if(!IsOurOrder()) continue;
       string c = OrderGetString(ORDER_COMMENT);
       if(StringFind(c, "XAUGoldPro-") != 0) continue;
-      if(CleanTag(StringSubstr(c, 11, 1)) == tag) n++;
+      if(CleanTag(TagPart(c)) == tag) n++;
    }
    return n;
 }
@@ -1718,7 +1745,7 @@ bool AccountIsNetting()
 string TagFromComment(string c)
 {
    if(StringFind(c, "XAUGoldPro-") != 0) return "";
-   return CleanTag(StringSubstr(c, 11, 1));
+   return CleanTag(TagPart(c));
 }
 
 void RememberPosTag(ulong ticket, string tag)
@@ -1726,6 +1753,7 @@ void RememberPosTag(ulong ticket, string tag)
    if(ticket == 0) return;
    tag = CleanTag(tag);
    int ch = (tag == "" ? 45 : (int)StringGetCharacter(tag, 0));   // 45 = '-'
+   if(StringLen(tag) == 2) ch += 256 * (int)StringGetCharacter(tag, 1);   // v3.61 two-letter tags
    GlobalVariableSet(TAGMAP_PREFIX + IntegerToString(ticket), (double)ch);
 }
 
@@ -1736,6 +1764,7 @@ string RecallPosTag(ulong ticket)
    if(!GlobalVariableCheck(name)) return "";
    int ch = (int)GlobalVariableGet(name);
    if(ch <= 0 || ch == 45) return "";
+   if(ch >= 256) return CleanTag(CharToString((uchar)(ch % 256)) + CharToString((uchar)(ch / 256)));   // v3.61
    return CleanTag(CharToString((uchar)ch));
 }
 
@@ -3467,7 +3496,7 @@ void SendFillAckToApp(ulong orderId, string action, string sym, double lot, doub
 {
    string tag = "";
    if(StringFind(cmt, "XAUGoldPro-") == 0)
-      tag = CleanTag(StringSubstr(cmt, 11, 1));
+      tag = CleanTag(TagPart(cmt));
    string kind = (tag == "A") ? "AI" : "Strategy";
    int digits = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
    if(digits < 0) digits = 2;
@@ -4256,6 +4285,7 @@ void LimitRebuildTracking()
    {
       ulong t = OrderGetTicket(i);
       if(t == 0 || !IsOurPending()) continue;
+      if(OrderLooksLikeTag("NW")) continue;             // v3.61: NEWS orders are managed by NwTick
       if(OrderLooksLikeTag("P")) continue;              // v3.49: Level Scalper stop orders are managed by ScalpTick, not by LIMIT
       LimitTrack(t);
    }
@@ -4581,6 +4611,7 @@ void LimitTick()
    {
       ulong t = OrderGetTicket(j);
       if(t == 0 || !IsOurPending()) continue;
+      if(OrderLooksLikeTag("NW")) continue;             // v3.61: NEWS orders are managed by NwTick
       if(OrderLooksLikeTag("P")) continue;              // v3.49: Level Scalper stop orders are managed by ScalpTick, not by LIMIT
       LimitTrack(t);                                     // e.g. placed before a restart
       if(EgPendingTick(t)) continue;                     // v3.38 Small Trend / Level Bounce: own expiry + cancel price
@@ -4828,6 +4859,7 @@ void HandleAiConfig(string json)
    }
    LbApplyConfigFromJson(json);         // v3.37 Level Bounce settings (applied even when the AI part is unchanged)
    StApplyConfigFromJson(json);         // v3.38 Small Trend limit / breakeven / trend filter + Level Bounce limit
+   NwApplyConfigFromJson(json);         // v3.61 NEWS orders (tag NW) settings from the News tab
    AfApplyConfigFromJson(json);         // v3.57 AMD + iFVG (tag F) settings from the app's card
    BeAllApplyConfigFromJson(json);      // v3.60 break-even at +1R switch
    ScApplyConfigFromJson(json);         // v3.49 Level Scalper (tag P) settings from the app's card
@@ -8977,12 +9009,17 @@ void BeAllInit()
    g_beAllOn = InpBeAllOn; g_beAllR = InpBeAllR;
    if(GlobalVariableCheck("XAUGoldPro_BEALL_On")) g_beAllOn = (GlobalVariableGet("XAUGoldPro_BEALL_On") > 0.5);
    if(GlobalVariableCheck("XAUGoldPro_BEALL_R"))  g_beAllR = GlobalVariableGet("XAUGoldPro_BEALL_R");
-   if(g_beAllR < 0.3 || g_beAllR > 5) g_beAllR = 1.0;
+   if(g_beAllR < 0.3 || g_beAllR > 5) g_beAllR = 1.5;
+   g_nlOn = InpNearLock;
+   if(GlobalVariableCheck("XAUGoldPro_NL_On")) g_nlOn = (GlobalVariableGet("XAUGoldPro_NL_On") > 0.5);
+   Print("Near-TP profit lock: ", (g_nlOn ? "ON" : "OFF"));
    Print("Break-even for app / Analyze trades: ", (g_beAllOn ? "ON at +" + DoubleToString(g_beAllR, 1) + "R" : "OFF"));
 }
 
 void BeAllApplyConfigFromJson(string json)
 {
+   bool nl = g_nlOn;
+   if(LbJsonBool(json, "nlOn", nl) && nl != g_nlOn) { g_nlOn = nl; GlobalVariableSet("XAUGoldPro_NL_On", nl ? 1.0 : 0.0); Print("Near-TP profit lock from the app: ", (nl ? "ON" : "OFF")); }
    if(StringFind(json, "\"beAllOn\":") < 0) return;   // older app: keep the current setting
    bool b = g_beAllOn, before = g_beAllOn; double r0 = g_beAllR;
    if(LbJsonBool(json, "beAllOn", b)) g_beAllOn = b;
@@ -8993,9 +9030,21 @@ void BeAllApplyConfigFromJson(string json)
       Print("Break-even for app / Analyze trades from the app: ", (g_beAllOn ? "ON at +" + DoubleToString(g_beAllR, 1) + "R" : "OFF"));
 }
 
+// v3.61 near-TP lock: the new SL (+50% of the target) once price made 90% of the way to TP, 0 = nothing to do. Never loosens a stop.
+double NlNewSL(int side, double open, double curSL, double tp, double bid, double ask)
+{
+   double way = (tp - open) * side;
+   if(tp <= 0 || way <= 0) return 0;
+   double profit = (side > 0) ? (bid - open) : (open - ask);
+   if(profit < 0.9 * way) return 0;
+   double nsl = open + side * 0.5 * way;
+   if(curSL > 0 && (nsl - curSL) * side < 0.01) return 0;
+   return nsl;
+}
+
 void BeAllManage()
 {
-   if(!g_beAllOn) return;
+   if(!g_beAllOn && !g_nlOn) return;
    static ulong lastMs = 0;
    ulong nowMs = GetTickCount64();
    if(nowMs - lastMs < 500) return;
@@ -9007,18 +9056,19 @@ void BeAllManage()
       if((ulong)PositionGetInteger(POSITION_MAGIC) != InpMagicNumber) continue;   // manual trades are never touched
       string tag = TagFromComment(PositionGetString(POSITION_COMMENT));
       if(tag == "") tag = RecallPosTag(ticket);
-      if(tag == "P" || tag == "E") continue;                                       // own trailing / own break-even
-      if(IsPickTag(tag) && GlobalVariableCheck("XAUGoldPro_PKBE_" + tag) && GlobalVariableGet("XAUGoldPro_PKBE_" + tag) > 0) continue;
+      if(tag == "P" || tag == "E" || tag == "NW") continue;                        // own trailing / own break-even
+      bool ownBE = (IsPickTag(tag) && GlobalVariableCheck("XAUGoldPro_PKBE_" + tag) && GlobalVariableGet("XAUGoldPro_PKBE_" + tag) > 0);
       string sym = PositionGetString(POSITION_SYMBOL);
       if(!SymbolIsGold(sym)) continue;
       int side = ((ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY) ? 1 : -1;
       double open = PositionGetDouble(POSITION_PRICE_OPEN), curSL = PositionGetDouble(POSITION_SL), curTP = PositionGetDouble(POSITION_TP);
       if(curSL == 0) continue;
       double risk = (open - curSL) * side;
-      if(risk <= 0) continue;                                                       // already at / past break-even
       double bid = SymbolInfoDouble(sym, SYMBOL_BID), ask = SymbolInfoDouble(sym, SYMBOL_ASK);
       if(ask <= 0 || bid <= 0) continue;
-      double newSL = EgBeNewSL(side, open, curSL, bid, ask, g_beAllR * risk, 0.30);
+      double newSL = (g_nlOn ? NlNewSL(side, open, curSL, curTP, bid, ask) : 0);     // v3.61: first the near-TP lock
+      bool lock = (newSL != 0);
+      if(!lock && g_beAllOn && !ownBE && risk > 0) newSL = EgBeNewSL(side, open, curSL, bid, ask, g_beAllR * risk, 0.30);
       if(newSL == 0) continue;
       double point = SymbolInfoDouble(sym, SYMBOL_POINT), tickSize = SymbolInfoDouble(sym, SYMBOL_TRADE_TICK_SIZE);
       int digits = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
@@ -9028,6 +9078,215 @@ void BeAllManage()
       bool validNow = (side > 0) ? (newSL <= bid - stopsLvl) : (newSL >= ask + stopsLvl);
       if(!validNow) continue;
       if(trade.PositionModify(ticket, newSL, curTP))
-         Print("BREAK-EVEN +", DoubleToString(g_beAllR, 1), "R (", (tag == "" ? "untagged" : tag), "): #", ticket, " SL -> ", DoubleToString(newSL, digits));
+         Print((lock ? "NEAR-TP LOCK (" : "BREAK-EVEN +" + DoubleToString(g_beAllR, 1) + "R ("), (tag == "" ? "untagged" : tag), "): #", ticket, " SL -> ", DoubleToString(newSL, digits));
+   }
+}
+
+//+------------------------------------------------------------------+
+//| v3.61 NEWS ORDERS (tag NW), app 4.16.0 News tab. Default OFF,     |
+//| demo only. 5 s before a release (NFP / CPI / FOMC / PCE, times    |
+//| from the app): BUY STOP above and SELL STOP below the price, each |
+//| with SL and TP. When one fills, the other is deleted. Not filled  |
+//| after 15 min = deleted. Still open after 4 h = closed.            |
+//| The timer runs every 10 ms around the release. The broker's fill  |
+//| time and slippage are NOT under the EA's control, and in a very   |
+//| fast whipsaw both sides can fill before the delete arrives.       |
+//| Times use this PC's clock: keep Windows time sync ON.             |
+//+------------------------------------------------------------------+
+#define NW_MAX 3
+bool   g_nwOn = false, g_nwLive = false, g_nwFast = false;
+double g_nwDist = 5.0, g_nwSL = 8.0, g_nwRR = 2.0, g_nwLot = 0.0, g_nwSpread = 1.0;
+long   g_nwT[NW_MAX];
+int    g_nwK[NW_MAX];                // 1 NFP, 2 CPI, 3 FOMC, 4 PCE
+long   g_nwDone = 0;                 // release time already handled (survives a restart)
+string g_nwNote = "";                // text for the app, sent after the hot window (a web request would block the orders)
+
+string NwKindName(int k) { return (k == 1 ? "NFP" : (k == 2 ? "CPI" : (k == 3 ? "FOMC" : "PCE"))); }
+int NwKindCode(string s) { return (s == "NFP" ? 1 : (s == "CPI" ? 2 : (s == "FOMC" ? 3 : (s == "PCE" ? 4 : 0)))); }
+double NwLoad(string name, double def) { string n = "XAUGoldPro_NW_" + name; return (GlobalVariableCheck(n) ? GlobalVariableGet(n) : def); }
+void NwSave(string name, double v) { GlobalVariableSet("XAUGoldPro_NW_" + name, v); }
+
+void NwInit()
+{
+   g_nwOn = (NwLoad("On", InpNwEnabled ? 1.0 : 0.0) > 0.5);
+   g_nwLive = (NwLoad("Live", InpNwAllowLive ? 1.0 : 0.0) > 0.5);
+   g_nwDist = NwLoad("Dist", 5.0); g_nwSL = NwLoad("SL", 8.0); g_nwRR = NwLoad("RR", 2.0);
+   g_nwLot = NwLoad("Lot", 0.0); g_nwSpread = NwLoad("Spread", 1.0);
+   g_nwDone = (long)NwLoad("Done", 0.0);
+   for(int i = 0; i < NW_MAX; i++) { g_nwT[i] = (long)NwLoad("T" + IntegerToString(i), 0.0); g_nwK[i] = (int)NwLoad("K" + IntegerToString(i), 0.0); }
+   g_nwFast = false;
+   Print("NEWS orders (NW): ", (g_nwOn ? "ON" : "OFF"), g_nwLive ? ", live allowed" : ", demo only");
+}
+
+void NwApplyConfigFromJson(string json)
+{
+   if(StringFind(json, "\"nwOn\":") < 0) return;          // older app: keep the current settings
+   bool b = false, was = g_nwOn;
+   if(LbJsonBool(json, "nwOn", b)) g_nwOn = b;
+   if(LbJsonBool(json, "nwLive", b)) g_nwLive = b;
+   if(StringFind(json, "\"nwDist\":") >= 0)   g_nwDist = MathMax(2.0, MathMin(30.0, ExtractJsonDouble(json, "nwDist")));
+   if(StringFind(json, "\"nwSL\":") >= 0)     g_nwSL = MathMax(3.0, MathMin(40.0, ExtractJsonDouble(json, "nwSL")));
+   if(StringFind(json, "\"nwRR\":") >= 0)     g_nwRR = MathMax(0.5, MathMin(5.0, ExtractJsonDouble(json, "nwRR")));
+   if(StringFind(json, "\"nwLot\":") >= 0)    g_nwLot = MathMax(0.0, MathMin(100.0, ExtractJsonDouble(json, "nwLot")));
+   if(StringFind(json, "\"nwSpread\":") >= 0) g_nwSpread = MathMax(0.3, MathMin(5.0, ExtractJsonDouble(json, "nwSpread")));
+   for(int i = 0; i < NW_MAX; i++) { g_nwT[i] = 0; g_nwK[i] = 0; }
+   string rows[];
+   int n = StringSplit(ExtractJsonString(json, "nwEv"), ';', rows);
+   int m = 0;
+   for(int i = 0; i < n && m < NW_MAX; i++)
+   {
+      string p[];
+      if(StringSplit(rows[i], '|', p) != 2) continue;
+      long t = StringToInteger(p[0]); int k = NwKindCode(p[1]);
+      if(t <= 0 || k == 0) continue;
+      g_nwT[m] = t; g_nwK[m] = k; m++;
+   }
+   NwSave("On", g_nwOn ? 1.0 : 0.0); NwSave("Live", g_nwLive ? 1.0 : 0.0); NwSave("Dist", g_nwDist); NwSave("SL", g_nwSL);
+   NwSave("RR", g_nwRR); NwSave("Lot", g_nwLot); NwSave("Spread", g_nwSpread);
+   for(int i = 0; i < NW_MAX; i++) { NwSave("T" + IntegerToString(i), (double)g_nwT[i]); NwSave("K" + IntegerToString(i), (double)g_nwK[i]); }
+   if(was != g_nwOn) Print("NEWS orders (NW) from the app: ", (g_nwOn ? "ON" : "OFF"));
+}
+
+// Index of the release that is near now (60 s before to 15 min after), -1 = none
+int NwNear(long now)
+{
+   for(int i = 0; i < NW_MAX; i++)
+      if(g_nwT[i] > 0 && now >= g_nwT[i] - 60 && now <= g_nwT[i] + 900) return i;
+   return -1;
+}
+bool NwHot()
+{
+   if(!g_nwOn) return false;
+   long now = (long)TimeGMT();
+   for(int i = 0; i < NW_MAX; i++)
+      if(g_nwT[i] > 0 && now >= g_nwT[i] - 20 && now <= g_nwT[i] + 60) return true;
+   return false;
+}
+
+int NwCountPositions()
+{
+   int n = 0;
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      if(PositionGetTicket(i) == 0) continue;
+      if(PositionLooksLikeTag("NW")) n++;
+   }
+   return n;
+}
+int NwDeletePendings(string why)
+{
+   int left = 0;
+   for(int i = OrdersTotal() - 1; i >= 0; i--)
+   {
+      ulong t = OrderGetTicket(i);
+      if(t == 0 || !IsOurPending() || !OrderLooksLikeTag("NW")) continue;
+      if(trade.OrderDelete(t)) Print("NEWS: pending #", t, " removed (", why, ")");
+      else { left++; Print("NEWS: could not delete pending #", t, " (", why, "), retcode ", trade.ResultRetcode()); }
+   }
+   return left;
+}
+bool NwHasPending()
+{
+   for(int i = OrdersTotal() - 1; i >= 0; i--)
+      if(OrderGetTicket(i) != 0 && IsOurPending() && OrderLooksLikeTag("NW")) return true;
+   return false;
+}
+
+bool NwPlaceSide(string sym, int side, double px, double lot, long expireGmt)
+{
+   int digits = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
+   double tick = SymbolInfoDouble(sym, SYMBOL_TRADE_TICK_SIZE);
+   if(tick <= 0) tick = SymbolInfoDouble(sym, SYMBOL_POINT);
+   px = NormalizePriceToTick(px, tick, digits);
+   double sl = NormalizePriceToTick(px - side * g_nwSL, tick, digits);
+   double tp = NormalizePriceToTick(px + side * g_nwSL * g_nwRR, tick, digits);
+   // the broker removes the order itself if this PC goes offline
+   bool canExp = ((SymbolInfoInteger(sym, SYMBOL_EXPIRATION_MODE) & SYMBOL_EXPIRATION_SPECIFIED) != 0);
+   datetime exp = canExp ? (datetime)((long)TimeTradeServer() + (expireGmt - (long)TimeGMT())) : 0;
+   ENUM_ORDER_TYPE_TIME tt = canExp ? ORDER_TIME_SPECIFIED : ORDER_TIME_GTC;
+   string cmt = OrderCommentForTag("NW");
+   bool ok = (side > 0) ? trade.BuyStop(lot, px, sym, sl, tp, tt, exp, cmt) : trade.SellStop(lot, px, sym, sl, tp, tt, exp, cmt);
+   if(ok && trade.ResultOrder() > 0)
+   {
+      RememberPosTag(trade.ResultOrder(), "NW");
+      Print("NEWS: ", (side > 0 ? "BUY STOP " : "SELL STOP "), DoubleToString(lot, 2), " @ ", DoubleToString(px, digits), " SL ", DoubleToString(sl, digits), " TP ", DoubleToString(tp, digits));
+      return true;
+   }
+   Print("NEWS: order refused, retcode ", trade.ResultRetcode(), " ", trade.ResultRetcodeDescription());
+   return false;
+}
+
+void NwPlace(int idx)
+{
+   string name = NwKindName(g_nwK[idx]);
+   g_nwDone = g_nwT[idx];                                   // first: a release is never tried twice
+   NwSave("Done", (double)g_nwDone);
+   string sym = GoldTradeSymbol();
+   double bid = (sym == "" ? 0 : SymbolInfoDouble(sym, SYMBOL_BID)), ask = (sym == "" ? 0 : SymbolInfoDouble(sym, SYMBOL_ASK));
+   string block = "";
+   if(sym == "" || bid <= 0 || ask <= 0) block = "no price";
+   else if(!g_goldTradingEnabled) block = "gold trading OFF";
+   else if(g_afOnly) block = "AMD + iFVG is the only entry strategy";
+   else if(!g_nwLive && AccountInfoInteger(ACCOUNT_TRADE_MODE) != ACCOUNT_TRADE_MODE_DEMO) block = "live account: NEWS is set to demo only";
+   else if(AccountIsNetting()) block = "netting account: both sides can not be held apart";
+   else if(AiGoldPauseNow()) block = "gold daily pause";
+   else if(ask - bid > g_nwSpread) block = "spread $" + DoubleToString(ask - bid, 2) + " over the limit $" + DoubleToString(g_nwSpread, 2);
+   else if(NwCountPositions() > 0) block = "a NEWS trade is still open";
+   int cap = SameDirCap();
+   if(block == "" && cap > 0 && (CountOurGoldSameDir(true) >= cap || CountOurGoldSameDir(false) >= cap)) block = "max positions per direction reached";
+   if(block != "") { Print("NEWS ", name, ": no orders, ", block); g_nwNote = name + ": no orders, " + block; return; }
+   double lot = (g_nwLot > 0 ? g_nwLot : (g_aiLot > 0 ? g_aiLot : InpDefaultLot));
+   if(InpMaxLot > 0 && lot > InpMaxLot) lot = InpMaxLot;
+   lot = ClampLotForSymbol(sym, lot);
+   double mid = (bid + ask) / 2.0;
+   long expire = g_nwT[idx] + 900;
+   bool up = NwPlaceSide(sym, 1, mid + g_nwDist, lot, expire);
+   bool dn = up && NwPlaceSide(sym, -1, mid - g_nwDist, lot, expire);
+   if(up && !dn) NwDeletePendings("the other side was refused");
+   g_nwNote = name + ((up && dn) ? ": BUY STOP " + DoubleToString(mid + g_nwDist, 2) + " and SELL STOP " + DoubleToString(mid - g_nwDist, 2) + " placed, lot " + DoubleToString(lot, 2)
+                                 : ": orders refused by the broker, see the Experts log");
+}
+
+void NwCloseOld(long now)
+{
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong t = PositionGetTicket(i);
+      if(t == 0 || !PositionLooksLikeTag("NW")) continue;
+      long age = (long)TimeTradeServer() - (long)PositionGetInteger(POSITION_TIME);
+      if(age < 4 * 3600) continue;
+      if(trade.PositionClose(t)) Print("NEWS: #", t, " closed after 4 hours");
+   }
+}
+
+void NwTick()
+{
+   static ulong slowMs = 0;
+   long now = (long)TimeGMT();
+   int idx = (g_nwOn ? NwNear(now) : -1);
+   bool fast = (idx >= 0 && now <= g_nwT[idx] + 180);
+   if(fast != g_nwFast)
+   {
+      g_nwFast = fast;
+      EventSetMillisecondTimer(fast ? 10 : 250);
+   }
+   if(idx >= 0)
+   {
+      if(g_nwDone != g_nwT[idx])
+      {
+         if(now >= g_nwT[idx]) { g_nwDone = g_nwT[idx]; NwSave("Done", (double)g_nwDone); Print("NEWS ", NwKindName(g_nwK[idx]), ": release time passed before orders were placed, skipped"); }
+         else if(now >= g_nwT[idx] - 5) NwPlace(idx);
+      }
+      else if(NwHasPending() && NwCountPositions() > 0) NwDeletePendings("the other side filled");
+   }
+   ulong ms = GetTickCount64();
+   if(ms - slowMs < 1000) return;
+   slowMs = ms;
+   if(idx < 0 && NwHasPending()) NwDeletePendings(g_nwOn ? "15 minutes over" : "NEWS OFF");
+   NwCloseOld(now);
+   if(g_nwNote != "" && !NwHot())
+   {
+      string msg = g_nwNote; g_nwNote = "";
+      SendSignalToApp(GoldTradeSymbol(), "NEWS", 0, 0, 0, 0, "NEWS", "NW", "5M", msg, false, true);
    }
 }

@@ -83,7 +83,7 @@ struct FloatingTabBar: View {
                     Image(systemName: items[i].icon)
                         .font(.system(size: items.count > 6 ? 18 : 20, weight: .semibold))
                         .foregroundColor(selection == i ? .white : Theme.muted)
-                        .frame(width: items.count > 6 ? 40 : (items.count > 5 ? 46 : 52), height: items.count > 6 ? 40 : (items.count > 5 ? 46 : 52))   // 3.2.29: six tabs fit 375 pt; 3.2.34: seven
+                        .frame(width: items.count > 7 ? 36 : (items.count > 6 ? 40 : (items.count > 5 ? 46 : 52)), height: items.count > 6 ? 40 : (items.count > 5 ? 46 : 52))   // 3.2.29: six tabs fit 375 pt; 3.2.34: seven
                         .background(Circle().fill(selection == i ? Theme.accent : Color.clear))
                         .shadow(color: selection == i ? Theme.accent.opacity(0.6) : Color.clear, radius: 12, x: 0, y: 4)
                 }

@@ -97,8 +97,8 @@ extension RealtimeGoldEngine {
             let ok = await executeMT5Trade(direction: side, entry: isLimit ? s.entry : (live > 0 ? live : s.entry), sl: s.sl, tp: s.tp,
                                            timeframe: AnalyzeTF.label(s.tf), strategyTag: s.st.analyzeTag ?? s.st.btMethod.tag, extras: extras, direct: true)
             // 4.9.0 Signal log: every Analyze Trade order, SENT or BLOCKED with why (Auto Trade OFF, MT5, invalid SL/TP, ...); TP / SL followed
-            SignalJournal.shared.record(source: "Analyze Trade", method: s.st.title, tf: tfl, side: side, entry: live > 0 ? live : s.entry, sl: s.sl, tp: s.tp,
-                                        status: ok ? "SENT" : "BLOCKED", reason: ok ? "order sent to MT5" : lastOrderAttempt)
+            SignalJournal.shared.record(source: "Analyze Trade", method: s.st.title, tf: tfl, side: side, entry: isLimit ? s.entry : (live > 0 ? live : s.entry), sl: s.sl, tp: s.tp,
+                                        status: ok ? "SENT" : "BLOCKED", reason: ok ? (isLimit ? "LIMIT order sent to MT5" : "order sent to MT5") : lastOrderAttempt)
             AnalyzeTrade.note("\(name) " + (ok ? "SENT · SL \(String(format: "%.2f", s.sl)) TP \(String(format: "%.2f", s.tp))" : "NOT sent: " + lastOrderAttempt))
         }
         objectWillChange.send()
@@ -120,6 +120,10 @@ extension RealtimeGoldEngine {
         let settings = analyzeSettingsSnapshot()
         let mk = AnalyzeMarket(bars: loaded.bars, mt5: Set(loaded.sources.filter { $0.value.hasPrefix("MT5") }.map { $0.key }), enforceMT5: true, gap: [:])
         let live = analyzeLivePrice
+        SignalJournal.shared.candles(loaded.bars[5] ?? [], now: now)          // 4.16.0: TP / SL of every sent order
+        TrendGuard.shared.update(loaded.bars[240] ?? [], now: now)            // 4.16.0
+        MethodRules.shared.update(loaded.bars)
+        SetupLock.nearTPLock = nearLockOn
         let res = await Task.detached(priority: .userInitiated) { AnalyzeCalc.analyzeAll(mk, settings, live: live) }.value
         await analyzeTradeSend(res)
     }
@@ -161,6 +165,14 @@ struct AnalyzeTradeCard: View {
                         .font(.caption2).foregroundColor(Theme.muted)
                 }
             }.tint(.green)
+            Toggle(isOn: Binding(get: { engine.nearLockOn }, set: { v in engine.nearLockOn = v; tick += 1       // 4.16.0
+                Task { await engine.publishBridgeConfigIfNeeded(force: true) } })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Near-TP profit lock").font(.caption.bold()).foregroundColor(engine.nearLockOn ? .green : .white)
+                    Text("When price made 90% of the way to TP, the EA moves the SL to +50% of the target. A near miss that turns around then closes in profit, not at the SL. Shown as LOCK in the Analyze results.")
+                        .font(.caption2).foregroundColor(Theme.muted)
+                }
+            }.tint(.green)
             if engine.beAllOn {
                 HStack {
                     Text("Move to break-even at").font(.caption2).foregroundColor(.white)
@@ -171,6 +183,22 @@ struct AnalyzeTradeCard: View {
                         .labelsHidden().fixedSize()
                 }
             }
+            Toggle(isOn: Binding(get: { TrendGuard.on }, set: { TrendGuard.on = $0; tick += 1 })) {      // 4.16.0
+                let s = TrendGuard.shared.current(now: Date().timeIntervalSince1970)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("4H trend guard \(TrendGuard.on ? "ON" : "OFF") · 4H trend \(s > 0 ? "UP" : (s < 0 ? "DOWN" : "not ready"))").font(.caption.bold()).foregroundColor(TrendGuard.on ? .green : .white)
+                    Text("Orders on 5M to 1H go out only with the 4H trend (Analyze and Signals methods). In the 17-month test, trades against it lost in both halves. Not used for 4H signals, Asia Sweep, Market Stretch and RSI Fade.")
+                        .font(.caption2).foregroundColor(Theme.muted)
+                }
+            }.tint(.green)
+            Button {
+                for st in AnalyzeTrade.methods { for tf in AnalyzeTrade.tfs { AnalyzeTrade.setAllowed(st, tf, st.runs(on: tf) && TestedEdge.grade(st.rawValue, tf) == .good) } }
+                tick += 1
+            } label: {
+                Text("Switch ON only the GOOD ones (replaces your list below)").font(.caption.bold()).frame(maxWidth: .infinity).padding(.vertical, 8)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.green.opacity(0.25)))
+            }.buttonStyle(.plain).foregroundColor(.white)
+            Text("GOOD = profit factor 1.15 or more in both the older and the newest data, 60+ trades. LOSES = lost in one of them. A test result is no promise.").font(.caption2).foregroundColor(Theme.muted)
             if on && !engine.isAutoTradeEnabled {
                 Text("Auto Trade is OFF: nothing is sent until you switch it ON.").font(.caption2.bold()).foregroundColor(.orange)
             }
@@ -193,12 +221,19 @@ struct AnalyzeTradeCard: View {
                                         VStack(spacing: 1) {
                                             Text("\(AnalyzeTF.label(tf)) \(isOn ? "ON" : "OFF")").font(.caption2.bold())
                                             Text(x.map { "\($0.tp)TP/\($0.sl)SL" } ?? "–").font(.system(size: 9).monospacedDigit())
+                                            if let g = TestedEdge.grade(st.rawValue, tf) {      // 4.16.0: 17-month test grade
+                                                Text(g.rawValue).font(.system(size: 8, weight: .bold))
+                                                    .foregroundColor(g == .good ? .green : (g == .weak ? .yellow : .red))
+                                            }
                                         }
                                         .frame(maxWidth: .infinity).padding(.vertical, 4)
                                         .background(RoundedRectangle(cornerRadius: 8).fill(isOn ? Color.green.opacity(0.35) : Color.white.opacity(0.06)))
                                         .foregroundColor(isOn ? .white : Theme.muted)
                                     }.buttonStyle(.plain)
                                 }
+                            }
+                            ForEach(runsTF.filter { MethodRules.table["\(st.analyzeTag ?? st.btMethod.tag)|\($0)"] != nil }, id: \.self) { tf in      // 4.16.0
+                                Text("\(AnalyzeTF.label(tf)) rule: \(MethodRules.table["\(st.analyzeTag ?? st.btMethod.tag)|\(tf)"]!.text)").font(.system(size: 10)).foregroundColor(Theme.muted)
                             }
                         }
                     }

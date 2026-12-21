@@ -328,7 +328,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     @AppStorage("mt5_limit_offset") var limitOffsetUSD: Double = 0.0      // $ better than the signal price (0 = at the signal price)
     @AppStorage("mt5_limit_expiry") var limitExpiryMin: Int = 15          // minutes before an unfilled limit is deleted
     @AppStorage("mt5_is_signed_in") var isMT5Connected: Bool = false
-    @AppStorage("mt5_auto_trade_active") var isAutoTradeEnabled: Bool = false
+    @AppStorage("mt5_auto_trade_active") var isAutoTradeEnabled: Bool = false { didSet { if newsOn && oldValue != isAutoTradeEnabled { scheduleBridgeConfigPush() } } }   // 4.16.0: OFF disarms the EA news orders
     @AppStorage("mt5_account_type") var mt5AccountType: String = "REAL"      // "DEMO", "REAL" or "BOTH" (demo + real at the same time)
     @AppStorage("mt5_webhook_secret") var mt5WebhookSecret: String = "16h0c5sdauudyi5asiv1lxyv"      // shared with your EA (HMAC key)
     @AppStorage("mt5_stream_url") var mt5StreamUrl: String = ""             // GOLD24-7 chart topic ("" = same as webhook)
@@ -488,7 +488,25 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     // The app only switches it and sends the settings (AI_CONFIG sc* fields, unsigned like lb*); the EA trades and trails every 250 ms.
     // 4.10.0 AMD + iFVG (tag F, runs inside the EA, bridge v3.57): 15M accumulation -> sweep -> distribution, entry on the iFVG retest.
     @AppStorage("be_all_on") var beAllOn: Bool = true             // 4.15.0 (bridge v3.60): break-even at +R for app + Analyze trades
-    @AppStorage("be_all_r") var beAllR: Double = 1.0
+    @AppStorage("near_tp_lock") var nearLockOn: Bool = true       // 4.16.0 (bridge v3.61): 90% of the way to TP -> SL at +50% of the target
+    @AppStorage("be_all_r") var beAllR: Double = 1.5              // 4.16.0: 1.5R (at +1R break-even cost 25% of the tested profit)
+    // 4.16.0 NEWS tab (bridge v3.61, tag NW). Default OFF, demo only.
+    @AppStorage("nw_on") var newsOn: Bool = false
+    @AppStorage("nw_live") var newsLive: Bool = false
+    @AppStorage("nw_dist") var newsDist: Double = 5
+    @AppStorage("nw_sl") var newsSL: Double = 8
+    @AppStorage("nw_rr") var newsRR: Double = 2
+    @AppStorage("nw_lot") var newsLot: Double = 0                // 0 = Connect lot
+    @AppStorage("nw_spread") var newsMaxSpread: Double = 1.0
+    @AppStorage("nw_nfp") var newsNFP: Bool = true
+    @AppStorage("nw_cpi") var newsCPI: Bool = true
+    @AppStorage("nw_fomc") var newsFOMC: Bool = false            // lost in the test
+    @AppStorage("nw_pce") var newsPCE: Bool = false              // not tested
+    var newsKinds: Set<NewsKind> {
+        var k = Set<NewsKind>()
+        if newsNFP { k.insert(.nfp) }; if newsCPI { k.insert(.cpi) }; if newsFOMC { k.insert(.fomc) }; if newsPCE { k.insert(.pce) }
+        return k
+    }
     @AppStorage("af_on") var amdFvgOn: Bool = false
     @AppStorage("af_rr") var amdFvgRR: Double = 2.0
     @AppStorage("af_max_sl") var amdFvgMaxSL: Double = 20
@@ -909,7 +927,13 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     }
     private var strategyLocks: [String: StrategyLock] = [:]
     @Published var strategyVotes: [String: [IndicatorVote]] = [:]
-    static func strategyName(_ s: String) -> String { s == "S" ? "SCALP" : (s == "B" ? "BOUNCE" : (s == "L" ? "LAYERS" : (s == "F" ? "AMD + iFVG" : (s == "P" ? "LEVEL SCALPER" : (s == "X" ? "PRO" : (s == "H" ? "BREAKOUT" : (s == "E" ? "SMALL TREND" : (s == "G" ? "LEVEL BOUNCE" : s == "DN" ? "DONCHIAN 96" : s == "FL" ? "FLAG BREAKOUT" : (StructStrategy.of(tag: s)?.title.uppercased() ?? NewStrategy.allCases.first { $0.tag == s }?.title.uppercased() ?? "NORMAL"))))))))) }
+    static func strategyName(_ s: String) -> String {
+        if let n = analyzeTagNames[s] { return n }       // 4.16.0: the two-letter Analyze / News tags
+        return baseStrategyName(s)
+    }
+    static let analyzeTagNames: [String: String] = ["BR": "BREAK & RETEST", "TE": "4H TREND + EMA 9/21", "LO": "LONDON ORB", "NO": "NY ORB",
+                                                    "CE": "FVG 50% + 4H", "TR": "TRIANGLE", "NW": "NEWS"]
+    private static func baseStrategyName(_ s: String) -> String { s == "S" ? "SCALP" : (s == "B" ? "BOUNCE" : (s == "L" ? "LAYERS" : (s == "F" ? "AMD + iFVG" : (s == "P" ? "LEVEL SCALPER" : (s == "X" ? "PRO" : (s == "H" ? "BREAKOUT" : (s == "E" ? "SMALL TREND" : (s == "G" ? "LEVEL BOUNCE" : s == "DN" ? "DONCHIAN 96" : s == "FL" ? "FLAG BREAKOUT" : (StructStrategy.of(tag: s)?.title.uppercased() ?? NewStrategy.allCases.first { $0.tag == s }?.title.uppercased() ?? "NORMAL"))))))))) }
 
     private var pollingTimer: Timer?
     private var lastPollTickAt: TimeInterval = 0     // 4.6.2 battery: last full poll cycle
@@ -1654,6 +1678,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
             // bridge v3.57 (unsigned): AMD + iFVG (tag F), the EA finds the setup and places the order
             "beAllOn": beAllOn,                                   // bridge v3.60: break-even at +R for app / Analyze trades
             "beAllR": min(max(beAllR, 0.3), 5),
+            "nlOn": nearLockOn,
             "afOn": masterPowerOn && amdFvgOn && !(AutoPick.analyzeOnly || AnalyzeTrade.onlyActive),
             "afRR": min(max(amdFvgRR, 0.5), 6),
             "afMaxSL": min(max(amdFvgMaxSL, 3), 60),
@@ -1663,6 +1688,12 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
             "afTrendTf": [1, 2, 3].contains(amdFvgTrendTf) ? amdFvgTrendTf : 1,
             "afOnly": amdFvgOnly,
             "afLive": amdFvgLive,
+            // bridge v3.61 (unsigned): NEWS orders (tag NW), placed and watched by the EA itself
+            "nwOn": masterPowerOn && isAutoTradeEnabled && newsOn,
+            "nwLive": newsLive,
+            "nwDist": min(max(newsDist, 2), 30), "nwSL": min(max(newsSL, 3), 40), "nwRR": min(max(newsRR, 0.5), 5),
+            "nwLot": min(max(newsLot, 0), 100), "nwSpread": min(max(newsMaxSpread, 0.3), 5),
+            "nwEv": NewsCalendar.payload(now: Date().timeIntervalSince1970, kinds: newsKinds),
             "scOn": masterPowerOn && scalperOn && !(AutoPick.analyzeOnly || AnalyzeTrade.onlyActive),
             "scTf": scalperTFClamped,
             "scMode": scalperMode == 1 ? 1 : 0,
@@ -1748,6 +1779,9 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
         parts.append("GC|\(aiGeminiConfirm ? 1 : 0)")
         parts.append("HR|" + tradeHoursPayload)
         parts.append("SC|\(masterPowerOn && scalperOn ? 1 : 0)|\(scalperMode)|\(scalperTFClamped)|\(scalperLot)|\(scalperMaxPos)|\(scalperEntryR)|\(scalperStopR)|\(scalperTrailR)|\(scalperMinStop)|\(scalperMaxSpread)|\(scalperHoldMin)|\(scalperNews ? 1 : 0)|\(scalperGate ? 1 : 0)|\(scalperGateN)|\(scalperGatePF)|\(scalperAlerts ? 1 : 0)")
+        parts.append("NW|\(masterPowerOn && isAutoTradeEnabled && newsOn ? 1 : 0)|\(newsLive ? 1 : 0)|\(newsDist)|\(newsSL)|\(newsRR)|\(newsLot)|\(newsMaxSpread)|"
+                     + NewsCalendar.payload(now: Date().timeIntervalSince1970, kinds: newsKinds))      // 4.16.0: a change reaches the EA at once
+        parts.append("AF|\(amdFvgOn ? 1 : 0)|\(amdFvgRR)|\(amdFvgMaxSL)|\(amdFvgLot)|\(amdFvgMaxPos)|\(amdFvgHtf ? 1 : 0)|\(amdFvgTrendTf)|\(amdFvgOnly ? 1 : 0)|\(amdFvgLive ? 1 : 0)|NL|\(nearLockOn ? 1 : 0)|BE|\(beAllOn ? 1 : 0)|\(beAllR)")   // 4.16.0: these waited up to 20 min before
         parts.append("SD|\(maxSameDirClamped)")
         parts.append("BT|\(BacktestGate.gateOn(.levelBounce) ? 1 : 0)|\(BacktestGate.lookback(.levelBounce))|\(BacktestGate.gateOn(.aiWatcher) ? 1 : 0)|\(BacktestGate.lookback(.aiWatcher))|\(BTConfig.scheduleMinutes())")
         parts.append("ST|\(smallTrendLimitEntry ? 1 : 0)|\(smallTrendLimitATRClamped)|\(smallTrendLimitBarsClamped)|\(smallTrendBE ? 1 : 0)|\(smallTrendTrend ? 1 : 0)|\(levelBounceLimitEntry ? 1 : 0)")
@@ -2853,6 +2887,13 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
         // 3.2.39: removed strategies never send an order, even with an old saved switch
         if !isTest && removedStrategyTags.contains(strategyTag) { noteOrderAttempt("\(sideNote) \(tagNote) NOT sent: this strategy was removed in 3.2.39"); return false }
         if !isTest && amdFvgOnly { noteOrderAttempt("\(sideNote) \(tagNote) NOT sent: AMD + iFVG is set as the only entry strategy"); return false }   // 4.11.0
+        // 4.16.0: 4H trend guard (Analyze Trade and every app method; manual / test orders never)
+        if !isTest, let why = TrendGuard.shared.block(isBuy: sideNote == "BUY", tag: strategyTag, timeframe: timeframe, now: Date().timeIntervalSince1970) {
+            noteOrderAttempt("\(sideNote) \(tagNote) NOT sent: \(why)"); return false
+        }
+        if !isTest, let why = MethodRules.shared.block(isBuy: sideNote == "BUY", tag: strategyTag, timeframe: timeframe, now: Date().timeIntervalSince1970) {
+            noteOrderAttempt("\(sideNote) \(tagNote) NOT sent: \(why)"); return false
+        }
         if !isTest && !isAutoTradeEnabled { noteOrderAttempt("\(sideNote) \(tagNote) NOT sent: Auto Trade is OFF"); return false }
         // 4.6.1: Analyze tab "Trades from: Analyze only" = only the methods Auto Pick switched ON may send orders
         // 4.9.0: "Analyze Trade only" = only Analyze Trade orders go out (every other app method stops; EA-side methods stop via the config)
@@ -7073,7 +7114,7 @@ struct MainTerminalView: View {
         let args = ProcessInfo.processInfo.arguments
         if let i = args.firstIndex(of: "--fx-snapshot-tab") {
             let j = args.index(after: i)
-            if j < args.endIndex, let n = Int(args[j]), (0...5).contains(n) {
+            if j < args.endIndex, let n = Int(args[j]), (0...7).contains(n) {
                 return n
             }
         }
@@ -7101,6 +7142,7 @@ struct MainTerminalView: View {
                 case 3: MT5ConnectTab(engine: engine, store: pairsStore)
                 case 4: ProStrategiesTab(engine: engine)
                 case 5: AnalyzeTab(engine: engine, isActive: true)     // 3.2.29: Analyze tab
+                case 7: NewsTab(engine: engine)                         // 4.16.0: high-impact news
                 default: BacktestTab(engine: engine)                    // 3.2.34: daily backtest + green gates
                 }
             }
@@ -7121,7 +7163,8 @@ struct MainTerminalView: View {
                 (icon: "link.circle.fill", label: "Connect"),
                 (icon: "scope", label: "Pro"),
                 (icon: "chart.bar.xaxis", label: "Analyze"),
-                (icon: "clock.arrow.circlepath", label: "Backtest")
+                (icon: "clock.arrow.circlepath", label: "Backtest"),
+                (icon: "newspaper.fill", label: "News")
             ])
         }
         .onAppear {
