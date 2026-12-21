@@ -20,6 +20,7 @@ struct AnalyzeLogEntry: Codable, Identifiable, Equatable {
     var pnl: Double             // $ price distance: SL = -|entry - SL|, TP = +|TP - entry|, Expired = side * (exit - entry)
     var endedAt: TimeInterval   // open time (Dubai shown) of the candle that ended it; expiry / live-price time otherwise
     var blocked: Bool = false   // confirmed but "Blocked by backtest" in Analyze (still listed, marked)
+    var wide: Bool? = nil       // 4.17.0: Wide SL / TP setup
 
     var sideText: String { side > 0 ? "BUY" : "SELL" }
     var pnlText: String { (pnl < 0 ? "−$" : "+$") + String(format: "%.2f", abs(pnl)) }
@@ -106,7 +107,7 @@ final class AnalyzeResultLog {
         let ended = s.endedAt ?? max(s.resumeOpen - s.barSec, s.signalOpen)
         return AnalyzeLogEntry(id: "\(st.rawValue)|\(tf)|\(Int(s.signalOpen))|\(s.side)", method: st.rawValue, title: st.title, tf: tf,
                                scanTF: scanTF, side: s.side, entry: s.entry, sl: s.sl, tp: s.tp, signalOpen: s.signalOpen,
-                               outcome: outcome, pnl: ((pnl * 100).rounded()) / 100, endedAt: min(ended, now + 60), blocked: s.blocked == true)
+                               outcome: outcome, pnl: ((pnl * 100).rounded()) / 100, endedAt: min(ended, now + 60), blocked: s.blocked == true, wide: s.wide)
     }
 
     /// Adds entries that are not logged yet (same id) and keeps the newest 50. Returns true when something was added.

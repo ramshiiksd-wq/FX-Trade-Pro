@@ -16,6 +16,8 @@ enum AnalyzeTrade {
     static var on: Bool { get { d.bool(forKey: "at_on") } set { d.set(newValue, forKey: "at_on") } }
     /// 4.9.0: only Analyze Trade orders go out (every other app method and the EA's own methods stop). Default OFF.
     static var only: Bool { get { d.bool(forKey: "at_only") } set { d.set(newValue, forKey: "at_only") } }
+    /// 4.17.0: Wide SL / TP for new Analyze signals (boxes, orders, results). Default OFF.
+    static var wide: Bool { get { d.bool(forKey: "at_wide") } set { d.set(newValue, forKey: "at_wide") } }
     static var onlyActive: Bool { on && only }
     static func key(_ st: AnalyzeStrategy, _ tf: Int) -> String { "at_allow_\(st.rawValue)_\(tf)" }
     static func allowed(_ st: AnalyzeStrategy, _ tf: Int) -> Bool { tfs.contains(tf) && d.bool(forKey: key(st, tf)) }
@@ -38,7 +40,7 @@ enum AnalyzeTrade {
     static func note(_ s: String) { log = [SetupLock.dubaiHM(Date().timeIntervalSince1970) + " · " + s] + log }
 
     struct Signal { let st: AnalyzeStrategy; let tf: Int; let side: Int; let entry: Double; let sl: Double; let tp: Double
-        let confirmedAt: TimeInterval; let id: String }
+        let confirmedAt: TimeInterval; let id: String; var wide = false }
 
     /// Fresh confirmed signals (blocked by backtest or not, conflict or not) of the switched-ON method + timeframes.
     static func signals(results: [String: AnalyzeResult], now: TimeInterval) -> [Signal] {
@@ -50,7 +52,7 @@ enum AnalyzeTrade {
                 if let s = SetupLockStore.shared.get("\(st.rawValue)|\(tf)").setup, s.active, s.entry > 0, s.sl > 0, s.tp > 0,
                    now - s.confirmedAt <= fresh, now - s.confirmedAt >= -60 {
                     let id = "\(st.rawValue)|\(tf)|\(Int(s.signalOpen))|\(s.side)"
-                    out[id] = Signal(st: st, tf: tf, side: s.side, entry: s.entry, sl: s.sl, tp: s.tp, confirmedAt: s.confirmedAt, id: id)
+                    out[id] = Signal(st: st, tf: tf, side: s.side, entry: s.entry, sl: s.sl, tp: s.tp, confirmedAt: s.confirmedAt, id: id, wide: s.wide == true)
                     continue
                 }
                 // 2) methods with their own path (structure / Gold R): the live result
@@ -93,13 +95,13 @@ extension RealtimeGoldEngine {
             // 4.14.0: FVG 50% is a LIMIT order at the middle of the gap (4 h expiry, cancelled when price runs 3 ATR away), as tested
             let isLimit = s.st == .fvgCE
             let extras: [String: Any] = isLimit ? ["limitEntry": 1, "limitExpiryOverride": 240,
-                                                    "limitRunawayOverride": (min(max(abs(s.entry - s.sl) * 3 / 1.5, 2), 50) * 100).rounded() / 100] : [:]
+                                                    "limitRunawayOverride": (min(max(abs(s.entry - s.sl) / (s.wide ? WideSL.slFactor : 1) * 3 / 1.5, 2), 50) * 100).rounded() / 100] : [:]
             let ok = await executeMT5Trade(direction: side, entry: isLimit ? s.entry : (live > 0 ? live : s.entry), sl: s.sl, tp: s.tp,
                                            timeframe: AnalyzeTF.label(s.tf), strategyTag: s.st.analyzeTag ?? s.st.btMethod.tag, extras: extras, direct: true)
             // 4.9.0 Signal log: every Analyze Trade order, SENT or BLOCKED with why (Auto Trade OFF, MT5, invalid SL/TP, ...); TP / SL followed
             SignalJournal.shared.record(source: "Analyze Trade", method: s.st.title, tf: tfl, side: side, entry: isLimit ? s.entry : (live > 0 ? live : s.entry), sl: s.sl, tp: s.tp,
-                                        status: ok ? "SENT" : "BLOCKED", reason: ok ? (isLimit ? "LIMIT order sent to MT5" : "order sent to MT5") : lastOrderAttempt)
-            AnalyzeTrade.note("\(name) " + (ok ? "SENT · SL \(String(format: "%.2f", s.sl)) TP \(String(format: "%.2f", s.tp))" : "NOT sent: " + lastOrderAttempt))
+                                        status: ok ? "SENT" : "BLOCKED", reason: ok ? (isLimit ? "LIMIT order sent to MT5" : "order sent to MT5") + (s.wide ? " · Wide SL / TP" : "") : lastOrderAttempt)
+            AnalyzeTrade.note("\(name) " + (ok ? "SENT\(s.wide ? " WIDE" : "") · SL \(String(format: "%.2f", s.sl)) TP \(String(format: "%.2f", s.tp))" : "NOT sent: " + lastOrderAttempt))
         }
         objectWillChange.send()
     }
@@ -137,14 +139,16 @@ struct AnalyzeTradeCard: View {
     @State private var showMethods = true
 
     var body: some View {
-        let stats = AnalyzeTPStats.shared.stats(days: 14)
+        let wide = AnalyzeTrade.wide
+        let statsN = AnalyzeTPStats.shared.stats(days: 14), statsW = wide ? AnalyzeTPStats.shared.stats(days: 14, wide: true) : [:]
+        let perMove = engine.mt5LotSize * engine.usdPerMovePerLot(for: engine.mt5Symbol)      // $ in the account per $1 gold move
         return VStack(alignment: .leading, spacing: 8) {
             Toggle(isOn: Binding(get: { on }, set: { on = $0; AnalyzeTrade.on = $0; tick += 1
                 if AnalyzeTrade.only { Task { await engine.publishBridgeConfigIfNeeded(force: true) } }   // EA-side methods follow "only"
                 if $0 { Task { await engine.analyzeTradeIfDue(force: true) } } })) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("ANALYZE TRADE 5M · 15M · 30M · 1H · 4H \(on ? "ON" : "OFF")").font(.caption.bold()).foregroundColor(on ? .green : .white)
-                    Text("Every signal of the methods you switch ON below goes to MT5 at once, even when the backtest is red. No Max SL, no max positions. 5M loses in the 1-year test: use it with care. 4H: few trades (Donchian 96 and $30-$50 tested best).")
+                    Text("Every signal of the methods you switch ON below goes to MT5 at once, even when the backtest is red. No Max SL, no max positions. Most 5M methods lose with the normal SL / TP: check the grade on the button.")
                         .font(.caption2).foregroundColor(Theme.muted)
                 }
             }.tint(.green)
@@ -183,6 +187,19 @@ struct AnalyzeTradeCard: View {
                         .labelsHidden().fixedSize()
                 }
             }
+            Toggle(isOn: Binding(get: { AnalyzeTrade.wide }, set: { AnalyzeTrade.wide = $0; tick += 1 })) {      // 4.17.0
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Wide SL / TP \(wide ? "ON" : "OFF")").font(.caption.bold()).foregroundColor(wide ? .green : .white)
+                    Text("ON = SL 2x wider, TP 3x that SL, for every new Analyze signal: chart box, MT5 order and results. Open trades keep their SL and TP. About 3 of 10 trades win. Not for AMD + iFVG, Gold R, structure / trend and morning setups; the Signals tab is unchanged.")
+                        .font(.caption2).foregroundColor(Theme.muted)
+                    Text(String(format: "Loss per SL at your %.2f lot: typical about $%.2f normal, $%.2f wide. Some 1H trades: $%.2f normal, $%.2f wide.",
+                                engine.mt5LotSize, 9 * perMove, 18 * perMove, 25 * perMove, 55 * perMove))
+                        .font(.caption2.bold()).foregroundColor(.yellow)
+                    if wide && AutoPick.on {
+                        Text("Auto Pick gets no new results while Wide is ON (its methods trade the normal SL / TP).").font(.caption2).foregroundColor(.orange)
+                    }
+                }
+            }.tint(.green)
             Toggle(isOn: Binding(get: { TrendGuard.on }, set: { TrendGuard.on = $0; tick += 1 })) {      // 4.16.0
                 let s = TrendGuard.shared.current(now: Date().timeIntervalSince1970)
                 VStack(alignment: .leading, spacing: 2) {
@@ -192,13 +209,13 @@ struct AnalyzeTradeCard: View {
                 }
             }.tint(.green)
             Button {
-                for st in AnalyzeTrade.methods { for tf in AnalyzeTrade.tfs { AnalyzeTrade.setAllowed(st, tf, st.runs(on: tf) && TestedEdge.grade(st.rawValue, tf) == .good) } }
+                for st in AnalyzeTrade.methods { for tf in AnalyzeTrade.tfs { AnalyzeTrade.setAllowed(st, tf, st.runs(on: tf) && TestedEdge.grade(st.rawValue, tf, wide: AnalyzeTrade.wide && st.canWide) == .good) } }
                 tick += 1
             } label: {
                 Text("Switch ON only the GOOD ones (replaces your list below)").font(.caption.bold()).frame(maxWidth: .infinity).padding(.vertical, 8)
                     .background(RoundedRectangle(cornerRadius: 10).fill(Color.green.opacity(0.25)))
             }.buttonStyle(.plain).foregroundColor(.white)
-            Text("GOOD = profit factor 1.15 or more in both the older and the newest data, 60+ trades. LOSES = lost in one of them. A test result is no promise.").font(.caption2).foregroundColor(Theme.muted)
+            Text("GOOD = profit factor 1.15 or more in both the older and the newest data, 60+ trades, also with break-even and the profit lock. LOSES = lost in one of them. Wide has its own grades. A test result is no promise.").font(.caption2).foregroundColor(Theme.muted)
             if on && !engine.isAutoTradeEnabled {
                 Text("Auto Trade is OFF: nothing is sent until you switch it ON.").font(.caption2.bold()).foregroundColor(.orange)
             }
@@ -214,14 +231,14 @@ struct AnalyzeTradeCard: View {
                             HStack(spacing: 6) {
                                 ForEach(runsTF, id: \.self) { tf in
                                     let isOn = AnalyzeTrade.allowed(st, tf)
-                                    let x = stats[st.rawValue]?[tf]
+                                    let x = (wide && st.canWide ? statsW : statsN)[st.rawValue]?[tf]
                                     Button {
                                         AnalyzeTrade.setAllowed(st, tf, !isOn); tick += 1
                                     } label: {
                                         VStack(spacing: 1) {
                                             Text("\(AnalyzeTF.label(tf)) \(isOn ? "ON" : "OFF")").font(.caption2.bold())
                                             Text(x.map { "\($0.tp)TP/\($0.sl)SL" } ?? "–").font(.system(size: 9).monospacedDigit())
-                                            if let g = TestedEdge.grade(st.rawValue, tf) {      // 4.16.0: 17-month test grade
+                                            if let g = TestedEdge.grade(st.rawValue, tf, wide: wide && st.canWide) {      // 4.16.0: 17-month test grade
                                                 Text(g.rawValue).font(.system(size: 8, weight: .bold))
                                                     .foregroundColor(g == .good ? .green : (g == .weak ? .yellow : .red))
                                             }

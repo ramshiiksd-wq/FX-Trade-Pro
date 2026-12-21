@@ -43,7 +43,8 @@ string GoldTradeSymbol(){return "GOLDmicro";} bool AccountIsNetting(){return net
 double ClampLotForSymbol(string,double l){return l;} double NormalizePriceToTick(double p,double,int){return std::round(p*100)/100;} string OrderCommentForTag(string t){return "XAUGoldPro-"+t;} void RememberPosTag(ulong,string){}
 void SendSignalToApp(string,string,double,double,double,double,string,string,string,string m,bool,bool);
 #include "nw.inc"
-void SendSignalToApp(string,string,double,double,double,double,string,string,string,string m,bool,bool){ if(NwHot()) posts+=1000; posts++; MSG.push_back(m);}
+bool lastTraded=false;
+void SendSignalToApp(string,string,double,double,double,double,string,string,string,string m,bool tr,bool){ lastTraded=tr; if(NwHot()) posts+=1000; posts++; MSG.push_back(m);}
 int fails=0; void check(bool ok,const char*s){printf("%s: %s\n",ok?"ok":"FAIL",s);if(!ok)fails++;}
 const long T0=1799415000; string cfg(bool on,bool live=false){return string("{\"nwOn\":")+(on?"true":"false")+",\"nwLive\":"+(live?"true":"false")+",\"nwDist\":5,\"nwSL\":8,\"nwRR\":2,\"nwLot\":0.1,\"nwSpread\":1,\"nwEv\":\""+std::to_string(T0)+"|NFP;"+std::to_string(T0+500000)+"|CPI\"}";}
 void reset(){O.clear();P.clear();GV.clear();LOG.clear();MSG.clear();posts=0;DEMO=true;REFUSE_SELL=false;netting=false;BID=3616;ASK=3616.4;g_nwDone=0;g_nwNote="";g_nwFast=false;GMT=T0-300;NwInit();}
@@ -55,13 +56,14 @@ int main(){
  to(T0-4);check(O.size()==2&&O[0].side==1&&O[0].px==3621.2&&O[0].sl==3613.2&&O[0].tp==3637.2&&O[1].px==3611.2&&O[1].sl==3619.2&&O[1].tp==3595.2,"both orders 5 s before, right levels");
  check(O[0].exp==T0+900+7200,"broker-side expiry 15 min after");check(NwHot()&&MSG.empty(),"no web request in the hot window");
  to(T0+1);fill(-1);MS+=10;NwTick();check(O.empty()&&P.size()==1,"SELL filled: BUY removed on the next 10 ms check");
- to(T0+70);check(MSG.size()==1&&posts==1,"app told after the hot window");to(T0+200);check(timerMs==250,"timer back to normal");
+ to(T0+70);check(MSG.size()==1&&posts==1,"app told after the hot window");check(lastTraded&&MSG[0].find("One side filled")!=string::npos,"told as real orders, with the fill");to(T0+200);check(timerMs==250,"timer back to normal");
  to(T0+4*3600-10);check(P.size()==1,"kept before 4 h");to(T0+4*3600+5);check(P.empty(),"closed after 4 h");
+ reset();NwApplyConfigFromJson(cfg(true));to(T0+1);fill(1);P.clear();MS+=10;NwTick();check(O.empty(),"one side filled AND stopped out between two checks: the other side is removed");to(T0+70);check(MSG.size()==1&&MSG[0].find("closed already")!=string::npos,"app told: filled and closed");
  reset();NwApplyConfigFromJson(cfg(true));to(T0-2);to(T0+899);check(O.size()==2,"unfilled orders stay 15 min");to(T0+905);check(O.empty(),"then removed");
  reset();NwApplyConfigFromJson(cfg(true));to(T0-2);NwApplyConfigFromJson(cfg(false));to(T0);check(O.empty(),"switched OFF: pending orders removed");
  reset();NwApplyConfigFromJson(cfg(true));DEMO=false;to(T0+5);check(O.empty(),"live account blocked by default");
  reset();NwApplyConfigFromJson(cfg(true,true));DEMO=false;to(T0-3);check(O.size()==2,"live allowed when switched ON");
- reset();NwApplyConfigFromJson(cfg(true));ASK=3618;to(T0+5);check(O.empty(),"wide spread: no orders");
+ reset();NwApplyConfigFromJson(cfg(true));ASK=3618;to(T0+5);check(O.empty(),"wide spread: no orders");to(T0+70);check(!lastTraded&&MSG.size()==1,"no orders: told as no order");
  reset();NwApplyConfigFromJson(cfg(true));REFUSE_SELL=true;to(T0-3);check(O.empty(),"one side refused: the other is removed");
  reset();GMT=T0+2;NwApplyConfigFromJson(cfg(true));to(T0+20);check(O.empty(),"started after the release: skipped");
  reset();NwApplyConfigFromJson(cfg(true));to(T0-3);NwInit();to(T0-1);check(O.size()==2,"restart after placing: not placed twice");

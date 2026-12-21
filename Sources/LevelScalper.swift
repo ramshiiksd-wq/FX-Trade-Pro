@@ -104,13 +104,13 @@ struct LevelScalperCard: View {
             .background(Capsule().fill(Color.white.opacity(0.10))).foregroundColor(.white)
     }
 
-    /// 4.2.0: GOLDmicro trades in steps of 0.10 lot (0.10 = about $1 per $1 move); GOLD / XAUUSD in steps of 0.01.
+    /// 4.2.0: GOLDmicro trades in steps of 0.10 lot (0.10 = $0.10 per $1 move); GOLD / XAUUSD in steps of 0.01.
     private var isMicro: Bool { engine.mt5Symbol.uppercased().contains("MICRO") }
     private var lotStep: Double { isMicro ? 0.10 : 0.01 }
     private var lotText: String {
         if engine.scalperLot <= 0 { return String(format: "Connect lot (%.2f)", engine.mt5LotSize) }
         let v = String(format: "%.2f", engine.scalperLot)
-        return isMicro ? v + String(format: " (~$%.2f per $1)", engine.scalperLot * 10) : v
+        return isMicro ? v + String(format: " (~$%.2f per $1)", engine.scalperLot * engine.usdPerMovePerLot(for: engine.mt5Symbol)) : v
     }
 
     private func stepRow(_ label: String, _ value: String, minus: @escaping () -> Void, plus: @escaping () -> Void) -> some View {

@@ -73,7 +73,7 @@ final class SignalJournal {
         for e in list where !have.contains("A|" + e.id) {
             items.append(SignalRecord(id: "A|" + e.id, t: e.signalOpen, source: "Analyze", method: e.title, tf: AnalyzeTF.label(e.tf),
                                       side: e.sideText, entry: e.entry, sl: e.sl, tp: e.tp,
-                                      status: e.blocked ? "ANALYZE (blocked by backtest)" : "ANALYZE", reason: "",
+                                      status: e.blocked ? "ANALYZE (blocked by backtest)" : "ANALYZE", reason: e.wide == true ? "Wide SL / TP" : "",
                                       result: e.outcome, ended: e.endedAt, move: e.pnl))
         }
         saveLocked()

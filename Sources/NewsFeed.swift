@@ -51,6 +51,10 @@ final class RSSParser: NSObject, XMLParserDelegate {
     static let df: DateFormatter = {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "EEE, d MMM yyyy HH:mm:ss zzz"; return f
     }()
+    /// 4.17.0: Investing.com writes "2026-12-21 22:39:00" (UTC).
+    static let df2: DateFormatter = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "UTC"); f.dateFormat = "yyyy-MM-dd HH:mm:ss"; return f
+    }()
     static func parse(_ data: Data, source: String) -> [Headline] {
         let d = RSSParser(source: source), p = XMLParser(data: data)
         p.delegate = d
@@ -72,7 +76,7 @@ final class RSSParser: NSObject, XMLParserDelegate {
         case "pubDate": date = v
         case "item":
             inItem = false
-            if !title.isEmpty, let t = Self.df.date(from: date) { out.append(Headline(title: title, link: link, time: t.timeIntervalSince1970, source: source)) }
+            if !title.isEmpty, let t = Self.df.date(from: date) ?? Self.df2.date(from: date) { out.append(Headline(title: title, link: link, time: t.timeIntervalSince1970, source: source)) }
         default: break
         }
     }

@@ -4,7 +4,7 @@ set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"; R="$HERE/../../Sources"; T="$(mktemp -d)"
 cat > "$T/Stubs.swift" <<'S'
 import Foundation
-struct AnalyzeLogEntry { var id = "", title = "", tf = 0, sideText = "", entry = 0.0, sl = 0.0, tp = 0.0, signalOpen = 0.0, outcome = "", endedAt = 0.0, pnl = 0.0, blocked = false }
+struct AnalyzeLogEntry { var id = "", title = "", tf = 0, sideText = "", entry = 0.0, sl = 0.0, tp = 0.0, signalOpen = 0.0, outcome = "", endedAt = 0.0, pnl = 0.0, blocked = false; var wide: Bool? = nil }
 enum AnalyzeTF { static func label(_ t: Int) -> String { "\(t)" } }
 enum TradeHistoryStore { static func dubai(_ t: TimeInterval) -> String { "\(Int(t))" } }
 S

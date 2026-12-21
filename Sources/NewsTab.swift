@@ -74,6 +74,9 @@ struct NewsTab: View {
             row("Distance from price", String(format: "$%.0f", engine.newsDist), { engine.newsDist = max(2, engine.newsDist - 1) }, { engine.newsDist = min(30, engine.newsDist + 1) })
             row("Stop", String(format: "$%.0f", engine.newsSL), { engine.newsSL = max(3, engine.newsSL - 1) }, { engine.newsSL = min(40, engine.newsSL + 1) })
             row("Target", String(format: "%.1f R", engine.newsRR), { engine.newsRR = max(0.5, engine.newsRR - 0.5) }, { engine.newsRR = min(5, engine.newsRR + 0.5) })
+            Text(String(format: "Loss per SL: about $%.2f (more when price jumps over the stop).",
+                        engine.newsSL * (engine.newsLot > 0 ? engine.newsLot : engine.mt5LotSize) * engine.usdPerMovePerLot(for: engine.mt5Symbol)))
+                .font(.caption2.bold()).foregroundColor(.yellow)
             row("Lot", engine.newsLot <= 0 ? String(format: "Connect lot (%.2f)", engine.mt5LotSize) : String(format: "%.2f", engine.newsLot),
                 { engine.newsLot = engine.newsLot <= lotStep + 0.0001 ? 0 : ((engine.newsLot - lotStep) * 100).rounded() / 100 },
                 { engine.newsLot = min(isMicro ? 50 : 5, ((engine.newsLot + lotStep) * 100).rounded() / 100) })
@@ -156,7 +159,7 @@ struct NewsSetupCard: View {
                         Text(status(e)).font(.caption2).foregroundColor(Theme.muted)
                     }
                 }.tint(.green)
-                Text("The EA places both orders, checks every 0.01 s around the release and removes the other side when one fills. Your broker still needs its own time to fill, and price can slip.")
+                Text("The EA places both orders, checks every 0.01 s around the release and removes the other side when one fills. Your broker still needs its own time to fill, and price can slip. The MT5 PC must be on, with Windows time sync ON.")
                     .font(.caption2).foregroundColor(Theme.muted).fixedSize(horizontal: false, vertical: true)
             } else {
                 Text("No news dates left in the list: the app needs a new calendar.").font(.caption).foregroundColor(.orange)

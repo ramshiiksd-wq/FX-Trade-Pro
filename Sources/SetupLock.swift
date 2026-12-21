@@ -29,6 +29,7 @@ struct LockedSetup: Codable, Equatable {
     var cancelPx: Double? = nil        // not filled and price ran this far away = cancelled
     var fillBy: TimeInterval? = nil    // not filled by then = cancelled
     var filledAt: TimeInterval? = nil  // open time of the candle that filled it
+    var wide: Bool? = nil              // 4.17.0: made with Wide SL / TP (2x the method's stop, TP 3x that stop)
 
     var waitingFill: Bool { limit == true && filledAt == nil && active }
     var confirmedAt: TimeInterval { signalOpen + barSec }

@@ -37,7 +37,7 @@ final class AnalyzeModel: ObservableObject {
             found.append(AnalyzeLogEntry(id: "\(r.strategy.rawValue)|\(r.tf)|\(Int(t.timeIntervalSince1970))|\(r.state)", method: r.strategy.rawValue,
                                          title: r.strategy.title, tf: r.tf, scanTF: r.signalTF, side: r.state, entry: r.entry, sl: r.sl, tp: r.tp,
                                          signalOpen: t.timeIntervalSince1970, outcome: hitSL ? "SL" : "TP", pnl: (pnl * 100).rounded() / 100, endedAt: now,
-                                         blocked: r.held != nil))
+                                         blocked: r.held != nil, wide: r.wide ? true : nil))
         }
         if AnalyzeResultLog.shared.add(found) { logEntries = AnalyzeResultLog.shared.entries }
     }
@@ -1023,6 +1023,10 @@ struct AnalyzeTab: View {
                                     Text(AnalyzeTF.label(e.tf)).font(.system(size: 9, weight: .bold)).foregroundColor(Theme.muted)
                                     Text(e.sideText).font(.system(size: 9, weight: .heavy))
                                         .foregroundColor(e.side > 0 ? AnalyzeStyle.long : AnalyzeStyle.short)
+                                    if e.wide == true {      // 4.17.0
+                                        Text("WIDE").font(.system(size: 8, weight: .bold)).foregroundColor(.cyan)
+                                            .padding(.horizontal, 4).background(Capsule().fill(Color.cyan.opacity(0.15)))
+                                    }
                                     if e.blocked {
                                         Text("blocked").font(.system(size: 8, weight: .bold)).foregroundColor(.gray)
                                             .padding(.horizontal, 4).background(Capsule().fill(Color.gray.opacity(0.2)))

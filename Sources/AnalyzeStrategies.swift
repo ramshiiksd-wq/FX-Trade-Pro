@@ -216,6 +216,9 @@ enum AnalyzeStrategy: String, CaseIterable, Identifiable {
 
     func runs(on tf: Int) -> Bool { (fixedStack || structStrategy != nil || goldR != nil) ? nativeTFs.contains(tf) : true }
 
+    /// 4.17.0: Wide SL / TP covers the methods it was tested on (not AMD + iFVG, Gold R, structure / trend, morning setups).
+    var canWide: Bool { watch == nil && structStrategy == nil && goldR == nil && !fixedStack && self != .amdFvg }
+
     /// Candle series the history scan steps along.
     func scanTF(_ tf: Int) -> Int { fixedStack ? 5 : tf }
 }
@@ -253,6 +256,7 @@ struct AnalyzeSettings {
     var aiSetups: Set<String> = ["N", "B", "Q", "K"]
     var aiVotePct = 70
     var layersCount = 1
+    var wide = false                      // 4.17.0: Wide SL / TP (Analyze Trade card)
     // 3.2.34: the backtest gate as the live strategies apply it (stored results + per-strategy switch (default ON) + lookback)
     var btResults: BTResults? = nil
     var btGateOff: Set<String> = []                 // BTMethod raw values whose "Only trade when backtest is green" switch the user turned OFF
@@ -333,6 +337,7 @@ struct AnalyzeResult: Identifiable {
     var watchOnly = false           // 3.2.40: morning setup (watch only unless its Allow trades switch is ON)
     var tradesAllowed = false       // 3.2.40: the setup's Allow trades switch is ON
     var notTrading: String? = nil   // 3.2.40: the method's trading is off (switch / Auto Trade / Power): the setup is drawn as WATCH ONLY
+    var wide = false                // 4.17.0: the setup uses Wide SL / TP
     var slSkip: String? = nil       // 3.2.41: "SKIPPED: SL $X > max $Y" (global Max SL cap): shown, never ordered
     /// 3.2.40: how the setup is marked on the chart and in the list.
     var modeText: String {
@@ -350,7 +355,7 @@ struct AnalyzeResult: Identifiable {
     var hasBox: Bool { (state != 0 || setupSide != 0) && entry > 0 && sl > 0 && tp > 0 }
     /// Text drawn on the box and used in the summary: "SELL · Confirmed 01:35 Dubai" (+ " · TP hit" once it ended).
     var boxLabel: String {
-        let sd = (state != 0 ? state : setupSide) > 0 ? "BUY" : "SELL"
+        let sd = ((state != 0 ? state : setupSide) > 0 ? "BUY" : "SELL") + (wide ? " WIDE" : "")      // 4.17.0
         if held != nil, let c = confirmed { return "NOT TRADING · \(sd) · \(c)" }       // 3.2.40: backtest red / stale: drawn, but no order
         if notTrading != nil, !(watchOnly && !tradesAllowed), let c = confirmed { return "NOT TRADING · \(sd) · \(c)" }       // switch / Auto Trade / Power off: drawn, no order
         guard let c = confirmed else { return sd }
@@ -419,7 +424,7 @@ enum AnalyzeCalc {
         }
         // 3.2.41: global Max SL cap. The setup stays visible; it is labelled "SKIPPED: SL $X > max $Y" (the order path blocks it).
         let cap = MaxSL.current()
-        for (k, r0) in out where r0.state != 0 && r0.sl > 0 && r0.entry > 0 && MaxSL.exceeds(entry: r0.entry, sl: r0.sl, cap: cap) {
+        for (k, r0) in out where r0.state != 0 && !r0.wide && r0.sl > 0 && r0.entry > 0 && MaxSL.exceeds(entry: r0.entry, sl: r0.sl, cap: cap) {
             var r = r0
             r.slSkip = MaxSL.skipText(entry: r0.entry, sl: r0.sl, cap: cap)
             r.reason = r.slSkip! + " · " + r.reason
@@ -500,8 +505,9 @@ enum AnalyzeCalc {
                         trig = t
                     }
                 }
+                if s.wide && st.canWide { trig?.widen() }                  // 4.17.0
                 let before = mem.setup
-                _ = Confirmation.step(&mem, bars: prefix, barSec: sec, key: key, expirySec: st.btMethod.setupExpiry(tf: scanTF),
+                _ = Confirmation.step(&mem, bars: prefix, barSec: sec, key: key, expirySec: s.wide && st.canWide ? max(st.btMethod.setupExpiry(tf: scanTF), WideSL.expiry(tf: scanTF)) : st.btMethod.setupExpiry(tf: scanTF),
                                       cooldownBars: prm?.cooldownBars ?? 0, newTrigger: trig)
                 // 3.2.37: a setup replaced by a newer one is logged with the result it had on the candles up to here
                 if let b = before, let a = mem.setup, a.signalOpen != b.signalOpen {
@@ -769,6 +775,7 @@ enum AnalyzeCalc {
                 }
             }
             r.confirmed = SetupLock.confirmedText(rs)
+            r.wide = rs.wide == true
             r.signalTime = Date(timeIntervalSince1970: rs.signalOpen)
             if rs.active {
                 let k = max(0, Int(((lastOpen - rs.signalOpen) / rs.barSec).rounded()))

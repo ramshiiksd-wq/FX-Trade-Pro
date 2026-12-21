@@ -18,6 +18,22 @@ struct PendingTrigger: Codable, Equatable {
     var p2 = 0.0                  // rsi low level / roc threshold % / slow EMA
     var level = 0.0               // hold: the channel level that was broken
     var note = ""                 // "close below the 40-candle low 3762.15"
+    var wide: Bool? = nil         // 4.17.0: Wide SL / TP
+
+    /// 4.17.0 Wide SL / TP: stop 2x the method's own stop, target 3x that new stop. Tested 2026-12-22 on every method and timeframe
+    /// (XM M5, Jul 2025 - Nov 2026): better than the normal levels in all 7 test periods, for BUY and SELL, on every timeframe.
+    mutating func widen() {
+        guard wide != true else { return }
+        riskDist *= WideSL.slFactor
+        tpDist = riskDist * WideSL.rr
+        wide = true
+    }
+}
+
+enum WideSL {
+    static let slFactor = 2.0, rr = 3.0
+    /// Wide setups need more time. Kept inside the 400 candles per timeframe the app holds, so a result can not be missed.
+    static func expiry(tf: Int) -> TimeInterval { (tf <= 5 ? 24.0 : (tf <= 15 ? 72.0 : 120.0)) * 3600 }
 }
 
 struct ConfirmMemory: Codable, Equatable {
@@ -87,6 +103,7 @@ enum Confirmation {
                 let tp = ((c.close + Double(p.side) * p.tpDist) * 100).rounded() / 100
                 let sig = LockSignal(side: p.side, entry: c.close, sl: sl, tp: tp, reason: "confirmed · " + p.note)
                 mem.setup = SetupLock.make(key: key, sig: sig, bar: c, barSec: barSec, expirySec: expirySec)
+                mem.setup?.wide = p.wide
                 issued = sig
             }
         }
@@ -102,9 +119,10 @@ enum Confirmation {
                     let tp = ((e0 + Double(t.side) * t.tpDist) * 100).rounded() / 100
                     let sig = LockSignal(side: t.side, entry: e0, sl: sl, tp: tp, reason: t.note)
                     mem.setup = SetupLock.make(key: key, sig: sig, bar: c, barSec: barSec, expirySec: expirySec)
+                    mem.setup?.wide = t.wide
                     if t.kind == "limit" {      // 4.16.0: same rules as the order: 4 h to fill, cancelled when price runs 2 x the stop distance away
                         mem.setup?.limit = true
-                        mem.setup?.cancelPx = e0 + Double(t.side) * min(max(t.riskDist * 2, 2), 50)
+                        mem.setup?.cancelPx = e0 + Double(t.side) * min(max(t.riskDist / (t.wide == true ? WideSL.slFactor : 1) * 2, 2), 50)      // the method's own stop
                         mem.setup?.fillBy = open + barSec + 4 * 3600
                     }
                     issued = sig
@@ -156,7 +174,9 @@ enum SourceGuard {
             }
             return nil                             // not in this window: nothing to compare
         }
-        if let s = m.setup, let c = closeAt(s.signalOpen), abs(c - s.entry) > tol { return false }
+        // 4.17.0: a LIMIT setup's entry is the limit price, not that candle's close (FVG 50% was dropped here on every refresh, so its
+        // setup and result were lost once the signal was more than 12 candles old)
+        if let s = m.setup, s.limit != true, let c = closeAt(s.signalOpen), abs(c - s.entry) > tol { return false }
         if let p = m.pending, let c = closeAt(p.barOpen), abs(c - p.close) > tol { return false }
         return true
     }

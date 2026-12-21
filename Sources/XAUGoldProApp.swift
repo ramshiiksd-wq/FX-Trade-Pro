@@ -294,7 +294,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     @AppStorage("mt5_limit_entry") var useLimitEntry: Bool = false
     // 4.1.2 (bridge v3.50): limit settings sent with every LIMIT order (unsigned like tag / maxPositions)
     // 4.2.0: Limit entry per method (order tag), on each method's card. Not set = follows the Connect-tab "Limit Entry" switch.
-    /// 4.2.0: smallest gold lot step for the Connect symbol: GOLDmicro 0.10 (0.10 = about $1 per $1 move), GOLD / XAUUSD 0.01.
+    /// 4.2.0: smallest gold lot step for the Connect symbol: GOLDmicro 0.10 (0.10 = $0.10 per $1 move), GOLD / XAUUSD 0.01.
     var goldLotUnit: Double { mt5Symbol.uppercased().contains("MICRO") ? 0.10 : 0.01 }
     var goldLotPresets: [Double] { goldLotUnit >= 0.1 ? [0.10, 0.20, 0.30, 0.50, 1.00, 2.00] : [0.01, 0.05, 0.10, 0.20, 0.50, 1.00] }
     static func methodLimitKey(_ tag: String) -> String { "limit_entry_" + tag }
@@ -2485,7 +2485,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
         haptic.impactOccurred()
     }
 
-    // Lot rules PER SYMBOL (XM): GOLDmicro is a cent symbol -> min 0.10, step 0.10 (0.10 ≈ $1 per $1 move);
+    // Lot rules PER SYMBOL (XM): GOLDmicro is a cent symbol -> min 0.10, step 0.10 (0.10 ≈ $0.10 per $1 move);
     // GOLD / GOLD24-7 (and others) -> min 0.01, step 0.01 (0.01 ≈ $1 per $1 move).
     static func lotRules(_ sym: String) -> (min: Double, step: Double, presets: [Double]) {
         isMicroSymbol(sym)
@@ -4871,7 +4871,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
             if let envId, !envId.isEmpty { id = "ntfy-sig:\(envId)" }
             else { id = "sig:\(symbol)|\(action)|\(px)|\(tf)|\(reason)" }
             let alertOnly = (inner["alertOnly"] as? Bool) ?? false   // bridge v3.33: AI alerts only, no order by design
-            let title = traded ? "\(kind) \(action) \(symbol)" : "\(kind) \(action) \(symbol) (\(alertOnly ? "alert only, no order" : "blocked"))"
+            let title = tag == "NW" ? "News orders \(symbol)" : traded ? "\(kind) \(action) \(symbol)" : "\(kind) \(action) \(symbol) (\(alertOnly ? "alert only, no order" : "blocked"))"
             let detail = reason.isEmpty
                 ? String(format: "Entry: %.2f · SL: %.2f · TP: %.2f", price, sl, tp)
                 : reason
@@ -8114,7 +8114,7 @@ struct RealtimeSignalsTab: View {
                             backtestLine("5M", "OOS −$588 · PF 0.93 · 797 trades · LOST", bad: true, selected: engine.breakoutTF == 5)
                             backtestLine("15M", "OOS +$836 · PF 1.17 · max drawdown $604 · 384 trades", bad: false, selected: engine.breakoutTF == 15)
                             backtestLine("30M", "OOS +$1,046 · PF 1.32 · max drawdown $230 · 236 trades · BEST", bad: false, selected: engine.breakoutTF == 30)
-                            Text("Numbers are per 1 oz (about 0.10 lot GOLDmicro), after a $0.55 round-trip cost, on out-of-sample Dukascopy data. History is not a promise. Max stop accepted: 5M $15, 15M $25, 30M $40 (wider breakouts alert but send no order).")
+                            Text("Numbers are per 1 oz (1.00 lot GOLDmicro), after a $0.55 round-trip cost, on out-of-sample Dukascopy data. History is not a promise. Max stop accepted: 5M $15, 15M $25, 30M $40 (wider breakouts alert but send no order).")
                                 .font(.caption2)
                                 .foregroundColor(.gray)
                             if engine.breakoutMode, !engine.breakoutStatus.isEmpty {
@@ -8192,7 +8192,7 @@ struct RealtimeSignalsTab: View {
                                 .fixedSize(horizontal: false, vertical: true)
                             backtestLine("5M", "OOS −$76 · PF 0.94 · 163 trades · max drawdown $269 · earlier data −$117 · LOST", bad: true, selected: engine.smallTrendTF == 5)
                             backtestLine("15M", "OOS +$144 · PF 1.14 · 89 trades · win 38% · max drawdown $268 · earlier data −$141 (PF 0.92)", bad: false, selected: engine.smallTrendTF == 15)
-                            Text("Numbers are per 1 oz (about 0.10 lot GOLDmicro), after a $0.55 round-trip cost, 2R target, with the 1H / 30M filter on, on Dukascopy data. History is not a promise. A small positive result on 89 trades can easily be luck.")
+                            Text("Numbers are per 1 oz (1.00 lot GOLDmicro), after a $0.55 round-trip cost, 2R target, with the 1H / 30M filter on, on Dukascopy data. History is not a promise. A small positive result on 89 trades can easily be luck.")
                                 .font(.caption2)
                                 .foregroundColor(.gray)
                             if engine.smallTrendMode, !engine.smallTrendStatus.isEmpty {
@@ -8765,7 +8765,7 @@ struct SniperSection: View {
                         SettingStepperRow("\(micro ? "GOLDmicro" : "GOLD / GOLD24-7") Sniper lot: \(f2(lot))",
                                           onIncrement: { engine.setSniperLot(micro: micro, lot + unit) },
                                           onDecrement: { engine.setSniperLot(micro: micro, lot - unit) })
-                        Text("Up to \(engine.maxPosSniper) open at a time · ≈ $\(f2(usd)) per $1 move · avg SL ~$13.80 / avg TP ~$27.50 at 0.10 lot")
+                        Text("Up to \(engine.maxPosSniper) open at a time · ≈ $\(f2(usd)) per $1 move · avg SL ~$\(f2(13.8 * usd)) / avg TP ~$\(f2(27.5 * usd)) at this lot")
                             .font(.caption2.monospacedDigit())
                             .foregroundColor(.yellow)
                     }
@@ -9527,6 +9527,7 @@ extension RealtimeGoldEngine {
         s.lbTrend = levelBounceTrend
         s.aiSetups = Set(aiSetupsPayload.split(separator: ",").map { String($0) })
         s.layersCount = layersCountClamped
+        s.wide = AnalyzeTrade.wide      // 4.17.0
         s.btResults = BacktestResultsStore.shared.results
         s.structInputs = structInputsForAnalyze()            // 3.2.38
         s.goldRH1 = structMergedSeries([60], live: false)[60]  // 3.2.39: Gold strategy R

@@ -3,7 +3,7 @@
 //|                                  Copyright 2026, XAUGoldPro App  |
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, XAUGoldPro"
-#property version   "3.61"
+#property version   "3.62"
 #property strict
 
 #include <Trade\Trade.mqh>
@@ -616,7 +616,7 @@ int OnInit()
    g_bridgeLastMs = GetTickCount64();
    LoadGoldGates();
    LoadPairsState();
-   Print("XAUGoldPro Bridge v3.61 gold-only started | Account type: ", AccountTypeText(),
+   Print("XAUGoldPro Bridge v3.62 gold-only started | Account type: ", AccountTypeText(),
          " | Signature required: ", (InpRequireSignature ? "YES" : "NO"),
          " | GOLD24-7 signal feed: ", (SigAllowed() ? "ON" : "OFF"), " | price stream: ", (StreamAllowed() ? "ON" : "OFF"),
          " | ntfy published (24 h): ", PubCount24(TimeGMT()), " | publishing paused until: ", (g_pubPauseTo > TimeGMT() ? PubDubai(g_pubPauseTo) : "no"),
@@ -9099,6 +9099,7 @@ double g_nwDist = 5.0, g_nwSL = 8.0, g_nwRR = 2.0, g_nwLot = 0.0, g_nwSpread = 1
 long   g_nwT[NW_MAX];
 int    g_nwK[NW_MAX];                // 1 NFP, 2 CPI, 3 FOMC, 4 PCE
 long   g_nwDone = 0;                 // release time already handled (survives a restart)
+bool   g_nwPlaced = false;           // v3.62 the note is about orders that were really placed
 string g_nwNote = "";                // text for the app, sent after the hot window (a web request would block the orders)
 
 string NwKindName(int k) { return (k == 1 ? "NFP" : (k == 2 ? "CPI" : (k == 3 ? "FOMC" : "PCE"))); }
@@ -9185,12 +9186,14 @@ int NwDeletePendings(string why)
    }
    return left;
 }
-bool NwHasPending()
+int NwPendingCount()
 {
+   int n = 0;
    for(int i = OrdersTotal() - 1; i >= 0; i--)
-      if(OrderGetTicket(i) != 0 && IsOurPending() && OrderLooksLikeTag("NW")) return true;
-   return false;
+      if(OrderGetTicket(i) != 0 && IsOurPending() && OrderLooksLikeTag("NW")) n++;
+   return n;
 }
+bool NwHasPending() { return (NwPendingCount() > 0); }
 
 bool NwPlaceSide(string sym, int side, double px, double lot, long expireGmt)
 {
@@ -9234,6 +9237,7 @@ void NwPlace(int idx)
    else if(NwCountPositions() > 0) block = "a NEWS trade is still open";
    int cap = SameDirCap();
    if(block == "" && cap > 0 && (CountOurGoldSameDir(true) >= cap || CountOurGoldSameDir(false) >= cap)) block = "max positions per direction reached";
+   g_nwPlaced = false;
    if(block != "") { Print("NEWS ", name, ": no orders, ", block); g_nwNote = name + ": no orders, " + block; return; }
    double lot = (g_nwLot > 0 ? g_nwLot : (g_aiLot > 0 ? g_aiLot : InpDefaultLot));
    if(InpMaxLot > 0 && lot > InpMaxLot) lot = InpMaxLot;
@@ -9243,6 +9247,7 @@ void NwPlace(int idx)
    bool up = NwPlaceSide(sym, 1, mid + g_nwDist, lot, expire);
    bool dn = up && NwPlaceSide(sym, -1, mid - g_nwDist, lot, expire);
    if(up && !dn) NwDeletePendings("the other side was refused");
+   g_nwPlaced = (up && dn);
    g_nwNote = name + ((up && dn) ? ": BUY STOP " + DoubleToString(mid + g_nwDist, 2) + " and SELL STOP " + DoubleToString(mid - g_nwDist, 2) + " placed, lot " + DoubleToString(lot, 2)
                                  : ": orders refused by the broker, see the Experts log");
 }
@@ -9277,7 +9282,13 @@ void NwTick()
          if(now >= g_nwT[idx]) { g_nwDone = g_nwT[idx]; NwSave("Done", (double)g_nwDone); Print("NEWS ", NwKindName(g_nwK[idx]), ": release time passed before orders were placed, skipped"); }
          else if(now >= g_nwT[idx] - 5) NwPlace(idx);
       }
-      else if(NwHasPending() && NwCountPositions() > 0) NwDeletePendings("the other side filled");
+      // v3.62: both sides are always placed together, so ONE left means the other side filled, even when that trade already hit its SL / TP
+      // before this check saw it (a fast whipsaw). Before, the left-over order could still open a second trade.
+      else
+      {
+         int np = NwPendingCount();
+         if(np == 1 || (np > 0 && NwCountPositions() > 0)) NwDeletePendings("the other side filled");
+      }
    }
    ulong ms = GetTickCount64();
    if(ms - slowMs < 1000) return;
@@ -9287,6 +9298,7 @@ void NwTick()
    if(g_nwNote != "" && !NwHot())
    {
       string msg = g_nwNote; g_nwNote = "";
-      SendSignalToApp(GoldTradeSymbol(), "NEWS", 0, 0, 0, 0, "NEWS", "NW", "5M", msg, false, true);
+      if(g_nwPlaced) msg += (NwCountPositions() > 0 ? ". One side filled, trade open" : (NwHasPending() ? ". Not filled yet" : ". Filled and closed already"));
+      SendSignalToApp(GoldTradeSymbol(), "NEWS", 0, 0, 0, 0, "NEWS", "NW", "5M", msg, g_nwPlaced, true);   // v3.62: no "ALERT ONLY (no order sent)" when orders were placed
    }
 }

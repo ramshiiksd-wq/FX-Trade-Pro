@@ -6,6 +6,24 @@
 
 
 
+## 4.17.0 (75) / Bridge v3.62: Wide SL / TP in the Analyze tab, NEWS fixes
+Deep test of 131 method + timeframe pairs (XM M5, Jul 2025 - Nov 2026, spread + overnight fee). Main reason for the SLs: the stop is too tight.
+- **Wide SL / TP** switch on the Analyze Trade card (default OFF): SL 2x the method's own stop, TP 3x that new stop, for every NEW Analyze signal:
+  chart box ("BUY WIDE"), MT5 order, results log ("WIDE") and the TP / SL counts (kept apart from the normal ones). Open setups and trades keep their levels.
+  Better than the normal levels in all 7 test periods, for BUY and SELL and on every timeframe. About 3 of 10 trades win. PF on the newest data,
+  normal levels -> wide (wide with break-even + profit lock): methods graded LOSES 0.95 -> 1.04, WEAK 0.98 -> 1.04, GOOD 1.26 -> 1.36.
+  Not for AMD + iFVG, Gold R, structure / trend and the morning setups (not tested). The Signals tab is unchanged. A wide setup may run 24 h (5M),
+  72 h (15M) or 5 days (30M - 4H) in the Analyze results. Auto Pick gets no new results while Wide is ON.
+- **Loss per SL in account $** for your lot on the card. **Grades retested**, with separate grades for Wide; each uses the lowest of four runs, so there are
+  fewer GOOD ones with the normal levels (18 of 131; Wide: 33).
+- **FVG 50% fix:** its setup was dropped on every refresh (the entry is a limit price, not a candle close), so results later than 12 candles were lost.
+- **GOLDmicro lot value corrected** in the texts: 0.10 lot = $0.10 per $1 move (checked on 2,222 real trades).
+- **NEWS (EA v3.62):** when one side fills AND closes before the next check, the other order is now removed too. The app message said "alert only, no order"
+  even when orders were placed; it now says placed / filled / closed. The News tab shows the loss per SL. The dates were checked again with bls.gov,
+  federalreserve.gov and bea.gov.
+- **Headlines:** Investing.com and BBC Business added (FXStreet can refuse apps); a feed that answers with another page is shown as not loaded.
+- The Windows app does not have Wide SL / TP yet.
+
 ## 4.16.0 (74) / Bridge v3.61: fewer bad SL, honest results, NEWS tab
 All methods were replayed (43,439 trades, XM M5, Jul 2025 - Nov 2026, spread included; older data to Apr 2026 / newest data May - Nov 2026).
 - **FVG 50% results fixed.** It is a limit order, but Analyze counted a TP even when price never came back to fill it.

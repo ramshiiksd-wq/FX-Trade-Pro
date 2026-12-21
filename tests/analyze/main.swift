@@ -111,5 +111,48 @@ do {
     check(sampled >= 20 && withSignal > 0, "analyze replay found setups to check")
 }
 
+// ---------- 4. 4.17.0 Wide SL / TP through the real Analyze scan ----------
+do {
+    let hist = BTMarket(m5: bars, spread: spread, source: "XM GOLD")
+    let H = [5: 400, 15: 400, 30: 400, 60: 400, 240: 400]
+    var wideN = 0, same = 0, limitKept = 0
+    for st in AnalyzeStrategy.allCases where st.watch == nil && st.structStrategy == nil && st.goldR == nil {
+        for tf in [15, 60] {
+            let store = SetupLockStore(defaults: UserDefaults(suiteName: "t417")!, key: "t417_\(st.rawValue)_\(tf)_\(UUID().uuidString)")
+            let store2 = SetupLockStore(defaults: UserDefaults(suiteName: "t417")!, key: "t417b_\(st.rawValue)_\(tf)_\(UUID().uuidString)")
+            var sN = AnalyzeSettings(), sW = AnalyzeSettings(); sN.wide = false; sW.wide = true
+            let S = hist.bars(tf), sec = Double(tf * 60), a = S.count - 900
+            var firstDone = false
+            for i in a..<(a + (tf == 15 ? 500 : 300)) {
+                let T = S[i].time.timeIntervalSince1970 + sec
+                var b: [Int: [GoldCandle]] = [:]
+                for (t, k) in H { b[t] = Array(hist.closedLast(t, at: T, count: k)) }
+                let mk = AnalyzeMarket(bars: b)
+                _ = AnalyzeCalc.analyze(st, tf: tf, market: mk, settings: sN, lookback: 12, store: store, now: T)
+                let rw = AnalyzeCalc.analyze(st, tf: tf, market: mk, settings: sW, lookback: 12, store: store2, now: T)
+                let key = "\(st.rawValue)|\(tf)"
+                if let w = store2.get(key).setup, w.active, w.signalOpen == S[i].time.timeIntervalSince1970 {
+                    let r = abs(w.entry - w.sl)
+                    if st.canWide {
+                        wideN += 1
+                        check(w.wide == true && abs(abs(w.tp - w.entry) - 3 * r) < 0.03, "wide \(key): TP = 3 x SL")
+                        check(rw.sl == w.sl && rw.tp == w.tp && rw.entry == w.entry && rw.boxLabel.uppercased().contains("WIDE"), "wide \(key): the box shows the same levels (\(rw.boxLabel))")
+                    } else { check(w.wide != true, "\(key) must keep its own SL / TP") }
+                    if !firstDone, let n = store.get(key).setup, n.signalOpen == w.signalOpen {
+                        firstDone = true; same += 1
+                        if st.canWide { check(abs(r - 2 * abs(n.entry - n.sl)) < 0.03 && n.entry == w.entry, "wide \(key): SL = 2 x normal") }
+                        // switching Wide OFF must not change the open wide setup
+                        _ = AnalyzeCalc.analyze(st, tf: tf, market: mk, settings: sN, lookback: 12, store: store2, now: T)
+                        check(store2.get(key).setup?.sl == w.sl && store2.get(key).setup?.tp == w.tp, "switching keeps the open setup \(key)")
+                    }
+                }
+                if st == .fvgCE, let w = store2.get(key).setup, w.active, S[i].time.timeIntervalSince1970 - w.signalOpen > 13 * sec { limitKept += 1 }
+            }
+        }
+    }
+    print("wide: \(wideN) wide setups checked, \(same) compared with the normal levels, FVG 50% setups older than 12 candles seen \(limitKept) times")
+    check(wideN > 100 && same >= 20 && limitKept > 0, "wide checks found setups")
+}
+
 print(fails == 0 ? "ANALYZE CHECKS PASS" : "ANALYZE CHECKS: \(fails) FAILED")
 exit(fails == 0 ? 0 : 1)

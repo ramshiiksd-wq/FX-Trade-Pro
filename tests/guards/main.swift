@@ -50,6 +50,29 @@ check(g.block(isBuy: false, tag: "Z", timeframe: "15M", now: now) == nil && g.bl
 check(TrendGuard().block(isBuy: false, tag: "9", timeframe: "15M", now: now) == nil, "unknown trend never blocks")
 check(TrendGuard.bias(up, now: t0 + 119.5 * 14400).close == t0 + 119 * 14400, "a forming 4H candle is ignored")
 check(TestedEdge.grade("trendMove", 60) == .good && TestedEdge.grade("srBounce", 5) == .loses && TestedEdge.grade("breakRetest", 15) == .loses, "grades")
+check(TestedEdge.grade("breakRetest", 15, wide: true) == .good && TestedEdge.grade("srBounce", 30, wide: true) == .loses && TestedEdge.grade("srBounce", 30) == .loses
+      && TestedEdge.grade("goldRBreakout", 60) == .good && TestedEdge.wideTable["goldRBreakout|60"] == nil, "4.17.0 wide grades")
+check(RSSParser.parse(Data("<rss><channel><item><title>Gold dips</title><link>l</link><pubDate>2026-12-21 22:05:08</pubDate></item></channel></rss>".utf8), source: "x").first?.time == 1797890708,
+      "4.17.0: the Investing.com date is read as UTC")
+do {   // 4.17.0 Wide SL / TP
+    var w = PendingTrigger(side: 1, barOpen: 0, close: 100, riskDist: 8, tpDist: 12, kind: "limit")
+    w.widen(); w.widen()
+    check(w.riskDist == 16 && w.tpDist == 48 && w.wide == true, "wide: SL 2x, TP 3x the new SL, applied once")
+    let c = GoldCandle(time: Date(timeIntervalSince1970: 0), open: 105, high: 106, low: 104, close: 105, volume: 1)
+    var a = ConfirmMemory(), b = ConfirmMemory()
+    let n = PendingTrigger(side: 1, barOpen: 0, close: 100, riskDist: 8, tpDist: 12, kind: "limit")
+    _ = Confirmation.step(&a, bars: [c], barSec: 300, key: "k", expirySec: 86400, newTrigger: n)
+    _ = Confirmation.step(&b, bars: [c], barSec: 300, key: "k", expirySec: 86400, newTrigger: w)
+    check(a.setup?.sl == 92 && a.setup?.tp == 112 && a.setup?.wide != true, "normal levels unchanged")
+    check(b.setup?.sl == 84 && b.setup?.tp == 148 && b.setup?.wide == true, "wide levels in the setup")
+    check(a.setup?.cancelPx == b.setup?.cancelPx, "wide: the unfilled limit is cancelled at the same price")
+    check(SourceGuard.consistent(a, bars: [c]), "FVG 50%: a limit setup is kept (entry is not the candle close)")
+    var m = a; m.setup?.limit = nil
+    check(!SourceGuard.consistent(m, bars: [c]), "a market setup from other prices is still dropped")
+    let js = String(data: try! JSONEncoder().encode(a.setup!), encoding: .utf8)!
+    check((try? JSONDecoder().decode(LockedSetup.self, from: Data(js.utf8))) != nil && !js.contains("wide"), "setups saved by older versions still load")
+    check(WideSL.expiry(tf: 5) <= 400 * 300 && WideSL.expiry(tf: 15) <= 400 * 900 && WideSL.expiry(tf: 30) <= 400 * 1800, "wide setups end inside the stored candles")
+}
 // method rules
 let flat = (0..<260).map { bar($0, 100, 101, 99, 100 + ($0 % 2 == 0 ? 0.2 : -0.2)) }, tEnd = t0 + 260 * 900
 check(MethodRules.state(flat)!.adx < 25 && abs(MethodRules.state(flat)!.vol - 1) < 0.05, "flat market: low ADX, normal movement")

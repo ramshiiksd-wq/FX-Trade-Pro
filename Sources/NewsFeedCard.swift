@@ -9,6 +9,8 @@ final class NewsFeedStore: ObservableObject {
     @Published var error = ""
     private var loading = false
     private let feeds: [(String, String)] = [("FXStreet", "https://www.fxstreet.com/rss/news"),
+                                             ("Investing.com", "https://www.investing.com/rss/news_11.rss"),      // 4.17.0: FXStreet can refuse apps
+                                             ("BBC Business", "https://feeds.bbci.co.uk/news/business/rss.xml"),
                                              ("Federal Reserve", "https://www.federalreserve.gov/feeds/press_monetary.xml")]
 
     func refresh(force: Bool = false) async {
@@ -23,7 +25,8 @@ final class NewsFeedStore: ObservableObject {
             req.timeoutInterval = 10
             req.cachePolicy = .reloadIgnoringLocalCacheData
             if let (data, resp) = try? await URLSession.shared.data(for: req), (resp as? HTTPURLResponse)?.statusCode == 200 {
-                all += RSSParser.parse(data, source: name)
+                let got = RSSParser.parse(data, source: name)      // a "are you human" page is not a feed
+                if got.isEmpty { bad.append(name) } else { all += got }
             } else { bad.append(name) }
         }
         error = bad.isEmpty ? "" : "Not loaded: " + bad.joined(separator: ", ")

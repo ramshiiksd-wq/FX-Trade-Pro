@@ -12,7 +12,7 @@ import UIKit
 // While Auto Pick is ON the app also runs the Analyze scan every 5 minutes in the background of the open app, so results keep coming
 // when the Analyze tab is closed.
 
-struct TPStatRow: Codable { var id: String; var m: String; var tf: Int; var o: String; var pnl: Double; var t: TimeInterval }
+struct TPStatRow: Codable { var id: String; var m: String; var tf: Int; var o: String; var pnl: Double; var t: TimeInterval; var w: Bool? = nil }
 
 final class AnalyzeTPStats {
     static let shared = AnalyzeTPStats()
@@ -46,7 +46,7 @@ final class AnalyzeTPStats {
         lock.lock(); defer { lock.unlock() }
         let have = Set(rows.map(\.id))
         for e in list where !have.contains(e.id) {
-            rows.append(TPStatRow(id: e.id, m: e.method, tf: e.tf, o: e.outcome, pnl: e.pnl, t: e.endedAt))
+            rows.append(TPStatRow(id: e.id, m: e.method, tf: e.tf, o: e.outcome, pnl: e.pnl, t: e.endedAt, w: e.wide))
         }
         let cutoff = Date().timeIntervalSince1970 - 90 * 86400
         rows = rows.filter { $0.t >= cutoff }
@@ -60,14 +60,15 @@ final class AnalyzeTPStats {
     }
 
     /// method raw value -> tf -> stat, over the last `days` days. Expired / Exit count as TP when they ended in profit, else SL.
-    func stats(days: Int) -> [String: [Int: Stat]] {
+    /// 4.17.0: Wide SL / TP results are counted apart (Auto Pick switches on the Signals cards, which trade the normal levels).
+    func stats(days: Int, wide: Bool = false) -> [String: [Int: Stat]] {
         lock.lock()
-        let mk = "\(days)|\(version)|\(Int(Date().timeIntervalSince1970 / 300))"
+        let mk = "\(days)|\(wide)|\(version)|\(Int(Date().timeIntervalSince1970 / 300))"
         if let m = memo, m.key == mk { lock.unlock(); return m.value }
         let all = rows; lock.unlock()
         let cutoff = Date().timeIntervalSince1970 - Double(days) * 86400
         var out: [String: [Int: Stat]] = [:]
-        for r in all where r.t >= cutoff {
+        for r in all where r.t >= cutoff && (r.w == true) == wide {
             var s = out[r.m, default: [:]][r.tf, default: Stat()]
             let win = r.o == "TP" || (r.o != "SL" && r.pnl > 0)
             if win { s.tp += 1 } else { s.sl += 1 }
@@ -81,11 +82,11 @@ final class AnalyzeTPStats {
     /// 4.6.0: every Analyze result kept (90 days) as CSV, newest first.
     func csv() -> String {
         lock.lock(); let all = rows.sorted { $0.t > $1.t }; lock.unlock()
-        var out = ["Ended (Dubai),Method,Timeframe,Result,Side,Price move $"]
+        var out = ["Ended (Dubai),Method,Timeframe,Result,Side,Price move $,Wide"]
         for r in all {
             let title = AnalyzeStrategy(rawValue: r.m)?.title ?? r.m
             let side = r.id.hasSuffix("|-1") ? "SELL" : "BUY"
-            out.append([TradeHistoryStore.dubai(r.t), "\"" + title + "\"", AnalyzeTF.label(r.tf), r.o, side, String(format: "%.2f", r.pnl)].joined(separator: ","))
+            out.append([TradeHistoryStore.dubai(r.t), "\"" + title + "\"", AnalyzeTF.label(r.tf), r.o, side, String(format: "%.2f", r.pnl), r.w == true ? "WIDE" : ""].joined(separator: ","))
         }
         return out.joined(separator: "\n") + "\n"
     }
