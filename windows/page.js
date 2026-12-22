@@ -40,7 +40,7 @@ const run=new FXCoreRunner({now:()=>Date.now(),log:t=>postMessage({t:'log',text:
  fetch:async(u,o)=>{
   if(HELP.test(u))return fetch('http://localhost:48231/?u='+encodeURIComponent(u),{signal:o.signal,cache:'no-store'});
   if(o.method!=='GET'&&mode!=='trade'&&!/api\\.github\\.com/.test(u)){let a='';try{a=JSON.parse(o.body).action||'';}catch(e){}if(!READ.includes(a))throw new Error('this PC is on VIEW: nothing is sent');}
-  if(o.method==='POST'&&!/api\\.github\\.com/.test(u)){const T=x=>(x||'').trim().replace(/\\/+$/,'').split('/').pop();if(T(u)!==T(hook))throw new Error('the webhook address on the Connect tab ('+T(u).length+' letters) is not the one in config.js ('+T(hook).length+' letters)');const h=Object.assign({},o.headers,{'X-FX':key});delete h.Authorization;try{return await fetch('http://localhost:48232/send',{method:'POST',headers:h,body:o.body,signal:o.signal,cache:'no-store'});}catch(e){throw new Error('the order helper is not running: close FX Trade and open it with Start FX Trade.bat');}}
+  if(o.method==='POST'&&!/api\\.github\\.com/.test(u)){const T=x=>(x||'').trim().replace(/\\/+$/,'').split('/').pop();if(T(u)!==T(hook))throw new Error('the webhook address on the Connect tab ('+T(u).length+' letters) is not the one in config.js ('+T(hook).length+' letters)');const h=Object.assign({},o.headers,{'X-FX':key});delete h.Authorization;try{return await fetch('http://localhost:48233/send',{method:'POST',headers:h,body:o.body,signal:o.signal,cache:'no-store'});}catch(e){throw new Error('the order helper is not running: close FX Trade and open it with Start FX Trade.bat');}}
   return fetch(u,o);}});
 onmessage=async e=>{const m=e.data;
  if(m.op==='module'){await run.start(m.module);postMessage({t:'ready'});}
@@ -150,9 +150,9 @@ const modeMsg = () => Object.assign({ op: 'mode', mode }, conn());
 /** The order helper must answer, or nothing can leave this PC: shown in red at once, with the reason. */
 async function checkHelper() {
   let why = '';
-  try { const r = await fetch('http://localhost:48232/ping', { method: 'POST', headers: { 'X-FX': conn().key }, cache: 'no-store' }); if (!r.ok) why = r.status === 403 ? 'the secret in the app and in config.js are different (code 403)' : 'code ' + r.status; }
+  try { const r = await fetch('http://localhost:48233/ping', { method: 'POST', headers: { 'X-FX': conn().key }, cache: 'no-store' }); if (!r.ok) why = r.status === 403 ? 'the secret in the app and in config.js are different (code 403)' : 'code ' + r.status; }
   catch (e) { why = 'no answer. Close this window, then double-click "Start FX Trade.bat" in Documents > FXTrade (not the taskbar icon)'; }
-  if (why && !window.FX_CONFIG) why += ' · config.js not loaded';
+  if (!window.FX_CONFIG) why = 'config.js is missing: this is a copy. Open FX Trade from Documents > FXTrade';
   $('#helper').hidden = !why; $('#helper').textContent = 'ORDERS CANNOT BE SENT: ' + why; if (why && !checkHelper.told && mode === 'trade') toast('Orders cannot leave this PC', why); checkHelper.told = !!why;
 }
 setTimeout(checkHelper, 6000); setInterval(checkHelper, 20000);
