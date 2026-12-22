@@ -11,7 +11,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 #boot{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;white-space:pre-wrap;padding:40px;color:#aab4cc;background:#070f25}#boot[hidden]{display:none}
 #top{position:sticky;top:0;z-index:21;display:flex;gap:12px;align-items:center;padding:8px 20px;background:rgba(10,20,48,.96);font-size:13px;color:#aab4cc}
 #mode{font-weight:700;padding:6px 14px;border-radius:99px;color:#000;white-space:nowrap}#mode.view{background:#ffd60a}#mode.trade{background:#30d158}
-#app{padding:0 20px 40px}
+#helper{color:#fff;background:#d92d20;padding:5px 12px;border-radius:8px}#helper[hidden]{display:none}#app{padding:0 20px 40px}
 .tabs{position:sticky;top:46px;z-index:20;display:flex;justify-content:center;padding:6px 0;pointer-events:none}.tabs>*{pointer-events:auto;max-width:760px;width:100%;align-self:auto}
 .tabs button::after{content:attr(title);font-size:12px;margin-left:7px;color:#cfd6e6}.tabs button{border-radius:99px;padding-right:4px}.tabs .f{padding:0!important}
 .v,.h,.f,.z,.g{min-width:0;max-width:100%}
@@ -48,7 +48,7 @@ a{color:inherit;text-decoration-color:rgba(255,255,255,.3)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style></head><body>
 <div id="boot">Loading FX Trade…</div>
-<div id="top"><button id="mode" class="view" title="Click to change">THIS PC: VIEW ONLY</button><span id="modeNote"></span></div>
+<div id="top"><button id="mode" class="view" title="Click to change">THIS PC: VIEW ONLY</button><span id="modeNote"></span><b id="helper" hidden>ORDER HELPER NOT RUNNING: nothing can be sent. Close FX Trade and open it with "Start FX Trade.bat".</b></div>
 <div id="app"></div><div id="toasts" aria-live="polite"></div>
 <script src="config.js" onerror="void 0"></script><script src="seed.js"></script><script src="core1.js"></script><script src="core2.js"></script><script src="fxcore_src.js"></script><script src="icons.js"></script><script src="page.js"></script>
 </body></html>

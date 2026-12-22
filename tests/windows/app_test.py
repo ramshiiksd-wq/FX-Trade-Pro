@@ -34,17 +34,21 @@ def ea(body):
             if body['mask'] >> i & 1: pub({'source': 'MT5', 'type': 'ABARS', 'symbol': 'GOLD', 't': int(time.time()), 'bid': m5()[-1][4], 'ask': m5()[-1][4] + .3, 's': [enc(tf)]})
 RSS = f'<rss><channel><item><title>Houthi attack in the Red Sea lifts gold</title><link>https://x.y/1</link><pubDate>{datetime.datetime.now(datetime.timezone.utc):%Y-%m-%d %H:%M:%S}</pubDate></item></channel></rss>'
 HELPER = len(sys.argv) > 4      # a real helper is running: test it, too
+def check_key(r):
+    if r.headers.get('x-fx') != SECRET: raise SystemExit('helper key missing')
 def handle(route):
     r = route.request; h = {'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*'}
     if r.method == 'OPTIONS': return route.fulfill(status=200, headers=h)
-    if r.method == 'POST': b = json.loads(r.post_data); posts.append(b); ea(b); return route.fulfill(status=200, headers=h, body='{}')
+    if r.method == 'POST' and ':48232' not in r.url: return route.fulfill(status=403, body='{"error":"blocked"}')      # as ntfy does with web pages since Dec 2026
+    if r.method == 'POST' and '/ping' in r.url: return route.fulfill(status=200, headers=h, body='')
+    if r.method == 'POST': check_key(r); b = json.loads(r.post_data); posts.append(b); ea(b); return route.fulfill(status=200, headers=h, body='{}')
     since = r.url.split('since=')[-1]; k = next((i + 1 for i, m in enumerate(msgs) if json.loads(m)['id'] == since), 0)
     route.fulfill(status=200, headers=h, body='\n'.join(msgs[k:]))
 def check(ok, what): print(('ok   ' if ok else 'FAIL ') + what); global bad; bad += not ok
 bad = 0
 with sync_playwright() as pw:
     ctx = pw.chromium.launch_persistent_context(str(OUT / 'profile'), executable_path='/usr/bin/google-chrome', args=['--no-sandbox'], viewport={'width': 1400, 'height': 900})
-    ctx.route(lambda u: u.startswith('http'), lambda r: handle(r) if 'ntfy.test' in r.request.url else (r.fulfill(status=200, headers={'access-control-allow-origin': '*'}, body=RSS) if 'localhost' in r.request.url and 'investing' in r.request.url else r.abort()))
+    ctx.route(lambda u: u.startswith('http'), lambda r: handle(r) if 'ntfy.test' in r.request.url or ':48232' in r.request.url else (r.fulfill(status=200, headers={'access-control-allow-origin': '*'}, body=RSS) if 'localhost' in r.request.url and 'investing' in r.request.url else r.abort()))
     (APP / 'config.js').write_text(f"window.FX_CONFIG={{webhook:'{URL}',token:'tk_test',secret:'{SECRET}'}};")
     pg = ctx.new_page(); errors = []; pg.on('pageerror', lambda e: errors.append(str(e)) if 'TradingView' not in str(e) else None); pg.on('console', lambda m: (print('  console:', m.text[:300]) if m.type in ('error',) and 'ERR_FAILED' not in m.text else None)); pg.on('dialog', lambda d: d.accept())
     pg.add_init_script("window.FX_TEST=1; if(!localStorage.fx_settings) localStorage.setItem('fx_settings', JSON.stringify({symbol:'GOLD',lot:0.01,accountType:'DEMO'}));")

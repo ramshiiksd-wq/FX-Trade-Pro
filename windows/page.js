@@ -33,17 +33,18 @@ function migrate() {
 
 // ---------- workers ----------
 const workerCode = kind => `${window.FXCORE_SRC}
-let mode='view';
+let mode='view',hook='',key='';
 const HELP=/^https:\\/\\/(www\\.fxstreet\\.com|www\\.investing\\.com|feeds\\.bbci\\.co\\.uk|www\\.federalreserve\\.gov|query[12]\\.finance\\.yahoo\\.com|forex-data-feed\\.swissquote\\.com)\\//;
 const READ=['ANALYZE','BTHIST','TRADEHIST'];
 const run=new FXCoreRunner({now:()=>Date.now(),log:t=>postMessage({t:'log',text:t}),post:m=>postMessage(m),
  fetch:async(u,o)=>{
   if(HELP.test(u))return fetch('http://localhost:48231/?u='+encodeURIComponent(u),{signal:o.signal,cache:'no-store'});
   if(o.method!=='GET'&&mode!=='trade'&&!/api\\.github\\.com/.test(u)){let a='';try{a=JSON.parse(o.body).action||'';}catch(e){}if(!READ.includes(a))throw new Error('this PC is on VIEW: nothing is sent');}
+  if(o.method==='POST'&&!/api\\.github\\.com/.test(u)){if(u.replace(/\\/+$/,'')!==hook)throw new Error('the webhook address on the Connect tab is not the one in config.js');const h=Object.assign({},o.headers,{'X-FX':key});delete h.Authorization;try{return await fetch('http://localhost:48232/send',{method:'POST',headers:h,body:o.body,signal:o.signal,cache:'no-store'});}catch(e){throw new Error('the order helper is not running: close FX Trade and open it with Start FX Trade.bat');}}
   return fetch(u,o);}});
 onmessage=async e=>{const m=e.data;
  if(m.op==='module'){await run.start(m.module);postMessage({t:'ready'});}
- else if(m.op==='mode')mode=m.mode;
+ else if(m.op==='mode'){mode=m.mode;hook=m.hook;key=m.key;}
  else run.call(m);};`;
 function spawn(kind, on) {
   const w = new Worker(URL.createObjectURL(new Blob([workerCode(kind)], { type: 'text/javascript' })));
@@ -53,7 +54,7 @@ function crash(t) { console.error(t); say('The core stopped. It restarts in 5 s.
 
 const onMain = m => {
   switch (m.t) {
-    case 'ready': main.postMessage({ op: 'boot', defaults: store.defaults, files: store.files }); main.postMessage({ op: 'mode', mode }); main.postMessage({ op: 'start' }); ready = true; draw(true); break;
+    case 'ready': main.postMessage({ op: 'boot', defaults: store.defaults, files: store.files }); main.postMessage(modeMsg()); main.postMessage({ op: 'start' }); ready = true; draw(true); break;
     case 'html': show(m.h); next(m.redraw); break;
     case 'same': next(m.redraw); break;
     case 'def': keep('def', m.k, m.v); break;
@@ -142,10 +143,17 @@ let ac; function beep() { try { ac = ac || new AudioContext(); const o = ac.crea
 function download(name, text) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([/\.csv$/.test(name) ? '\ufeff' + text : text], { type: 'text/plain' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 
 // ---------- VIEW / TRADE ----------
+const modeMsg = () => ({ op: 'mode', mode, hook: (CFG.webhook || '').trim().replace(/\/+$/, ''), key: (CFG.secret || '').trim() });
+/** The order helper must answer, or nothing can leave this PC: shown in red at once. */
+async function checkHelper() {
+  let ok = false; try { ok = (await fetch('http://localhost:48232/ping', { method: 'POST', headers: { 'X-FX': modeMsg().key }, cache: 'no-store' })).ok; } catch (e) {}
+  $('#helper').hidden = ok; if (!ok && !checkHelper.told && mode === 'trade') toast('Orders cannot leave this PC', 'The order helper is not running. Close FX Trade and open it with Start FX Trade.bat.'); checkHelper.told = !ok;
+}
+setTimeout(checkHelper, 6000); setInterval(checkHelper, 20000);
 function setMode(m, ask) {
   if (m === 'trade' && ask && !confirm('Let THIS PC send orders?\n\nThe phone must have Power OFF first. If both have Power ON, every signal is sent twice.')) return;
   mode = m; localStorage.setItem('fx_core_mode', m); $('#mode').textContent = m === 'trade' ? 'THIS PC: TRADE' : 'THIS PC: VIEW ONLY'; $('#mode').className = m; $('#modeNote').textContent = m === 'trade' ? 'Orders and settings go to the EA from this PC. Keep Power OFF on the phone.' : 'Nothing is sent to the EA from here: orders and settings come from the phone.';
-  if (main) main.postMessage({ op: 'mode', mode: m });
+  if (main) main.postMessage(modeMsg());
 }
 // ---------- start ----------
 (async () => {

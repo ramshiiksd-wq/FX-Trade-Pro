@@ -10,6 +10,9 @@
 - **Windows app = the phone app.** It now runs the phone's own Swift code (every tab, card, method, setting, order check, backtest and alert), compiled to
   WebAssembly (`windows/core`). Nothing is ported by hand any more, so a phone update reaches Windows by building it again. Starts as **VIEW ONLY**: nothing is
   sent to the EA until you click "THIS PC: TRADE". Not on a PC: Dynamic Island, the app icon choice, running while the window is closed.
+- **Windows orders go out through a small helper on the PC.** Since December 2026 ntfy.sh refuses every message a web page publishes (HTTP 403, seen as "Failed to fetch"),
+  also with a token; its docs advise publishing from your own backend. `Start FX Trade.bat` starts it (localhost:48232, your secret needed, only the address in config.js).
+  A red bar shows when it is not running.
 - **Copy settings to PC** (Connect tab): signed with your secret. Power, Auto Trade, passwords and keys are never sent.
 - **News tab:** alert 15 minutes before NFP, CPI, FOMC and PCE (default ON); smaller US releases listed for reading (PPI, retail sales, ISM, jobless claims).
 - **Headline filter:** Middle East words added (Gaza, Lebanon, Houthi, Yemen, Red Sea, Iraq, Syria, Saudi, Qatar, UAE, "Middle East" and more).
