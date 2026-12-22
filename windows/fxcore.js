@@ -58,6 +58,7 @@ function FXCoreRunner(io) {
   async function http(o) {
     const c = new AbortController(), to = setTimeout(() => c.abort(), Math.max(3000, o.timeout || 15000));
     try {
+      for (const k in o.h) if (/^(user-agent|cache-control|pragma)$/i.test(k)) delete o.h[k];      // a browser sets its own; asking for them breaks simple requests
       const r = await io.fetch(o.url, { method: o.m, headers: o.h, body: o.body, signal: c.signal, cache: 'no-store', redirect: 'follow' });
       const text = await r.text(), head = {}; r.headers.forEach((v, k) => { head[k] = v; });
       self.call({ op: 'http', id: o.id, code: r.status, text, head });

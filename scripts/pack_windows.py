@@ -3,7 +3,8 @@
 import base64, json, pathlib, shutil, sys
 R = pathlib.Path(__file__).resolve().parents[1]; W = R / 'windows'; O = pathlib.Path(sys.argv[2]); (O / 'ChartWeb').mkdir(parents=True, exist_ok=True)
 for f in ['index.html', 'page.js', 'icons.js', 'seed.js', 'Start FX Trade.bat', 'README.txt']: shutil.copy(W / f, O / f)
-(O / 'core.js').write_text('window.FX_CORE_GZ="' + base64.b64encode(pathlib.Path(sys.argv[1]).read_bytes()).decode() + '";\n')
+b = base64.b64encode(pathlib.Path(sys.argv[1]).read_bytes()).decode(); k = len(b) // 2      # two files: each stays under 25 MB
+(O / 'core1.js').write_text('window.FX_CORE_GZ="' + b[:k] + '";\n'); (O / 'core2.js').write_text('window.FX_CORE_GZ+="' + b[k:] + '";\n')
 (O / 'fxcore_src.js').write_text('window.FXCORE_SRC=' + json.dumps((W / 'fxcore.js').read_text()) + ';\n')
 for f in (R / 'ChartWeb').iterdir(): shutil.copy(f, O / 'ChartWeb' / f.name)
 h = (R / 'ChartWeb/analyze-chart.html').read_text()
