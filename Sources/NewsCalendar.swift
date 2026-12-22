@@ -3,6 +3,7 @@ import Foundation
 // 4.16.0 NEWS (pure: no UI, no network, no orders). Official release dates, checked 2026-12-21:
 //   NFP and CPI: bls.gov release schedules (8:30 New York) · FOMC: federalreserve.gov calendar (statement 14:00 New York; 2027 dates are
 //   tentative until the meeting before) · PCE + GDP: bea.gov (only the next release was listed).
+//   4.18.0: PPI bls.gov, retail sales census.gov, ISM ismworld.org, weekly jobless claims Thursdays (US holiday Thursdays: Wednesday).
 // Dates can move (e.g. a government shutdown): check the official site in the week of the release.
 enum NewsKind: String, CaseIterable, Identifiable {
     case nfp = "NFP", cpi = "CPI", fomc = "FOMC", pce = "PCE"
@@ -99,4 +100,42 @@ enum NewsCalendar {
         if d > 0 { return String(format: "%dd %02d:%02d:%02d", d, h, m, t % 60) }
         return s < 60 ? String(format: "%05.2f s", s) : String(format: "%02d:%02d:%02d", h, m, t % 60)
     }
+}
+
+/// 4.18.0: smaller US releases, for reading only: no orders, no alerts, never sent to the EA.
+struct MinorNews: Identifiable {
+    let title: String, time: TimeInterval
+    var id: String { "\(title)|\(Int(time))" }
+    static let dates: [(String, Int, Int, [String])] = [
+        ("Producer prices (PPI)", 8, 30, ["2027-01-14", "2027-02-12", "2027-03-12", "2027-04-14", "2027-05-13", "2027-06-11", "2027-07-15", "2027-08-10", "2027-09-10", "2027-10-15",
+                                          "2027-11-12", "2027-12-15"]),
+        ("Retail sales", 8, 30, ["2027-01-15", "2027-02-17", "2027-03-16", "2027-04-16", "2027-05-14", "2027-06-16", "2027-07-16", "2027-08-16", "2027-09-16", "2027-10-15", "2027-11-16",
+                                 "2027-12-15"]),
+        ("ISM manufacturing", 10, 0, ["2027-01-05", "2027-02-01", "2027-03-01", "2027-04-01", "2027-05-03", "2027-06-01", "2027-07-01", "2027-08-02", "2027-09-01", "2027-10-01",
+                                      "2027-11-01", "2027-12-01"]),
+        ("ISM services", 10, 0, ["2027-01-07", "2027-02-03", "2027-03-03", "2027-04-05", "2027-05-05", "2027-06-03", "2027-07-06", "2027-08-04", "2027-09-03", "2027-10-05", "2027-11-03",
+                                 "2027-12-03"])
+    ]
+    static let all: [MinorNews] = {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "America/New_York")!
+        func at(_ d: String, _ h: Int, _ m: Int) -> Date? {
+            let p = d.split(separator: "-").compactMap { Int($0) }
+            var c = DateComponents(); c.year = p[0]; c.month = p[1]; c.day = p[2]; c.hour = h; c.minute = m
+            return cal.date(from: c)
+        }
+        var out: [MinorNews] = []
+        for (t, h, m, ds) in dates { for d in ds { if let x = at(d, h, m) { out.append(MinorNews(title: t, time: x.timeIntervalSince1970)) } } }
+        // Veterans Day and Thanksgiving 2027 are Thursdays: the claims come on Wednesday
+        let holidays = [at("2027-11-11", 8, 30), at("2027-11-25", 8, 30)].compactMap { $0 }
+        if var d = at("2026-12-24", 8, 30), let end = at("2027-12-31", 0, 0) {
+            while d < end {
+                let day = holidays.contains(d) ? cal.date(byAdding: .day, value: -1, to: d)! : d
+                out.append(MinorNews(title: "Weekly jobless claims", time: day.timeIntervalSince1970))
+                d = cal.date(byAdding: .day, value: 7, to: d)!
+            }
+        }
+        return out.sorted { $0.time < $1.time }
+    }()
+    static func upcoming(now: TimeInterval, max n: Int = 6) -> [MinorNews] { Array(all.filter { $0.time + 900 > now }.prefix(n)) }
 }

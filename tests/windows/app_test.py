@@ -1,0 +1,90 @@
+"""Opens the packed Windows app in Chrome with a fake ntfy + EA (real XM candles moved to this week) and walks through every tab, VIEW / TRADE, a settings copy, a
+backtest step and signed orders. Usage: app_test.py <packed folder> <xm.csv> <shots folder>"""
+import sys, json, csv, time, hmac, hashlib, pathlib, bisect, datetime, base64
+from playwright.sync_api import sync_playwright
+APP, CSV, OUT = pathlib.Path(sys.argv[1]), sys.argv[2], pathlib.Path(sys.argv[3]); OUT.mkdir(exist_ok=True)
+SECRET, URL = 'testsecret', 'https://ntfy.test/topic'
+from zoneinfo import ZoneInfo
+def utc(d, t): return (datetime.datetime.strptime(d + t, '%Y.%m.%d%H:%M:%S') - datetime.timedelta(hours=7)).replace(tzinfo=ZoneInfo('America/New_York')).timestamp()     # server = New York + 7 h
+rows = [(utc(r[0], r[1]),) + tuple(map(float, r[2:6])) for r in csv.reader(open(CSV), delimiter='\t') if r[0][:1].isdigit()]
+T = [r[0] for r in rows]; now = time.time(); wk = 7 * 86400
+shift = next(k for k in range(1, 300) if now + 3600 - k * wk < T[-1]) * wk
+def m5(): return rows[:bisect.bisect_right(T, time.time() - shift - 300)]
+def bars(tf, n=400):
+    out = []
+    for t, o, h, l, c in m5()[-(n + 5) * tf // 5 - 400:]:
+        b = t - t % (tf * 60)
+        if out and out[-1][0] == b: x = out[-1]; x[2] = max(x[2], h); x[3] = min(x[3], l); x[4] = c
+        else: out.append([b, o, h, l, c])
+    return [x for x in out if x[0] + tf * 60 <= time.time() - shift][-n:]
+def enc(tf):
+    w = bars(tf); p0 = round(w[0][1] * 100); q = []; g = []; prev = None
+    for i, (t, o, h, l, c) in enumerate(w):
+        O, H, L, C = (round(x * 100) for x in (o, h, l, c))
+        if i:
+            s = round((t - w[i - 1][0]) / (tf * 60))
+            if s != 1: g += [i, s]
+        q += [(O - prev) if i else 0, H - O, O - L, C - O]; prev = C
+    return {'tf': tf, 't0': int(w[0][0] + shift), 'p0': p0, 'u': 1, 'q': q, 'g': g}
+msgs, posts, seq = [], [], [0]
+def pub(m): seq[0] += 1; msgs.append(json.dumps({'id': f'm{seq[0]}', 'time': int(time.time()), 'event': 'message', 'topic': 't', 'message': m if isinstance(m, str) else json.dumps(m)}))
+def ea(body):
+    if body.get('action') == 'ANALYZE':
+        for i, tf in enumerate([5, 15, 30, 60, 240]):
+            if body['mask'] >> i & 1: pub({'source': 'MT5', 'type': 'ABARS', 'symbol': 'GOLD', 't': int(time.time()), 'bid': m5()[-1][4], 'ask': m5()[-1][4] + .3, 's': [enc(tf)]})
+RSS = f'<rss><channel><item><title>Houthi attack in the Red Sea lifts gold</title><link>https://x.y/1</link><pubDate>{datetime.datetime.now(datetime.timezone.utc):%Y-%m-%d %H:%M:%S}</pubDate></item></channel></rss>'
+HELPER = len(sys.argv) > 4      # a real helper is running: test it, too
+def handle(route):
+    r = route.request; h = {'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*'}
+    if r.method == 'OPTIONS': return route.fulfill(status=200, headers=h)
+    if r.method == 'POST': b = json.loads(r.post_data); posts.append(b); ea(b); return route.fulfill(status=200, headers=h, body='{}')
+    since = r.url.split('since=')[-1]; k = next((i + 1 for i, m in enumerate(msgs) if json.loads(m)['id'] == since), 0)
+    route.fulfill(status=200, headers=h, body='\n'.join(msgs[k:]))
+def check(ok, what): print(('ok   ' if ok else 'FAIL ') + what); global bad; bad += not ok
+bad = 0
+with sync_playwright() as pw:
+    ctx = pw.chromium.launch_persistent_context(str(OUT / 'profile'), executable_path='/usr/bin/google-chrome', args=['--no-sandbox'], viewport={'width': 1400, 'height': 900})
+    ctx.route(lambda u: u.startswith('http'), lambda r: handle(r) if 'ntfy.test' in r.request.url else (r.fulfill(status=200, headers={'access-control-allow-origin': '*'}, body=RSS) if 'localhost' in r.request.url and 'investing' in r.request.url else r.abort()))
+    (APP / 'config.js').write_text(f"window.FX_CONFIG={{webhook:'{URL}',token:'tk_test',secret:'{SECRET}'}};")
+    pg = ctx.new_page(); errors = []; pg.on('pageerror', lambda e: errors.append(str(e)) if 'TradingView' not in str(e) else None); pg.on('console', lambda m: (print('  console:', m.text[:300]) if m.type in ('error',) and 'ERR_FAILED' not in m.text else None)); pg.on('dialog', lambda d: d.accept())
+    pg.add_init_script("window.FX_TEST=1; if(!localStorage.fx_settings) localStorage.setItem('fx_settings', JSON.stringify({symbol:'GOLD',lot:0.01,accountType:'DEMO'}));")
+    t0 = time.time(); pg.goto((APP / 'index.html').as_uri()); pg.wait_for_selector('.tabs', timeout=60000); print('open in %.1f s' % (time.time() - t0))
+    pg.wait_for_timeout(9000)
+    def tab(n): pg.click(f'.tabs button[title={n}]'); pg.wait_for_timeout(1500)
+    size = {}
+    for n in ['Market', 'Signals', 'Connect', 'Pro', 'Backtest', 'News', 'Chart', 'Analyze']:
+        tab(n); size[n] = len(pg.inner_text('#app'))
+        if n == 'Analyze': pg.wait_for_function("/Source: MT5 GOLD/.test(document.querySelector('#app').innerText)", timeout=150000); pg.wait_for_timeout(4000)
+        pg.screenshot(path=str(OUT / f'{n}.png'), full_page=n not in ('Chart',))
+    print('text per tab', size); check(all(v > 150 for k, v in size.items() if k != 'Chart'), 'every tab has content')
+    acts = {}
+    for p in posts: k = p.get('action') or p.get('type'); acts[k] = acts.get(k, 0) + 1
+    print('sent on VIEW:', acts); check(set(acts) <= {'ANALYZE', 'BTHIST', 'TRADEHIST'}, 'VIEW sends only read requests')
+    check('MT5 GOLD' in pg.inner_text('#app'), 'Analyze uses the MT5 candles')
+    fr = [f for f in pg.frames if 'analyze-chart' in f.url]; check(bool(fr) and fr[0].evaluate("document.getElementById('empty').style.display") == 'none', 'Analyze chart drawn')
+    tab('News'); check('Houthi attack' in pg.inner_text('#app'), 'headline with a Middle East word shown'); check('jobless claims' in pg.inner_text('#app').lower() and 'Alert 15 minutes' in pg.inner_text('#app'), 'small releases + alert switch')
+    # settings copy from the phone
+    vals = {'at_on': {'b': True}, 'at_wide': {'b': False}, 'mt5_lot_size': {'d': 0.02}, 'at_allow_volumeSpike_5': {'b': True}, 'hours_mode_8': {'i': 1}, 'mt5_webhook_secret': {'s': 'evil'}, 'mt5_auto_trade_active': {'b': True}}
+    for st in ['trendMove', 'hlLh', 'engulfing', 'pullScalp', 'momThrust', 'srBounce', 'insideBar', 'breakRetest', 'donchian96', 'aiWatcher', 'smallTrend', 'breakout', 'fvgCE', 'momentum', 'simpleBreakout']:
+        for tf in (5, 15, 30, 60, 240): vals[f'at_allow_{st}_{tf}'] = {'b': True}
+    b = base64.b64encode(json.dumps(vals).encode()).decode(); parts = [b[i:i + 2900] for i in range(0, len(b), 2900)]; ts = int(time.time())
+    def cfg(i, d, sec): return {'source': 'APP', 'type': 'APPCFG', 'id': 'C1', 'i': i, 'n': len(parts), 'ts': ts, 'd': d, 'sig': hmac.new(sec.encode(), f'APPCFG|C1|{i}|{len(parts)}|{ts}|{d}'.encode(), hashlib.sha256).hexdigest()}
+    for i, d in enumerate(parts): pub(cfg(i, d, 'wrong'))
+    pg.wait_for_timeout(17000); D = lambda k: pg.evaluate(f"store.defaults[{k!r}]")
+    check(D('at_on') is None, 'settings with a wrong signature are refused')
+    for i, d in enumerate(parts): pub(cfg(i, d, SECRET))
+    pg.wait_for_timeout(24000); pg.wait_for_selector('.tabs', timeout=60000)
+    check(D('at_on') == {'b': True} and D('mt5_lot_size') == {'d': 0.02} and D('hours_mode_8') == {'i': 1}, 'signed settings taken over and kept after the restart')
+    check((D('mt5_webhook_secret') or {}).get('s') == SECRET and not (D('mt5_auto_trade_active') or {}).get('b'), 'secret and Auto Trade cannot be changed by a copy')
+    # TRADE: Auto Trade ON -> the wait for a confirmed signal (candles are real, so a signal comes when a method confirms)
+    pg.click('#mode'); check('TRADE' in pg.inner_text('#mode'), 'TRADE after the question')
+    n0 = len(posts); main = "main.postMessage"
+    pg.evaluate(main + "({op:'set',k:'mt5_auto_trade_active',v:{b:true}})"); tab('Analyze')
+    pg.wait_for_timeout(8000)
+    cfgs = [p for p in posts[n0:] if p.get('action') == 'AI_CONFIG']
+    c = cfgs[-1] if cfgs else {}
+    check(bool(c) and hmac.new(SECRET.encode(), f"AI_CONFIG|{1 if c['enabled'] else 0}|{c['minConf']}|{c['layers']}|{c['entryType']}|{c['ts']}".encode(), hashlib.sha256).hexdigest() == c.get('sig'), 'EA settings message signed')
+    pg.screenshot(path=str(OUT / 'Trade.png'), full_page=True)
+    print('page errors', errors); check(not errors, 'no page errors')
+    ctx.close()
+print('ALL OK' if not bad else f'{bad} FAILED'); sys.exit(bad)

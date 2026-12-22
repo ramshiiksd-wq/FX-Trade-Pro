@@ -1,227 +1,54 @@
 <!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FX Trade</title>
+<html lang="en"><head><meta charset="utf-8"><title>FX Trade</title><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-  /* Same look as the iPhone app (Sources/Theme.swift): navy gradient, glass cards, blue accent, floating pill tab bar. */
-  :root { --accent:#3b8cff; --up:#2ee6a6; --down:#ff5c73; --muted:#8c96b0; --card:rgba(255,255,255,.055); --stroke:rgba(255,255,255,.09);
-          --field:rgba(255,255,255,.10); --yellow:#f5c75c; --green:#30d158; }
-  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  html { background:#040711; } html, body { margin:0; min-height:100vh; }
-  body { background:linear-gradient(180deg,#112353 0%,#070f25 55%,#040711 100%) fixed; color:#fff; font:15px/1.4 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; user-select:none; }
-  .wrap { max-width:1500px; margin:0 auto; padding:18px 22px 120px; }
-  .page[hidden] { display:none !important; }
-  .title { text-align:center; font-weight:700; font-size:22px; margin:0 0 14px; }
-  .card { background:var(--card); border:1px solid var(--stroke); border-radius:22px; padding:16px 18px; margin-bottom:16px; }
-  .cap { font-size:12px; font-weight:700; letter-spacing:.05em; color:var(--muted); text-transform:uppercase; margin:0 0 8px; }
-  .cap.y { color:var(--yellow); } .cap.g { color:var(--green); }
-  .mut { color:var(--muted); font-size:13px; } .small { font-size:12px; }
-  .grid2 { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(360px,1fr); gap:16px; }
-  @media (max-width:1100px), (orientation:portrait) { .grid2 { grid-template-columns:1fr; } }
-  .row { display:flex; align-items:center; gap:10px; } .sp { flex:1; }
-  .big { font-size:40px; font-weight:700; font-variant-numeric:tabular-nums; } .sym { color:var(--yellow); font-weight:700; }
-  .pill { display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border-radius:999px; background:var(--field); font-size:13px; }
-  .pill.y { color:var(--yellow); }
-  /* iOS style switch */
-  .sw { position:relative; width:64px; height:38px; flex:none; display:inline-block; } .sw input { opacity:0; width:0; height:0; }
-  .sw span { position:absolute; inset:0; background:rgba(120,120,128,.32); border-radius:38px; transition:.2s; cursor:pointer; }
-  .sw span:before { content:""; position:absolute; width:32px; height:32px; left:3px; top:3px; background:#fff; border-radius:50%; transition:.2s; box-shadow:0 2px 6px rgba(0,0,0,.3); }
-  .sw input:checked + span { background:var(--green); } .sw input:checked + span:before { transform:translateX(26px); }
-  .sw.sm { width:52px; height:31px; } .sw.sm span:before { width:27px; height:27px; } .sw.sm input:checked + span:before { transform:translateX(21px); }
-  .sw.yl input:checked + span { background:#ffd60a; }
-  /* segmented + chips */
-  .seg { display:flex; background:var(--field); border-radius:12px; padding:3px; } .seg button { flex:1; border:0; background:transparent; color:#fff; font-size:15px; padding:10px; border-radius:10px; cursor:pointer; min-height:44px; }
-  .seg button.sel { background:rgba(255,255,255,.22); font-weight:600; }
-  .chips { display:flex; gap:10px; margin-bottom:12px; } .chips button { flex:1; border:0; border-radius:999px; padding:12px 0; background:rgba(255,255,255,.08); color:#fff; font-size:16px; font-weight:600; cursor:pointer; min-height:46px; }
-  .chips button.sel { background:var(--yellow); color:#111; }
-  .btn { border:0; border-radius:12px; padding:11px 18px; background:rgba(59,140,255,.22); color:#7fb2ff; font-weight:600; font-size:15px; cursor:pointer; min-height:44px; }
-  .btn:disabled { opacity:.5; }
-  .step { display:flex; align-items:center; gap:12px; padding:6px 0; } .step .sp { color:#fff; }
-  .step button { width:36px; height:36px; border-radius:50%; border:2px solid #ffd60a; background:transparent; color:#ffd60a; font-size:22px; line-height:1; cursor:pointer; }
-  .step b { color:#ffd60a; min-width:90px; text-align:center; font-size:17px; }
-  select, input[type=number], input[type=text], input[type=password] { background:var(--field); color:#fff; border:1px solid var(--stroke); border-radius:12px; padding:10px 12px; font-size:15px; min-height:44px; }
-  select option { background:#0b1430; }
-  /* methods */
-  .m { display:flex; align-items:center; gap:12px; padding:12px 2px; border-bottom:1px solid var(--stroke); flex-wrap:wrap; }
-  .m:last-child { border-bottom:0; } .m .nm { flex:1; min-width:170px; } .m .nm b { font-size:15px; } .m .tag { color:var(--muted); font-size:12px; margin-left:6px; }
-  .m .st { color:var(--muted); font-size:12px; } .m.on .st { color:var(--up); } .m .auto { color:var(--green); font-size:11px; font-weight:700; margin-left:6px; }
-  .m label.mx { color:var(--muted); font-size:12px; } .m label.mx input { width:60px; }
-  /* results / log */
-  .res { display:flex; align-items:center; gap:12px; background:rgba(255,255,255,.04); border-radius:14px; padding:10px 12px; margin:8px 0; }
-  .badge { min-width:52px; text-align:center; font-weight:800; border-radius:10px; padding:6px 8px; font-size:14px; color:#fff; }
-  .badge.TP { background:#30d158; } .badge.SL { background:#ff453a; } .badge.Expired, .badge.OPEN { background:#636a7d; } .badge.SENT { background:var(--accent); } .badge.BLOCKED, .badge.EA { background:#d29922; }
-  .res .bd { flex:1; } .res .bd .l2 { font-family:ui-monospace,Consolas,monospace; color:var(--muted); font-size:13px; }
-  .buy { color:var(--up); font-weight:700; } .sell { color:var(--down); font-weight:700; } .pos { color:var(--up); font-weight:700; } .neg { color:var(--down); font-weight:700; }
-  .sumline { display:flex; gap:18px; font-size:20px; font-weight:700; align-items:baseline; flex-wrap:wrap; }
-  #chart, #achart { height:52vh; min-height:340px; border-radius:14px; overflow:hidden; }
-  .lead { display:flex; gap:10px; font-size:13px; padding:3px 0; } .lead b { width:34px; } .lead .q { color:var(--up); }
-  #aList, #logList { max-height:560px; overflow:auto; padding-right:4px; } #events { max-height:220px; overflow:auto; }
-  ::-webkit-scrollbar { width:8px; } ::-webkit-scrollbar-thumb { background:rgba(255,255,255,.15); border-radius:8px; }
-  #events div { padding:3px 0; border-bottom:1px solid rgba(255,255,255,.04); }
-  /* floating pill tab bar */
-  .tabbar { position:fixed; left:50%; bottom:14px; transform:translateX(-50%); display:flex; gap:14px; padding:10px 16px; border-radius:999px;
-            background:rgba(18,26,46,.94); border:1px solid rgba(255,255,255,.10); z-index:50; backdrop-filter:blur(12px); }
-  .tabbar button { width:56px; height:56px; border-radius:50%; border:0; background:transparent; color:var(--muted); cursor:pointer; display:grid; place-items:center; }
-  .tabbar button.sel { background:var(--accent); color:#fff; box-shadow:0 4px 14px rgba(59,140,255,.6); }
-  table.bt { width:100%; border-collapse:collapse; font-size:13px; } table.bt th, table.bt td { padding:8px; border-bottom:1px solid var(--stroke); text-align:left; vertical-align:top; white-space:nowrap; } table.bt th { color:var(--muted); font-weight:600; }
-  .tabbar svg { width:26px; height:26px; }
-</style>
-</head>
-<body>
-<div class="wrap">
-
-  <!-- 0 MARKET -->
-  <section class="page" id="p-market">
-    <div class="title">Market</div>
-    <div class="card">
-      <div class="row"><div><div class="sym">XAUUSD · GOLD</div><div class="mut" id="symLine">XM MT5 · GOLDmicro</div></div><div class="sp"></div><div class="big" id="price">—</div></div>
-      <div class="row" style="margin-top:10px"><span class="pill y" id="feedPill">Waiting for the EA…</span><div class="sp"></div><span class="mut small" id="status"></span></div>
-    </div>
-    <div class="grid2">
-      <div>
-        <div class="card">
-          <div class="row"><div><div style="font-size:18px;font-weight:700" id="powerLbl">POWER OFF</div><div class="mut">One device only: phone OR this PC. Both ON = every signal sent twice.</div></div><div class="sp"></div><label class="sw"><input type="checkbox" id="power"><span></span></label></div>
-        </div>
-        <div class="card">
-          <div class="row"><div><div style="font-size:18px;font-weight:700">Auto Trade</div><div class="mut">Methods that are ON send their signals to MT5.</div></div><div class="sp"></div><label class="sw"><input type="checkbox" id="auto"><span></span></label></div>
-        </div>
-        <div class="card"><div class="cap">Activity</div><div id="events" class="mut small"></div></div>
-      </div>
-      <div>
-        <div class="card"><div class="cap">Today</div><div class="sumline" id="todaySum"></div><div class="mut small" style="margin-top:6px">From the Signal log of this PC.</div></div>
-        <div class="card"><div class="cap">Methods ON</div><div id="onList" class="mut"></div></div>
-      </div>
-    </div>
-  </section>
-
-  <!-- 1 CHART -->
-  <section class="page" id="p-chart" hidden>
-    <div class="title">Chart</div>
-    <div class="card"><div class="chips" id="tfs"><button data-tf="5">5M</button><button data-tf="15">15M</button><button data-tf="30">30M</button><button data-tf="60">1H</button><button data-tf="240">4H</button></div>
-      <div style="position:relative"><div id="chart"></div><div id="chartWait" class="pill y" style="position:absolute;left:16px;top:16px" hidden></div></div><div class="mut small" style="margin-top:8px">XM MT5 candles from your EA · Dubai time · lines = active setups of methods ON on this timeframe</div></div>
-  </section>
-
-  <!-- 2 SIGNALS -->
-  <section class="page" id="p-signals" hidden>
-    <div class="title">Signals</div>
-    <div class="grid2">
-      <div class="card"><div class="cap y">Methods · ON / OFF · timeframe</div><div id="methods"></div>
-        <div class="mut small" style="margin-top:8px">Same rules as the iPhone app (checked: 15,420 signals, 0 differences). Orders need Power + Auto Trade.</div></div>
-      <div class="card"><div class="row"><div class="cap">Signal log</div><div class="sp"></div><button class="btn" id="export">Export CSV</button></div>
-        <div class="sumline" id="logSum" style="font-size:16px"></div><div id="logList"></div></div>
-    </div>
-    <div class="card"><div class="row" style="flex-wrap:wrap"><div class="cap y">Trade history (closed MT5 trades from the EA)</div><div class="sp"></div>
-      <button class="btn" id="thGet">Get past trades</button><button class="btn" id="thExport">Export CSV</button></div>
-      <div class="sumline" id="tradeSum" style="font-size:16px"></div><div id="tradeList"></div>
-      <div class="mut small">New trades are added every 30 min while Power is ON (and whenever the phone asks, this PC reads the same answer).</div></div>
-  </section>
-
-  <!-- 3 CONNECT -->
-  <section class="page" id="p-connect" hidden>
-    <div class="title">Connect</div>
-    <div class="card" id="settings" style="max-width:760px;margin:0 auto 16px">
-      <div class="cap">EA bridge (ntfy)</div>
-      <div class="mut small">Webhook URL</div><input type="text" name="webhook" style="width:100%" placeholder="https://ntfy.sh/...">
-      <div class="mut small" style="margin-top:10px">ntfy access token (tk_...)</div><input type="password" name="token" style="width:100%">
-      <div class="mut small" style="margin-top:10px">Webhook secret (same as the EA)</div><input type="password" name="secret" style="width:100%">
-      <div class="row" style="margin-top:10px"><div style="flex:1"><div class="mut small">MT5 login (optional)</div><input type="text" name="login" style="width:100%"></div><div style="flex:1"><div class="mut small">MT5 server (optional)</div><input type="text" name="server" style="width:100%"></div></div>
-      <div class="cap" style="margin-top:18px">Orders</div>
-      <div class="row"><div style="flex:1"><div class="mut small">Account</div><select name="accountType" style="width:100%"><option>REAL</option><option>DEMO</option></select></div>
-        <div style="flex:1"><div class="mut small">Symbol</div><input type="text" name="symbol" style="width:100%"></div></div>
-      <div class="row" style="margin-top:10px"><div style="flex:1"><div class="mut small">Lot</div><input type="number" name="lot" step="0.01" min="0.01" style="width:100%"></div>
-        <div style="flex:1"><div class="mut small">Max SL ($, 0 = off)</div><input type="number" name="maxSL" step="1" min="0" style="width:100%"></div></div>
-      <div class="mut small" style="margin-top:12px">Saved only on this PC. Keep this window open (minimised is fine) and the PC awake while it trades.</div>
-    </div>
-    <div class="card" style="max-width:760px;margin:0 auto 16px">
-      <div class="row"><div><div class="cap g">Daily learning upload</div><div class="mut small">Every 6 h this PC saves its signals, trades and Analyze results to learning-data/windows_*.csv in your private GitHub repo for the daily learning run. Same token type as the phone (only this repo, Contents read and write).</div></div>
-        <label class="sw"><input type="checkbox" id="luOn"><span></span></label></div>
-      <input type="text" id="luRepo" style="width:100%;margin-top:10px" placeholder="owner/repo"><input type="password" id="luToken" style="width:100%;margin-top:8px" placeholder="GitHub token (github_pat_…)">
-      <div class="row" style="margin-top:8px"><button class="btn" id="luNow">Save token + upload now</button><span class="mut small" id="luStatus"></span></div>
-    </div>
-  </section>
-
-  <!-- 4 PRO -->
-  <section class="page" id="p-pro" hidden>
-    <div class="title">Pro</div>
-    <div class="grid2">
-      <div class="card"><div class="cap y">Normal · Bounce · Scalping settings (same as the phone)</div><div id="classicSet"></div></div>
-      <div class="card"><div class="cap">Rules that vote</div><div id="classicRules"></div>
-        <div class="mut small" style="margin-top:8px">Switch Normal, Bounce, Scalping and the Pro setups (tag X) ON / OFF in the Signals tab. Pro setups use the H4 trend filter, stop cap $30 and the target above. Backtest: 0 differences against the phone's reference.</div></div>
-    </div>
-  </section>
-
-  <!-- 5 ANALYZE -->
-  <section class="page" id="p-analyze" hidden>
-    <div class="title">Analyze</div>
-    <div class="card"><div class="row"><div><div class="sym">XAUUSD · GOLD</div><div class="mut">XM MT5 · GOLDmicro</div></div><div class="sp"></div><div class="big" id="aprice" style="font-size:32px">—</div></div>
-      <div class="row" style="margin-top:8px"><span class="pill y">👁 View only · paper results</span><div class="sp"></div></div>
-      <div class="mut small" style="margin-top:6px" id="aclosed"></div></div>
-    <div class="chips" id="atfs"><button data-tf="5">5M</button><button data-tf="15">15M</button><button data-tf="30">30M</button><button data-tf="60">1H</button><button data-tf="240">4H</button></div>
-    <div class="grid2">
-      <div>
-        <div class="card"><div class="row"><div class="cap" id="acap">Chart</div></div><div style="position:relative"><div id="achart"></div><div id="achartWait" class="pill y" style="position:absolute;left:16px;top:16px" hidden></div></div>
-          <div class="mut small" style="margin-top:8px">Green = entry to TP, red = entry to SL of each active paper setup on this timeframe.</div></div>
-        <div class="card"><div class="cap">Active setups</div><div id="asetups" class="mut"></div></div>
-      </div>
-      <div>
-        <div class="card">
-          <div class="row"><div><div class="cap g" id="apTitle" style="font-size:15px">Auto pick TP methods OFF</div>
-            <div class="mut">Switches ON the methods that mostly hit TP here, on their best timeframe, so they take real positions. Switches them OFF when they stop hitting TP.</div></div>
-            <label class="sw"><input type="checkbox" id="apOn"><span></span></label></div>
-          <div class="seg" style="margin:12px 0 6px"><button data-src="1">Analyze only</button><button data-src="0">Both</button></div>
-          <div class="mut small" id="srcNote"></div>
-          <div class="step"><span class="sp">Min results</span><button data-st="minN" data-d="-1">−</button><b id="v-minN"></b><button data-st="minN" data-d="1">+</button></div>
-          <div class="step"><span class="sp">Min TP rate</span><button data-st="minTP" data-d="-5">−</button><b id="v-minTP"></b><button data-st="minTP" data-d="5">+</button></div>
-          <div class="step"><span class="sp">Look back</span><button data-st="days" data-d="-1">−</button><b id="v-days"></b><button data-st="days" data-d="1">+</button></div>
-          <div class="step"><span class="sp">Methods per timeframe</span><button data-st="perTF" data-d="-1">−</button><b id="v-perTF"></b><button data-st="perTF" data-d="1">+</button></div>
-          <div class="cap y" style="margin-top:10px" id="apMethods">Methods (0 ON by Auto Pick)</div>
-          <div id="leaders"></div>
-          <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button class="btn" id="fill">Fill from candles</button><button class="btn" id="aexport">Export Analyze results (CSV)</button></div>
-          <div class="mut small" id="fillNote" style="margin-top:6px"></div>
-          <div class="mut small" id="apLast" style="margin-top:6px"></div>
-          <div class="mut small" style="margin-top:8px">Orders still need Power, Auto Trade and MT5. A method you switched ON yourself is never changed. Past paper results are no promise.</div>
-        </div>
-        <div class="card"><div class="row"><div class="cap">Results log</div><div class="sp"></div></div><div class="sumline" id="aSum" style="font-size:16px"></div><div id="aList"></div></div>
-      </div>
-    </div>
-  </section>
-
-  <!-- 6 BACKTEST -->
-  <section class="page" id="p-backtest" hidden>
-    <div class="title">Backtest</div>
-    <div class="card">
-      <div class="row" style="flex-wrap:wrap"><div><div class="cap">XM GOLD M5 history · every method on every timeframe</div><div class="mut small" id="btInfo"></div></div><div class="sp"></div>
-        <span class="mut small" id="btProg"></span><button class="btn" id="btRun">Run backtest now</button></div>
-      <div class="mut small" style="margin-top:6px">Runs by itself once a day (about 1 minute). New M5 bars come from your EA. Fills 10 min after the candle close at the next M5 open, spread included, $ per 0.01 lot.</div>
-      <div class="row" style="margin:12px 0"><span class="mut">Gate period</span><div class="seg" id="btPeriod" style="flex:1;max-width:520px"><button data-l="30">30 days</button><button data-l="90">90 days</button><button data-l="365">1 year</button></div></div>
-      <div class="mut small">Switch = "Only trade when backtest is green" (ON by default). Green ● = 10+ trades, PF ≥ 1.0 and a profit. Auto Pick methods trade without the gate.</div>
-      <div style="overflow:auto;margin-top:10px"><table class="bt"><thead><tr><th>Gate</th><th>Method</th><th>5M</th><th>15M</th><th>30M</th><th>1H</th><th>4H</th></tr></thead><tbody id="btBody"></tbody></table></div>
-    </div>
-  </section>
-</div>
-
-<nav class="tabbar" id="tabbar">
-  <button data-p="market" title="Market"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="11"/><text x="12" y="17" text-anchor="middle" font-size="14" font-weight="700" fill="#121a2e">$</text></svg></button>
-  <button data-p="chart" title="Chart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M6 15l4-5 4 3 5-7"/></svg></button>
-  <button data-p="signals" title="Signals"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L4 14h6l-1 8 9-12h-6z"/></svg></button>
-  <button data-p="connect" title="Connect"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M10 14a4 4 0 0 0 5.6 0l3-3a4 4 0 0 0-5.6-5.6l-1 1"/><path d="M14 10a4 4 0 0 0-5.6 0l-3 3a4 4 0 0 0 5.6 5.6l1-1"/></svg></button>
-  <button data-p="pro" title="Pro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="8"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/></svg></button>
-  <button data-p="analyze" title="Analyze"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="11" width="4" height="9" rx="1"/><rect x="10" y="5" width="4" height="15" rx="1"/><rect x="17" y="8" width="4" height="12" rx="1"/><rect x="2" y="21" width="20" height="1.6"/></svg></button>
-  <button data-p="backtest" title="Backtest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/></svg></button>
-</nav>
-
-<script src="lightweight-charts.standalone.production.js"></script>
-<script src="config.js" onerror="void 0"></script>
-<script src="engine.js"></script>
-<script src="classic.js"></script>
-<script src="pro.js"></script>
-<script src="struct.js"></script>
-<script src="watch.js"></script>
-<script src="seed.js"></script>
-<script src="backtest.js"></script>
-<script src="analyze.js"></script>
-<script src="app.js"></script>
-</body>
-</html>
+:root{--tint:rgb(59,140,255);--mono:Consolas,"Cascadia Mono",monospace;color-scheme:dark}
+*{box-sizing:border-box}
+html{background:#040711}
+body{margin:0;min-height:100vh;background:linear-gradient(#112353,#070f25 50%,#040711) fixed;color:#fff;font:16px/1.3 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+button,input,select{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;text-align:inherit;display:inline-flex;align-items:center;max-width:100%}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--tint);outline-offset:2px;border-radius:8px}
+#boot{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;white-space:pre-wrap;padding:40px;color:#aab4cc;background:#070f25}#boot[hidden]{display:none}
+#top{position:sticky;top:0;z-index:21;display:flex;gap:12px;align-items:center;padding:8px 20px;background:rgba(10,20,48,.96);font-size:13px;color:#aab4cc}
+#mode{font-weight:700;padding:6px 14px;border-radius:99px;color:#000;white-space:nowrap}#mode.view{background:#ffd60a}#mode.trade{background:#30d158}
+#app{padding:0 20px 40px}
+.tabs{position:sticky;top:46px;z-index:20;display:flex;justify-content:center;padding:6px 0;pointer-events:none}.tabs>*{pointer-events:auto;max-width:760px;width:100%;align-self:auto}
+.tabs button::after{content:attr(title);font-size:12px;margin-left:7px;color:#cfd6e6}.tabs button{border-radius:99px;padding-right:4px}.tabs .f{padding:0!important}
+.v,.h,.f,.z,.g{min-width:0;max-width:100%}
+.v{display:flex;flex-direction:column;align-items:center}.h{display:flex;align-items:center}.f{display:flex;align-items:center}
+.v>.gw{align-self:stretch}.h>.gw,.f>.gw{flex:1 1 0;min-width:0}.f>.gh,.h>.gh{align-self:stretch}.v>.gh{flex:1 1 auto}
+button>.gw{flex:1 1 0;min-width:0}.f>.in{padding:0}.z{display:grid}.z>*{grid-area:1/1;max-width:100%}.z>.gw{justify-self:stretch}.z>.gh{align-self:stretch}
+.g{display:grid}.g>.gw{width:100%}
+.sp{flex:1 1 auto;min-width:4px}.dv{height:1px;background:rgba(255,255,255,.12)}.h>.dv{height:auto;width:1px;align-self:stretch;flex:none}
+.t{display:block;min-width:0;overflow-wrap:break-word;white-space:pre-line}.h>.t{flex:0 1 auto}.c{align-items:center}
+.cl{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}.fx{flex-shrink:0!important}.fx.t,.fx .t{white-space:nowrap}
+.sx{overflow-x:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.2) transparent;padding-bottom:4px}.sx>*{width:max-content;max-width:none}.sx .t{white-space:nowrap}
+.lay{position:relative;isolation:isolate}.bgl,.ovl{position:absolute;inset:0;display:flex}.bgl{z-index:-1}.ovl{pointer-events:none}.bgl>.gw,.ovl>.gw{flex:1;align-self:stretch}
+.shp{min-width:1px;min-height:1px}.web{min-height:280px;display:flex}.web iframe{border:0;width:100%;min-height:inherit;flex:1;background:#131722;border-radius:14px}
+.nav{width:100%}.nav>.v{max-width:none}.nav>.v:not(.page) .web{min-height:calc(100vh - 290px)}
+.head{display:flex;align-items:center;gap:12px;padding:6px 4px 12px}h1{font-size:28px;margin:0}
+.page>.v{display:block!important;columns:3 400px;column-gap:16px;padding:0!important}
+.page>.v>*{break-inside:avoid;margin:0 0 16px;width:100%}.page>.v>.v:not([style*="background"]){display:flex}
+.page>.v>*:has(.web){column-span:all}.page>.v>.sx,.page>.v>.h{column-span:all}
+.b0,.b2,.b3{color:var(--tint)}.b2{background:color-mix(in srgb,var(--tint) 18%,transparent);padding:6px 12px;border-radius:10px;font-size:15px}.b3{background:var(--tint);color:#fff;padding:7px 14px;border-radius:10px}
+.bad{--tint:#ff453a}.b0:hover,.b1:hover,.b2:hover,.b3:hover,.seg button:hover{filter:brightness(1.15)}.dis{opacity:.4;pointer-events:none}.tap{cursor:pointer}
+.sw{width:46px;height:27px;border-radius:99px;background:rgba(255,255,255,.18);position:relative;flex:none;transition:background .15s}.sw::after{content:"";position:absolute;left:2px;top:2px;width:23px;height:23px;border-radius:50%;background:#fff;transition:transform .15s}.sw.on{background:var(--tint)}.sw.on::after{transform:translateX(19px)}
+.step{display:inline-flex;border-radius:9px;background:rgba(255,255,255,.13);flex:none}.step button{width:42px;height:30px;justify-content:center;font-size:19px}.step button+button{border-left:1px solid rgba(255,255,255,.18)}
+.seg{display:flex;background:rgba(255,255,255,.09);border-radius:10px;padding:2px}.seg button{flex:1 1 auto;justify-content:center;padding:5px 7px;border-radius:8px;font-size:13px}.seg .on{background:#5b6478;font-weight:600}
+.sel{background:#1c2847;border:1px solid rgba(255,255,255,.16);border-radius:9px;padding:5px 8px;max-width:100%;color:var(--tint)}option{background:#16203c;color:#fff}
+.in{background:transparent;border:0;padding:11px;border-radius:10px;width:100%;min-width:0;-webkit-user-select:text;user-select:text}.in.rb{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);padding:7px 10px}.in::placeholder{color:rgba(255,255,255,.5)}
+.menu{position:relative}.pop{display:none;position:absolute;right:0;top:100%;z-index:30;min-width:170px;background:#1c2847;border-radius:12px;padding:6px;box-shadow:0 10px 30px #000a;flex-direction:column}.menu.open .pop{display:flex}.pop button{padding:9px 12px;border-radius:8px;color:#fff;width:100%}.pop button:hover{background:rgba(255,255,255,.1)}
+.spin{width:18px;height:18px;border-radius:50%;border:2px solid rgba(255,255,255,.25);border-top-color:currentColor;animation:s 1s linear infinite}@keyframes s{to{transform:rotate(1turn)}}
+.prog{height:5px;border-radius:9px;background:rgba(255,255,255,.15)}.pbar{height:5px;border-radius:9px;background:var(--tint)}
+.tool{background:rgba(255,255,255,.1);padding:7px 14px;border-radius:99px;font-size:13px}
+a{color:inherit;text-decoration-color:rgba(255,255,255,.3)}
+.modal{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:30px}.sheet{background:#121c38;border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:22px;max-width:460px;max-height:92vh;overflow:auto;display:flex;flex-direction:column;gap:14px}.sheet.wide{max-width:none;width:96vw;height:92vh}.sheet.wide .web{min-height:68vh}.sheet h2{margin:0;font-size:19px}.btns{justify-content:flex-end}
+.ic{display:inline-grid;place-items:center;width:1.25em;height:1.25em;flex:none;font-style:normal}.ic svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#toasts{position:fixed;right:18px;bottom:18px;z-index:60;display:flex;flex-direction:column;gap:10px;width:340px}.toast{background:#1c2847;border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:12px 14px;font-size:13px;white-space:pre-line;box-shadow:0 8px 30px #0008}.toast b{display:block;font-size:14px;margin-bottom:2px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style></head><body>
+<div id="boot">Loading FX Trade…</div>
+<div id="top"><button id="mode" class="view" title="Click to change">THIS PC: VIEW ONLY</button><span id="modeNote"></span></div>
+<div id="app"></div><div id="toasts" aria-live="polite"></div>
+<script src="config.js" onerror="void 0"></script><script src="seed.js"></script><script src="core.js"></script><script src="fxcore_src.js"></script><script src="icons.js"></script><script src="page.js"></script>
+</body></html>

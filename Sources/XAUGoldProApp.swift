@@ -1352,7 +1352,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
         return "https://" + raw
     }
 
-    private func normalizedWebhookURL() -> String {
+    func normalizedWebhookURL() -> String {
         return cleanURLString(mt5WebhookUrl)
     }
 
@@ -1847,6 +1847,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
     @MainActor
     func pollBridgeStreamIfDue() async {
         guard masterPowerOn else { return }
+        NewsAlert.refresh()                        // 4.18.0: at most once an hour
         let active = UIApplication.shared.applicationState == .active
         let now = Date().timeIntervalSince1970
         // 3.2.21: without the GOLD24-7 chart the topic was read only once a minute (kept low for free ntfy.sh). With a paid-plan
@@ -9357,6 +9358,7 @@ struct MT5ConnectTab: View {
 
                     }
 
+                    SettingsCopyCard(engine: engine)      // 4.18.0
                     AppIconPickerCard()
 
                     VStack(alignment: .leading, spacing: 10) {

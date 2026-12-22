@@ -124,7 +124,25 @@ struct NewsTab: View {
                     Text(FastFmt.dubai(e.time, "EEE dd MMM HH:mm")).font(.caption.monospacedDigit()).foregroundColor(.yellow)
                 }
             }
-            Text("Official dates from bls.gov, federalreserve.gov and bea.gov, checked 21 Dec 2026. Dates can move: check them in the week of the release.")
+            Toggle(isOn: Binding(get: { NewsAlert.on }, set: { v in
+                UserDefaults.standard.set(v, forKey: NewsAlert.key)
+                engine.objectWillChange.send()
+                NewsAlert.refresh(force: true)
+            })) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Alert 15 minutes before").font(.caption.bold()).foregroundColor(.white)
+                    Text("Only a message, no order. Power must be ON.").font(.caption2).foregroundColor(Theme.muted)
+                }
+            }.tint(.yellow)
+            Text("SMALLER US RELEASES (for reading only, no orders)").font(.caption.bold()).foregroundColor(.white).padding(.top, 6)
+            ForEach(MinorNews.upcoming(now: Date().timeIntervalSince1970, max: 8)) { e in
+                HStack {
+                    Text(e.title).font(.caption).foregroundColor(.white)
+                    Spacer()
+                    Text(FastFmt.dubai(e.time, "EEE dd MMM HH:mm")).font(.caption.monospacedDigit()).foregroundColor(Theme.muted)
+                }
+            }
+            Text("Official dates from bls.gov, federalreserve.gov, bea.gov, census.gov and ismworld.org, checked 22 Dec 2026. Jobless claims come on Thursdays; in holiday weeks the day can move. Dates can move: check them in the week of the release.")
                 .font(.caption2).foregroundColor(Theme.muted)
         }
         .padding().frame(maxWidth: .infinity, alignment: .leading).glassCard()

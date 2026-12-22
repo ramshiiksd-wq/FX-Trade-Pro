@@ -6,6 +6,14 @@
 
 
 
+## 4.18.0 (76): the whole phone app on Windows, news alert, smaller releases (Bridge stays v3.62)
+- **Windows app = the phone app.** It now runs the phone's own Swift code (every tab, card, method, setting, order check, backtest and alert), compiled to
+  WebAssembly (`windows/core`). Nothing is ported by hand any more, so a phone update reaches Windows by building it again. Starts as **VIEW ONLY**: nothing is
+  sent to the EA until you click "THIS PC: TRADE". Not on a PC: Dynamic Island, the app icon choice, running while the window is closed.
+- **Copy settings to PC** (Connect tab): signed with your secret. Power, Auto Trade, passwords and keys are never sent.
+- **News tab:** alert 15 minutes before NFP, CPI, FOMC and PCE (default ON); smaller US releases listed for reading (PPI, retail sales, ISM, jobless claims).
+- **Headline filter:** Middle East words added (Gaza, Lebanon, Houthi, Yemen, Red Sea, Iraq, Syria, Saudi, Qatar, UAE, "Middle East" and more).
+
 ## 4.17.0 (75) / Bridge v3.62: Wide SL / TP in the Analyze tab, NEWS fixes
 Deep test of 131 method + timeframe pairs (XM M5, Jul 2025 - Nov 2026, spread + overnight fee). Main reason for the SLs: the stop is too tight.
 - **Wide SL / TP** switch on the Analyze Trade card (default OFF): SL 2x the method's own stop, TP 3x that new stop, for every NEW Analyze signal:

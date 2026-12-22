@@ -95,6 +95,11 @@ check(ev.contains { $0.kind == .fomc && f.string(from: Date(timeIntervalSince197
 print("EA text:", NewsCalendar.payload(now: ev[0].time - 100, kinds: [.nfp, .cpi]))
 let p = NewsCalendar.plan(price: 3616, dist: 5, sl: 8, rr: 2)
 check(p == NewsCalendar.Plan(buy: 3621, buySL: 3613, buyTP: 3637, sell: 3611, sellSL: 3619, sellTP: 3595), "two-sided levels")
+// 4.18.0 smaller releases, 15-minute alert
+let mn = MinorNews.all.map { "\($0.title) " + f.string(from: Date(timeIntervalSince1970: $0.time)) }
+check(mn.contains("Producer prices (PPI) 2027-01-14 17:30") && mn.contains("ISM manufacturing 2027-01-05 19:00") && mn.contains("ISM services 2027-07-06 18:00") && mn.contains("Retail sales 2027-08-16 16:30"), "small releases in Dubai time")
+check(mn.first == "Weekly jobless claims 2026-12-24 17:30" && mn.contains("Weekly jobless claims 2027-11-24 17:30") && mn.contains("Weekly jobless claims 2027-11-10 17:30") && !mn.contains("Weekly jobless claims 2027-11-25 17:30"), "claims on Thursday, Wednesday in holiday weeks")
+check(NewsLabel.topics(of: "Houthi drones hit a tanker in the Red Sea") == ["WAR"] && NewsLabel.topics(of: "Saudi Arabia hosts Middle East talks") == ["WAR"], "Middle East words")
 // headlines
 let rss = "<?xml version=\"1.0\"?><rss><channel><title>Feed</title><item><title><![CDATA[Gold slides below $3,650 as Fed hike bets support USD]]></title><link>https://x.y/a</link><pubDate>Mon, 21 Dec 2026 04:44:27 GMT</pubDate></item><item><title>Bad date</title><link>b</link><pubDate>x</pubDate></item></channel></rss>"
 let hs = RSSParser.parse(rss.data(using: .utf8)!, source: "FXStreet")
