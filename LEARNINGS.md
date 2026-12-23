@@ -4,6 +4,7 @@ Read this first on every run. Add dated findings at the top of the right section
 A finding needs evidence (counts, TP %, dates). Nothing here changes the app by itself: code changes are proposed, the owner approves.
 
 ## Market behaviour (XAUUSD, Dubai time)
+- 2026-12-23 (Wed, PCE day): gold ~3600, hot core PCE 3.4% y/y kept Fed hike bets firm (~83%); price flat to slightly down, tested Tue low (~3586). Dec 24 thin early close, Dec 25 closed, Dec 28 normal.
 - 2026-12-22 (Tue): fall went on, ~3611 (05h) -> ~3586 (15:45 Dubai), 5th down day of 6 (strong USD / Fed hike bets). Web search gave no fresh 2026 news this run. Wed Dec 23 US PCE + GDP + durables ~17:30 Dubai = main risk; Dec 24 early close, Dec 25 closed.
 - 2026-12-21 (Mon): open ~3661-3667, early pop to ~3687 (03-08h), then steady fall to ~3617-3621 by 21:15 Dubai (4th down day of 5). Drivers: strong USD, Fed hike bets (Jan hike priced ~85% on Dec 14). Tue Dec 22 quiet (UK GDP 11:00 Dubai); Wed Dec 23 US PCE + GDP final + durables ~17:30 Dubai = main risk; Dec 24 early close, Dec 25 closed.
 - 2026-12-20 (Sun): market closed. Week ahead: Mon Dec 21 quiet (open ~03:00 Dubai, thin holiday trade); Tue Dec 23 US PCE + GDP ~17:30 Dubai = main risk; Dec 24 early close, Dec 25 closed.
@@ -14,6 +15,7 @@ A finding needs evidence (counts, TP %, dates). Nothing here changes the app by 
 - 2026-12-15: gold weak, ~3780 (Dec 10) -> ~3690-3705 (Dec 15, US PPI day). Fed hiked Dec 9 (4.00-4.25%). Central-bank week: BoE/ECB Thu, BoJ Fri.
 
 ## Method results (from learning-data/signals.csv, trades.csv, analyze_results.csv)
+- 2026-12-23 run: NO new data. Last iPhone upload 22 Dec 16:02 Dubai (~30 h old); no Windows files ever. Numbers = Dec 22 entry.
 - 2026-12-22 day (data to 15:45 Dubai, upload 16:02), Analyze 114 TP/SL: 31 TP (27%), net +$102. By TF: 5M 13/68 -$191, 15M 7/24 -$7, 30M 6/16 +$78, 1H 4/5 +$173, 4H 1/1 +$49.
   SELL 27/87 +$235, BUY 4/27 -$133 (day-trend side wins, 5th day in 6). Hours 02-08h 21/71 +$143, 09-14h 10/41 -$28.
   Worst n>=3: Donchian 15M 0/3 -$32, Momentum Thrust 5M 0/4 -$32, Flag 5M 0/3 -$23, Donchian 5M 0/3 -$19, Engulfing 5M 1/6 -$17. Best: 4H+EMA9/21 5M 2/4 +$8.5, EA Watcher 5M 3/6 +$3.
@@ -61,6 +63,7 @@ A finding needs evidence (counts, TP %, dates). Nothing here changes the app by 
   trades.csv since Dec 8: MANUAL 305 trades +$184.5 net; LEVEL SCALPER 34 trades -$2.44 (11 wins); LEVEL BOUNCE 3 -$11.39.
 
 ## New method ideas (tested / pending / rejected)
+- 2026-12-23: no idea tested (no new data). FVG CE+4H still next candidate.
 - 2026-12-22: no new idea tested (time spent on 145-order check). FVG CE+4H still next candidate (live SENT today 4/9 filled TP, +$27).
 - 2026-12-21: no new idea tested this run. Candidate for next run: FVG 50% CE + 4H trend (16/19 TP live today) -> backtest on XM M5 with OOS split.
 - 2026-12-17 TESTED owner's "big red after green at top" (and mirror) on M5, entry at close, fixed TP $3/4/5 x SL $2/3/4/5, spread incl:
