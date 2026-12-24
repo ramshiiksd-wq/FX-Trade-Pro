@@ -157,17 +157,21 @@ async function checkHelper() {
   $('#helper').hidden = !why; $('#helper').textContent = 'ORDERS CANNOT BE SENT: ' + why; if (why && !checkHelper.told && mode === 'trade') toast('Orders cannot leave this PC', why); checkHelper.told = !!why;
 }
 setTimeout(checkHelper, 6000); setInterval(checkHelper, 20000);
+// the choice is kept with the other settings: localStorage of a local file can come back old after a reload, and the PC then silently went to VIEW ONLY
 function setMode(m, ask) {
   if (m === 'trade' && ask && !confirm('Let THIS PC send orders?\n\nThe phone must have Power OFF first. If both have Power ON, every signal is sent twice.')) return;
-  mode = m; localStorage.setItem('fx_core_mode', m); $('#mode').textContent = m === 'trade' ? 'THIS PC: TRADE' : 'THIS PC: VIEW ONLY'; $('#mode').className = m; $('#modeNote').textContent = m === 'trade' ? 'Orders and settings go to the EA from this PC. Keep Power OFF on the phone.' : 'Nothing is sent to the EA from here: orders and settings come from the phone.';
+  mode = m; if (ask) { localStorage.setItem('fx_core_mode', m); store.defaults.fx_core_mode = { s: m }; keep('def', 'fx_core_mode', { s: m }); flush(); }
+  $('#mode').textContent = m === 'trade' ? 'THIS PC: TRADE' : 'THIS PC: VIEW ONLY'; $('#mode').className = m; $('#modeNote').textContent = m === 'trade' ? 'Orders and settings go to the EA from this PC. Keep Power OFF on the phone.' : 'Nothing is sent to the EA from here: orders and settings come from the phone.';
   if (main) main.postMessage(modeMsg());
 }
 // ---------- start ----------
 (async () => {
   try {
-    mode = localStorage.getItem('fx_core_mode') || 'view'; setMode(mode);
+    setMode('view');
     $('#mode').onclick = () => { setMode(mode === 'trade' ? 'view' : 'trade', true); if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); };
     db = await openDB(); store.defaults = await readAll('def'); store.files = await readAll('file');
+    if (!store.defaults.fx_core_mode) { store.defaults.fx_core_mode = { s: localStorage.getItem('fx_core_mode') || 'view' }; keep('def', 'fx_core_mode', store.defaults.fx_core_mode); }
+    setMode(store.defaults.fx_core_mode.s === 'trade' ? 'trade' : 'view');
     if (!store.defaults.fx_core_seen) {
       Object.assign(store.defaults, migrate(), { fx_core_seen: { b: true }, master_power_on: { b: true }, mt5_auto_trade_active: { b: false }, mt5_is_signed_in: { b: true }, ai_alerts_only: store.defaults.ai_alerts_only || { b: false },
         migr_3220_defaults: { b: true }, migr_3220_note_seen: { b: true }, migr_3230_ai_trades: { b: true }, migr_3217_autotrade_off: { b: true } });
