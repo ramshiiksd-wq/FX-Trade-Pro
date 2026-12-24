@@ -1,0 +1,382 @@
+import Foundation
+
+// WINDOWS ONLY: the "Against" tab. Every fresh signal of the Analyze tab (all methods, 5M to 4H) is turned around: BUY becomes SELL, SELL becomes BUY.
+// Orders are OFF by default. Not in the phone app. build_core.py puts the hooks into the phone's files.
+
+enum AgainstTrade {
+    static let d = UserDefaults.standard
+    static var on: Bool { get { d.bool(forKey: "ag_on") } set { d.set(newValue, forKey: "ag_on") } }
+    /// false = swap (the SL is Analyze's TP, the TP is Analyze's SL). true = same distances as Analyze, on the other side.
+    static var mirror: Bool { get { d.bool(forKey: "ag_mirror") } set { d.set(newValue, forKey: "ag_mirror") } }
+    /// Own 4H trend switch of this tab, OFF at first: the opposite is taken every time.
+    static var guard4H: Bool { get { d.bool(forKey: "ag_guard4h") } set { d.set(newValue, forKey: "ag_guard4h") } }
+    static func key(_ st: AnalyzeStrategy, _ tf: Int) -> String { "ag_off_\(st.rawValue)_\(tf)" }
+    static func allowed(_ st: AnalyzeStrategy, _ tf: Int) -> Bool { !d.bool(forKey: key(st, tf)) }          // every method starts ON
+    static func setAllowed(_ st: AnalyzeStrategy, _ tf: Int, _ v: Bool) { d.set(!v, forKey: key(st, tf)) }
+    static func levels(side: Int, entry: Double, sl: Double, tp: Double, mirror: Bool) -> (sl: Double, tp: Double) {
+        mirror ? (entry + (entry - sl), entry - (tp - entry)) : (tp, sl)
+    }
+    static func money(_ v: Double) -> String { (v < 0 ? "−$" : "+$") + String(format: "%.2f", abs(v)) }
+}
+
+struct AgainstRow: Codable, Identifiable {
+    var id: String, method: String, title: String, tf: Int, tag: String
+    var side: Int                 // the opposite side: +1 BUY, -1 SELL
+    var entry: Double, sl: Double, tp: Double
+    var at: Double                // confirmed (unix)
+    var state: String             // WAIT (FVG 50%: price must come to the entry first), OPEN, TP, SL, EXP, CANCEL
+    var runaway: Double = 0       // WAIT only: cancelled when price goes this far the other way
+    var startAt: Double = 0       // judged on candles from here
+    var endedAt: Double = 0, pnl: Double = 0
+    var order: String = ""        // what happened with the MT5 order
+    var mirror: Bool = false
+    var open: Bool { state == "OPEN" || state == "WAIT" }
+}
+
+@MainActor final class AgainstLog {
+    static let shared = AgainstLog()
+    static let key = "against_log_v1", keepDays = 21.0, keep = 2500, maxAge = 10 * 86400.0
+    private(set) var rows: [AgainstRow] = []
+    private(set) var bars: [Int: [GoldCandle]] = [:]
+    init() { if let x = UserDefaults.standard.data(forKey: Self.key), let a = try? JSONDecoder().decode([AgainstRow].self, from: x) { rows = a } }
+    func save() {
+        let cut = Date().timeIntervalSince1970 - Self.keepDays * 86400
+        rows = Array(rows.filter { $0.open || $0.endedAt >= cut }.sorted { $0.at > $1.at }.prefix(Self.keep))
+        if let x = try? JSONEncoder().encode(rows) { UserDefaults.standard.set(x, forKey: Self.key) }
+    }
+    func has(_ id: String) -> Bool { rows.contains { $0.id == id } }
+    func add(_ r: AgainstRow) { rows.insert(r, at: 0) }
+    func set(_ id: String, _ f: (inout AgainstRow) -> Void) { if let i = rows.firstIndex(where: { $0.id == id }) { f(&rows[i]) } }
+    func clear() { rows.removeAll { !$0.open }; save() }
+
+    /// One closed 5M candle. SL first when a candle touches both (the careful reading).
+    static func judge(_ r: AgainstRow, _ open: Double, _ hi: Double, _ lo: Double, _ o: Double) -> AgainstRow {
+        guard r.state == "OPEN", open + 1 >= r.startAt else { return r }
+        var r = r; let s = Double(r.side), end = open + 300
+        if s > 0 ? lo <= r.sl : hi >= r.sl {
+            let px = s * (o - r.sl) < 0 && open > r.startAt ? o : r.sl          // opened past the SL: filled there
+            r.state = "SL"; r.pnl = s * (px - r.entry) - AnalyzeResultLog.spread; r.endedAt = end
+        } else if s > 0 ? hi >= r.tp : lo <= r.tp { r.state = "TP"; r.pnl = s * (r.tp - r.entry) - AnalyzeResultLog.spread; r.endedAt = end }
+        return r
+    }
+    func candles(_ b: [Int: [GoldCandle]], now: Double) {
+        bars = b
+        let m5 = b[5] ?? []; guard !m5.isEmpty else { return }
+        var ended = false
+        for i in rows.indices where rows[i].state == "OPEN" {
+            let from = rows[i].startAt
+            for c in m5 where c.time.timeIntervalSince1970 + 1 >= from {
+                rows[i] = Self.judge(rows[i], c.time.timeIntervalSince1970, c.high, c.low, c.open)
+                if !rows[i].open { ended = true; break }
+            }
+            if rows[i].state == "OPEN", now - rows[i].at > Self.maxAge, let c = m5.last {
+                rows[i].state = "EXP"; rows[i].endedAt = now; rows[i].pnl = Double(rows[i].side) * (c.close - rows[i].entry) - AnalyzeResultLog.spread; ended = true
+            }
+        }
+        if ended { save(); FXHost.dirty = true }
+    }
+}
+
+extension RealtimeGoldEngine {
+    /// Called with every Analyze scan: turns each new signal around once.
+    @MainActor func againstScan(_ results: [String: AnalyzeResult]) async {
+        let now = Date().timeIntervalSince1970, log = AgainstLog.shared, mirror = AgainstTrade.mirror
+        var new: [AgainstRow] = []
+        for s in AnalyzeTrade.signals(results: results, now: now, all: true) where !log.has(s.id) {
+            let lv = AgainstTrade.levels(side: s.side, entry: s.entry, sl: s.sl, tp: s.tp, mirror: mirror)
+            var r = AgainstRow(id: s.id, method: s.st.rawValue, title: s.st.title, tf: s.tf, tag: s.st.analyzeTag ?? s.st.btMethod.tag, side: -s.side,
+                               entry: s.entry, sl: (lv.sl * 100).rounded() / 100, tp: (lv.tp * 100).rounded() / 100, at: s.confirmedAt, state: "OPEN")
+            r.mirror = mirror
+            r.startAt = (s.confirmedAt / 300).rounded(.down) * 300
+            if s.st == .fvgCE {      // Analyze waits for the middle of the gap: so does the opposite
+                r.state = "WAIT"; r.runaway = min(max(abs(s.entry - s.sl) / (s.wide ? WideSL.slFactor : 1) * 2, 2), 50)
+            }
+            log.add(r); new.append(r)
+        }
+        guard !new.isEmpty else { return }
+        log.save()
+        for r in new where r.state == "OPEN" { await againstOrder(r) }
+        FXHost.dirty = true
+    }
+
+    /// Every few seconds: FVG 50% setups that wait for their price.
+    @MainActor func againstTick() async {
+        let log = AgainstLog.shared, px = analyzeLivePrice, now = Date().timeIntervalSince1970
+        guard px > 0 else { return }
+        for r in log.rows where r.state == "WAIT" {
+            let up = Double(-r.side)            // the side Analyze waits for
+            if up * (px - r.entry) <= 0 {
+                log.set(r.id) { $0.state = "OPEN"; $0.startAt = (now / 300).rounded(.down) * 300 + 300 }; log.save()
+                if let x = log.rows.first(where: { $0.id == r.id }) { await againstOrder(x) }
+            } else if now - r.at > 4 * 3600 || up * (px - r.entry) >= r.runaway {
+                log.set(r.id) { $0.state = "CANCEL"; $0.endedAt = now; $0.order = "price never came to the entry" }; log.save()
+            }
+        }
+    }
+
+    @MainActor private func againstOrder(_ r: AgainstRow) async {
+        let log = AgainstLog.shared
+        guard AgainstTrade.on else { log.set(r.id) { $0.order = "Against Trade OFF" }; return }
+        guard let st = AnalyzeStrategy(rawValue: r.method), AgainstTrade.allowed(st, r.tf) else { log.set(r.id) { $0.order = "method OFF" }; return }
+        let live = analyzeLivePrice, px = live > 0 ? live : r.entry, s = Double(r.side), side = r.side > 0 ? "BUY" : "SELL", tf = AnalyzeTF.label(r.tf)
+        var why = "", ok = false
+        if s * (px - r.sl) <= 0 || s * (r.tp - px) <= 0 { why = "price \(String(format: "%.2f", px)) already past SL / TP" }
+        else if AgainstTrade.guard4H, r.tf < 240, TrendGuard.shared.current(now: Date().timeIntervalSince1970) == -r.side { why = "against the 4H trend, 4H trend guard ON" }
+        else {
+            ok = await executeMT5Trade(direction: side, entry: px, sl: r.sl, tp: r.tp, timeframe: tf, strategyTag: r.tag, extras: ["against": 1], direct: true)
+            if !ok { why = lastOrderAttempt }
+        }
+        log.set(r.id) { $0.order = ok ? "SENT" : "NOT sent: " + why }
+        log.save()
+        SignalJournal.shared.record(source: "Against", method: "Against · " + r.title, tf: tf, side: side, entry: px, sl: r.sl, tp: r.tp, status: ok ? "SENT" : "BLOCKED", reason: ok ? "opposite order sent to MT5" : why)
+    }
+}
+
+struct AgainstTab: View {
+    @ObservedObject var engine: RealtimeGoldEngine
+    @State private var tick = 0
+    @State private var tf = 15
+    @State private var focus: String? = nil
+    @State private var showMethods = true
+    @State private var resTF = 0
+    @State private var dayIdx = 0
+    @State private var kind = 0
+    @State private var more = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    tradeCard
+                    chartCard
+                    methodsCard
+                    resultsCard
+                    daysCard
+                    closedCard
+                    openCard
+                }
+                .padding(.horizontal, 16).padding(.top, 8).glassCardGroup()
+            }
+            .tabScrollClearance().fxNavyScroll().navigationTitle("Against Analyze").fxLargeTitle()
+        }
+        .fxThemedCanvas()
+    }
+    private func card(@ViewBuilder _ c: () -> MV) -> some View {
+        VStack(alignment: .leading, spacing: 8, content: c).padding(12).background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.05)))
+    }
+
+    private func opt(_ name: String, _ on: Bool, _ text: String, push: Bool = false, _ f: @escaping (Bool) -> Void) -> some View {
+        Toggle(isOn: Binding(get: { on }, set: { v in f(v); tick += 1; if push { Task { await engine.publishBridgeConfigIfNeeded(force: true) } } })) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(.caption.bold()).foregroundColor(on ? .green : .white)
+                Text(text).font(.caption2).foregroundColor(Theme.muted)
+            }
+        }.tint(.green)
+    }
+    private var tradeCard: some View {
+        let on = AgainstTrade.on, mirror = AgainstTrade.mirror
+        return card {
+            Toggle(isOn: Binding(get: { AgainstTrade.on }, set: { v in
+                AgainstTrade.on = v; if v { AnalyzeTrade.on = false }
+                tick += 1; Task { await engine.publishBridgeConfigIfNeeded(force: true) } })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("AGAINST TRADE \(on ? "ON" : "OFF")").font(.caption.bold()).foregroundColor(on ? .green : .white)
+                    Text("ON = every new Analyze signal is sent to MT5 the other way: Analyze BUY = SELL here, Analyze SELL = BUY here. While it is ON only these opposite orders trade: Analyze Trade switches OFF, and the Signals tab, Pro tab, Auto Pick, News and the EA's own methods send nothing.")
+                        .font(.caption2).foregroundColor(Theme.muted)
+                }
+            }.tint(.green)
+            Picker("SL and TP", selection: Binding(get: { AgainstTrade.mirror ? 1 : 0 }, set: { AgainstTrade.mirror = $0 == 1; tick += 1 })) {
+                Text("Fully opposite").tag(0)
+                Text("Same distances").tag(1)
+            }.pickerStyle(.segmented)
+            Text(mirror ? "SL and TP keep Analyze's distances, on the other side. For new signals."
+                        : "SL = Analyze's TP, TP = Analyze's SL. For new signals.")
+                .font(.caption2).foregroundColor(Theme.muted)
+            Text(mirror ? "17-month test, all methods, spread included: 34% won, profit factor 0.88 older and 0.90 newest months. It lost money."
+                        : "17-month test, all methods, spread included: 64% won, profit factor 0.83 older and 0.86 newest months. It lost money.")
+                .font(.caption2.bold()).foregroundColor(.orange)
+            opt("Break-even at +\(String(format: "%.1f", engine.beAllR))R", engine.beAllOn, "The EA moves the SL to entry + $0.30 once the trade is that far in profit. Same switch as on the Analyze tab. With Fully opposite the TP is usually nearer than 1R, so it rarely acts.", push: true) { engine.beAllOn = $0 }
+            if engine.beAllOn {
+                HStack {
+                    Text("Move to break-even at").font(.caption2).foregroundColor(.white)
+                    Spacer()
+                    Text(String(format: "+%.1fR", engine.beAllR)).font(.caption.bold().monospacedDigit()).foregroundColor(.yellow)
+                    Stepper("", onIncrement: { engine.beAllR = min(3, engine.beAllR + 0.5); tick += 1; Task { await engine.publishBridgeConfigIfNeeded(force: true) } },
+                            onDecrement: { engine.beAllR = max(0.5, engine.beAllR - 0.5); tick += 1; Task { await engine.publishBridgeConfigIfNeeded(force: true) } })
+                        .labelsHidden().fixedSize()
+                }
+            }
+            opt("Near-TP profit lock", engine.nearLockOn, "At 90% of the way to TP the EA moves the SL to +50% of the target. Same switch as on the Analyze tab. Not counted in the results below.", push: true) { engine.nearLockOn = $0 }
+            opt("Wide SL / TP \(AnalyzeTrade.wide ? "ON" : "OFF")", AnalyzeTrade.wide, "Same switch as on the Analyze tab: the opposite is taken from Analyze's wide levels.") { AnalyzeTrade.wide = $0 }
+            opt("4H trend guard \(AgainstTrade.guard4H ? "ON" : "OFF")", AgainstTrade.guard4H, "This tab's own switch. OFF = the opposite of every signal. ON = opposite orders on 5M to 1H only with the 4H trend.") { AgainstTrade.guard4H = $0 }
+            if on && !engine.isAutoTradeEnabled { Text("Auto Trade is OFF: nothing is sent until you start it on the Connect tab.").font(.caption2.bold()).foregroundColor(.orange) }
+            if on && engine.mt5AccountType != "DEMO" { Text("Account type is \(engine.mt5AccountType): these orders use real money.").font(.caption2.bold()).foregroundColor(.red) }
+            Text("Lot \(String(format: "%.2f", engine.mt5LotSize)) from the Connect tab. Every Analyze signal counts, also those Analyze Trade itself would hold back. The EA still keeps its max positions per direction and max spread.")
+                .font(.caption2).foregroundColor(Theme.muted)
+        }
+    }
+
+    private var chartCard: some View {
+        let rows = AgainstLog.shared.rows.filter { $0.tf == tf && $0.state == "OPEN" }.prefix(6)
+        let boxes: [AnalyzeLWBox] = rows.map { r in
+            AnalyzeLWBox(id: r.id, title: r.title, side: r.side, entry: r.entry, sl: r.sl, tp: r.tp, start: Int(r.at) - r.tf * 60, ghost: false,
+                         color: r.side > 0 ? "#26a69a" : "#ef5350", label: r.title + (r.side > 0 ? " BUY" : " SELL"))
+        }
+        return card {
+            Picker("Timeframe", selection: $tf) { ForEach(AnalyzeTrade.tfs, id: \.self) { Text(AnalyzeTF.label($0)).tag($0) } }.pickerStyle(.segmented)
+            Text(boxes.isEmpty ? "No open opposite signal on \(AnalyzeTF.label(tf))" : "\(boxes.count) newest opposite signals on \(AnalyzeTF.label(tf))").font(.caption.bold()).foregroundColor(.yellow)
+            AnalyzeLWChartView(tf: tf, bars: AgainstLog.shared.bars[tf] ?? [], livePrice: engine.analyzeLivePrice, boxes: boxes, focusId: focus, editing: false, editSL: nil, editTP: nil,
+                               visibleBars: 90, emptyText: "Waiting for MT5 candles", prevClose: 0, title: "AGAINST · XAUUSD", onFocus: { focus = $0 }, onEdit: { _, _ in })
+                .frame(height: 420)
+        }
+    }
+
+    private struct Sum { var tp = 0, sl = 0, net = 0.0; var win: String { tp + sl > 0 ? "\(Int((100.0 * Double(tp) / Double(tp + sl)).rounded()))%" : "–" } }
+    private func sum(_ f: (AgainstRow) -> Bool) -> Sum {
+        AgainstLog.shared.rows.reduce(into: Sum()) { s, r in
+            guard f(r) else { return }
+            if r.state == "TP" { s.tp += 1; s.net += r.pnl } else if r.state == "SL" { s.sl += 1; s.net += r.pnl } else if r.state == "EXP" { s.net += r.pnl }
+        }
+    }
+    private func sumLine(_ name: String, _ s: Sum) -> some View {
+        HStack {
+            Text(name).font(.caption.bold()).foregroundColor(.white).frame(width: 70, alignment: .leading)
+            Text("\(s.tp) TP").font(.caption.monospacedDigit()).foregroundColor(.green)
+            Text("\(s.sl) SL").font(.caption.monospacedDigit()).foregroundColor(.red)
+            Text(s.win).font(.caption.bold().monospacedDigit()).foregroundColor(.white)
+            Spacer()
+            Text(AgainstTrade.money(s.net)).font(.caption.bold().monospacedDigit()).foregroundColor(s.net < 0 ? .red : .green)
+        }
+    }
+    private var resultsCard: some View {
+        let today = AnalyzeResultLog.dayId(Date().timeIntervalSince1970)
+        return card {
+            Text("RESULTS OF THE OPPOSITE SIGNALS").font(.caption.bold()).foregroundColor(.white)
+            sumLine("Today", sum { AnalyzeResultLog.dayId($0.endedAt) == today })
+            sumLine("21 days", sum { _ in true })
+            ForEach(AnalyzeTrade.tfs, id: \.self) { t in sumLine(AnalyzeTF.label(t), sum { $0.tf == t }) }
+            Text("Counts every opposite signal since this tab was added, also with Against Trade OFF. $ = gold price move after $0.40 spread, not your account money. Signals are missed while this window is closed.")
+                .font(.caption2).foregroundColor(Theme.muted)
+        }
+    }
+
+    private func row(_ r: AgainstRow, live: Double) -> some View {
+        let up = r.side > 0, m = r.state == "OPEN" && live > 0 ? Double(r.side) * (live - r.entry) : r.pnl
+        return HStack(alignment: .top, spacing: 8) {
+            Text(r.open ? (r.state == "WAIT" ? "WAIT" : "OPEN") : r.state).font(.caption2.bold()).foregroundColor(.black).padding(.horizontal, 6).padding(.vertical, 3)
+                .fixedSize().background(RoundedRectangle(cornerRadius: 6).fill(r.state == "TP" ? Color.green : (r.state == "SL" ? Color.red : Color.yellow)))
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(r.title) \(AnalyzeTF.label(r.tf)) · \(up ? "BUY" : "SELL")").font(.caption.bold()).foregroundColor(up ? .green : .red)
+                Text(String(format: "Analyze: %@ · here: entry %.2f · SL %.2f · TP %.2f", up ? "SELL" : "BUY", r.entry, r.sl, r.tp)).font(.caption2.monospacedDigit()).foregroundColor(.white)
+                Text(FastFmt.dubai(r.open ? r.at : r.endedAt, "dd MMM HH:mm") + (r.order.isEmpty ? "" : " · " + r.order)).font(.caption2).foregroundColor(Theme.muted)
+            }
+            Spacer()
+            if r.state != "WAIT" && r.state != "CANCEL" { Text(AgainstTrade.money(m)).font(.caption.bold().monospacedDigit()).fixedSize().foregroundColor(m < 0 ? .red : .green) }
+        }
+    }
+    private var openCard: some View {
+        let o = AgainstLog.shared.rows.filter { $0.open }, live = engine.analyzeLivePrice
+        return card {
+            Text("OPEN NOW · \(o.count)").font(.caption.bold()).foregroundColor(.white)
+            if o.isEmpty { Text("The next Analyze signal shows here, turned around.").font(.caption2).foregroundColor(Theme.muted) }
+            ForEach(Array(o.prefix(25))) { r in row(r, live: live) }
+            if o.count > 25 { Text("and \(o.count - 25) older").font(.caption2).foregroundColor(Theme.muted) }
+        }
+    }
+    /// Trading days that have closed opposite signals, newest first (a day opens and closes with the gold market, as on the Analyze tab).
+    private var days: [Int] {
+        var a = Set(AgainstLog.shared.rows.filter { ["TP", "SL", "EXP"].contains($0.state) }.map { AnalyzeResultLog.dayId($0.endedAt) })
+        a.insert(AnalyzeResultLog.dayId(Date().timeIntervalSince1970)); return a.sorted(by: >)
+    }
+    private var daysCard: some View {
+        let ds = days, d = min(dayIdx, ds.count - 1), id = ds[d]
+        return card {
+            Text("DAY BY DAY").font(.caption.bold()).foregroundColor(.white)
+            ForEach(Array(ds.enumerated()), id: \.element) { i, x in
+                let s = sum { AnalyzeResultLog.dayId($0.endedAt) == x }
+                Button { dayIdx = i } label: {
+                    HStack {
+                        Text((i == 0 ? "Today · " : "") + AnalyzeResultLog.dayLabel(x)).font(.caption.bold()).foregroundColor(x == id ? .yellow : .white)
+                        Spacer()
+                        Text("\(s.tp) TP").font(.caption.monospacedDigit()).foregroundColor(.green)
+                        Text("\(s.sl) SL").font(.caption.monospacedDigit()).foregroundColor(.red)
+                        Text(s.win).font(.caption.bold().monospacedDigit()).foregroundColor(.white)
+                        Text(AgainstTrade.money(s.net)).font(.caption.bold().monospacedDigit()).foregroundColor(s.net < 0 ? .red : .green).fixedSize()
+                    }.padding(.vertical, 3)
+                }.buttonStyle(.plain)
+            }
+            Text("Tap a day to see its signals. 21 days are kept.").font(.caption2).foregroundColor(Theme.muted)
+        }
+    }
+    private var closedCard: some View {
+        let ds = days, d = min(dayIdx, ds.count - 1), id = ds[d]
+        let c = AgainstLog.shared.rows.filter { !$0.open && $0.state != "CANCEL" && AnalyzeResultLog.dayId($0.endedAt) == id && (resTF == 0 || $0.tf == resTF) }.sorted { $0.endedAt > $1.endedAt }
+        let s = sum { AnalyzeResultLog.dayId($0.endedAt) == id && (resTF == 0 || $0.tf == resTF) }, exp = c.filter { $0.state == "EXP" }.count
+        let list = c.filter { kind == 0 || $0.state == (kind == 1 ? "TP" : "SL") }
+        return card {
+            HStack {
+                Button { dayIdx = min(d + 1, ds.count - 1); more = false } label: { Image(systemName: "chevron.left.circle.fill").font(.title3) }.buttonStyle(.plain).foregroundColor(d + 1 < ds.count ? .yellow : Theme.muted)
+                Spacer()
+                VStack(spacing: 1) {
+                    Text((d == 0 ? "Today · " : "") + AnalyzeResultLog.dayLabel(id)).font(.subheadline.bold()).foregroundColor(.white)
+                    Text(AnalyzeResultLog.dayHours(id)).font(.caption2).foregroundColor(Theme.muted)
+                }
+                Spacer()
+                Button { dayIdx = max(d - 1, 0); more = false } label: { Image(systemName: "chevron.right.circle.fill").font(.title3) }.buttonStyle(.plain).foregroundColor(d > 0 ? .yellow : Theme.muted)
+            }
+            HStack {
+                Text("\(s.tp) TP").font(.caption.bold()).foregroundColor(.green)
+                Text("\(s.sl) SL").font(.caption.bold()).foregroundColor(.red)
+                if exp > 0 { Text("\(exp) expired").font(.caption).foregroundColor(Theme.muted) }
+                Text("\(s.win) win").font(.caption.bold()).foregroundColor(.white)
+                Spacer()
+                Text("Net " + AgainstTrade.money(s.net)).font(.caption.bold().monospacedDigit()).foregroundColor(s.net < 0 ? .red : .green)
+            }
+            Picker("Timeframe", selection: $resTF) { Text("All").tag(0); ForEach(AnalyzeTrade.tfs, id: \.self) { Text(AnalyzeTF.label($0)).tag($0) } }.pickerStyle(.segmented)
+            Picker("Result", selection: $kind) { Text("All").tag(0); Text("TP only").tag(1); Text("SL only").tag(2) }.pickerStyle(.segmented)
+            if list.isEmpty { Text("Nothing closed here yet.").font(.caption2).foregroundColor(Theme.muted) }
+            ForEach(Array(list.prefix(more ? 400 : 40))) { r in row(r, live: 0) }
+            if list.count > 40 && !more { Button { more = true } label: { Text("Show all \(list.count)").font(.caption.bold()) }.buttonStyle(.plain).foregroundColor(.yellow) }
+        }
+    }
+    private var methodsCard: some View {
+        let ms = AnalyzeTrade.methods, all = ms.flatMap { m in AnalyzeTrade.tfs.filter { m.runs(on: $0) }.map { (m, $0) } }
+        let n = all.filter { AgainstTrade.allowed($0.0, $0.1) }.count
+        return card {
+            Text("METHODS THAT MAY TRADE · \(n) of \(all.count) ON").font(.caption.bold()).foregroundColor(.white)
+            Text("Tap a timeframe to switch all its methods, or one method below.").font(.caption2).foregroundColor(Theme.muted)
+            HStack(spacing: 6) {
+                ForEach(AnalyzeTrade.tfs, id: \.self) { t in
+                    let list = all.filter { $0.1 == t }, on = list.contains { AgainstTrade.allowed($0.0, t) }
+                    Button { for x in list { AgainstTrade.setAllowed(x.0, t, !on) }; tick += 1 } label: {
+                        Text("\(AnalyzeTF.label(t)) \(on ? "ON" : "OFF")").font(.caption2.bold()).frame(maxWidth: .infinity).padding(.vertical, 6)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(on ? Color.green.opacity(0.35) : Color.white.opacity(0.06)))
+                    }.buttonStyle(.plain)
+                }
+            }
+            Button { showMethods.toggle() } label: { Text(showMethods ? "Hide methods" : "Show every method").font(.caption2.bold()) }.buttonStyle(.plain).foregroundColor(.yellow)
+            if showMethods {
+                ForEach(ms) { st in
+                    let run = AnalyzeTrade.tfs.filter { st.runs(on: $0) }
+                    if !run.isEmpty {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(st.title).font(.caption2.bold()).foregroundColor(.white)
+                            HStack(spacing: 6) {
+                                ForEach(run, id: \.self) { t in
+                                    let on = AgainstTrade.allowed(st, t), s = sum { $0.method == st.rawValue && $0.tf == t }
+                                    Button { AgainstTrade.setAllowed(st, t, !on); tick += 1 } label: {
+                                        VStack(spacing: 1) {
+                                            Text("\(AnalyzeTF.label(t)) \(on ? "ON" : "OFF")").font(.caption2.bold())
+                                            Text("\(s.tp)TP/\(s.sl)SL").font(.system(size: 9).monospacedDigit())
+                                        }.frame(maxWidth: .infinity).padding(.vertical, 4)
+                                            .background(RoundedRectangle(cornerRadius: 8).fill(on ? Color.green.opacity(0.35) : Color.white.opacity(0.06)))
+                                    }.buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -56,7 +56,7 @@ with sync_playwright() as pw:
     pg.wait_for_timeout(9000)
     def tab(n): pg.click(f'.tabs button[title={n}]'); pg.wait_for_timeout(1500)
     size = {}
-    for n in ['Market', 'Signals', 'Connect', 'Pro', 'Backtest', 'News', 'Chart', 'Analyze']:
+    for n in ['Market', 'Signals', 'Connect', 'Pro', 'Backtest', 'News', 'Chart', 'Against', 'Analyze']:
         tab(n); size[n] = len(pg.inner_text('#app'))
         if n == 'Analyze': pg.wait_for_function("/Source: MT5 GOLD/.test(document.querySelector('#app').innerText)", timeout=150000); pg.wait_for_timeout(4000)
         pg.screenshot(path=str(OUT / f'{n}.png'), full_page=n not in ('Chart',))
@@ -89,6 +89,20 @@ with sync_playwright() as pw:
     c = cfgs[-1] if cfgs else {}
     check(bool(c) and hmac.new(SECRET.encode(), f"AI_CONFIG|{1 if c['enabled'] else 0}|{c['minConf']}|{c['layers']}|{c['entryType']}|{c['ts']}".encode(), hashlib.sha256).hexdigest() == c.get('sig'), 'EA settings message signed')
     pg.screenshot(path=str(OUT / 'Trade.png'), full_page=True)
+    # Windows-only Against tab: ON turns Analyze Trade OFF, and the other way round
+    tab('Against'); txt = pg.inner_text('#app'); check('AGAINST TRADE OFF' in txt and 'Fully opposite' in txt, 'Against tab starts OFF')
+    sw = pg.locator('.sw').first; n1 = len(posts); pg.evaluate(main + "({op:'set',k:'nw_on',v:{b:true}})"); sw.click(); pg.wait_for_timeout(1500)
+    check(D('ag_on') == {'b': True} and D('at_on') == {'b': False} and 'AGAINST TRADE ON' in pg.inner_text('#app'), 'Against ON switches Analyze Trade OFF')
+    pg.wait_for_timeout(9000); q = [p for p in posts[n1:] if p.get('action') == 'AI_CONFIG']; q = q[-1] if q else {}
+    print('  EA told:', len(posts) - n1, {k: q.get(k) for k in ('nwOn', 'lbOn', 'scOn', 'afOn', 'goldStrategy', 'aiAlertsOnly')} if q else None)
+    check(bool(q) and not any(q.get(k) for k in ('nwOn', 'lbOn', 'scOn', 'afOn', 'goldStrategy')) and q.get('aiAlertsOnly'), 'Against ON: the EA is told to stop its own methods')
+    pg.screenshot(path=str(OUT / 'AgainstOn.png'), full_page=True)
+    pg.evaluate(main + "({op:'set',k:'ag_on',v:{b:false}})"); pg.wait_for_timeout(800)
+    row = lambda i, st, pnl, ago, tf: dict(id=f'x|{tf}|{i}|1', method='engulfing', title='Engulfing Candle', tf=tf, tag='9', side=-1, entry=3700.0, sl=3710.0, tp=3695.0, at=time.time() - ago - 900, state=st, runaway=0, startAt=0, endedAt=time.time() - ago, pnl=pnl, order='SENT', mirror=False)
+    seed = [row(1, 'TP', 4.6, 0, 5), row(2, 'SL', -10.4, 0, 15), row(3, 'TP', 4.6, 86400, 5), row(4, 'TP', 4.6, 86400, 30), row(5, 'SL', -10.4, 2 * 86400, 60)]
+    pg.evaluate("v => { const m={op:'set',k:'against_log_v1',v:{u:v}}; store.defaults.against_log_v1={u:v}; main.postMessage(m); }", json.dumps(seed)); pg.wait_for_timeout(2500); pg.reload(); pg.wait_for_selector('.tabs', timeout=60000); pg.wait_for_timeout(6000)
+    tab('Against'); txt = pg.inner_text('#app').replace('\n', ' '); check('DAY BY DAY' in txt and txt.count(' TP ') > 5 and '100%' in txt, 'day by day results')
+    pg.locator('button', has_text='100%').first.click(); pg.wait_for_timeout(1200); t2 = pg.inner_text('#app').replace('\n', ' '); check('Net +$9.20' in t2, 'a tapped day shows its own signals and net'); pg.screenshot(path=str(OUT / 'AgainstDays.png'), full_page=True)
     print('page errors', errors); check(not errors, 'no page errors')
     ctx.close()
 print('ALL OK' if not bad else f'{bad} FAILED'); sys.exit(bad)
