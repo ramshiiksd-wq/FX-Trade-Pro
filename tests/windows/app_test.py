@@ -84,20 +84,27 @@ with sync_playwright() as pw:
     pg.click('#mode'); check('TRADE' in pg.inner_text('#mode'), 'TRADE after the question')
     n0 = len(posts); main = "main.postMessage"
     pg.evaluate(main + "({op:'set',k:'mt5_auto_trade_active',v:{b:true}})"); tab('Analyze')
-    pg.wait_for_timeout(8000)
+    for _ in range(40):
+        if any(p.get('action') == 'AI_CONFIG' for p in posts[n0:]): break
+        pg.wait_for_timeout(1000)
+    print('  sent on TRADE:', [(p.get('action'), p.get('mask')) for p in posts[n0:]])
     cfgs = [p for p in posts[n0:] if p.get('action') == 'AI_CONFIG']
     c = cfgs[-1] if cfgs else {}
     check(bool(c) and hmac.new(SECRET.encode(), f"AI_CONFIG|{1 if c['enabled'] else 0}|{c['minConf']}|{c['layers']}|{c['entryType']}|{c['ts']}".encode(), hashlib.sha256).hexdigest() == c.get('sig'), 'EA settings message signed')
     pg.screenshot(path=str(OUT / 'Trade.png'), full_page=True)
     # Windows-only Against tab: ON turns Analyze Trade OFF, and the other way round
-    tab('Against'); txt = pg.inner_text('#app'); check('AGAINST TRADE OFF' in txt and 'Fully opposite' in txt, 'Against tab starts OFF')
+    tab('Against'); txt = pg.inner_text('#app'); check('AGAINST TRADE (OPPOSITE) OFF' in txt and 'AFTER FAILURE OFF' in txt and 'Fully opposite' in txt, 'Against tab starts OFF')
     sw = pg.locator('.sw').first; n1 = len(posts); pg.evaluate(main + "({op:'set',k:'nw_on',v:{b:true}})"); sw.click(); pg.wait_for_timeout(1500)
-    check(D('ag_on') == {'b': True} and D('at_on') == {'b': False} and 'AGAINST TRADE ON' in pg.inner_text('#app'), 'Against ON switches Analyze Trade OFF')
+    check(D('ag_on') == {'b': True} and D('at_on') == {'b': False} and 'AGAINST TRADE (OPPOSITE) ON' in pg.inner_text('#app'), 'Against ON switches Analyze Trade OFF')
     pg.wait_for_timeout(9000); q = [p for p in posts[n1:] if p.get('action') == 'AI_CONFIG']; q = q[-1] if q else {}
     print('  EA told:', len(posts) - n1, {k: q.get(k) for k in ('nwOn', 'lbOn', 'scOn', 'afOn', 'goldStrategy', 'aiAlertsOnly')} if q else None)
     check(bool(q) and not any(q.get(k) for k in ('nwOn', 'lbOn', 'scOn', 'afOn', 'goldStrategy')) and q.get('aiAlertsOnly'), 'Against ON: the EA is told to stop its own methods')
     pg.screenshot(path=str(OUT / 'AgainstOn.png'), full_page=True)
-    pg.evaluate(main + "({op:'set',k:'ag_on',v:{b:false}})"); pg.wait_for_timeout(800)
+    n2 = len(posts); pg.locator('.sw').first.click(); pg.wait_for_timeout(9000); q = [p for p in posts[n2:] if p.get('action') == 'AI_CONFIG']; check(bool(q) and not q[-1].get('aiAlertsOnly'), 'Against OFF reaches the EA at once')
+    pg.evaluate(main + "({op:'set',k:'at_on',v:{b:true}})"); pg.wait_for_timeout(1500); n1 = len(posts)
+    pg.locator('.h', has_text='AFTER FAILURE OFF').locator('.sw').last.click(); pg.wait_for_timeout(9000); q = [p for p in posts[n1:] if p.get('action') == 'AI_CONFIG']; q = q[-1] if q else {}
+    check(D('ag_fail_on') == {'b': True} and D('at_on') == {'b': False} and D('ag_on') == {'b': False}, 'After failure has its own switch and turns Analyze Trade OFF'); print('  EA told:', [(p.get('action'), p.get('mask')) for p in posts[n1:]]); check(bool(q) and not q.get('nwOn') and q.get('aiAlertsOnly'), 'After failure ON: the EA stops its own methods')
+    txt = pg.inner_text('#app'); check('AFTER FAILURE: METHODS THAT MAY TRADE' in txt and 'WAITING FOR A FAILURE' in txt, 'After failure view'); pg.screenshot(path=str(OUT / 'Fail.png'), full_page=True); pg.locator('button', has_text='Opposite').last.click()
     row = lambda i, st, pnl, ago, tf: dict(id=f'x|{tf}|{i}|1', method='engulfing', title='Engulfing Candle', tf=tf, tag='9', side=-1, entry=3700.0, sl=3710.0, tp=3695.0, at=time.time() - ago - 900, state=st, runaway=0, startAt=0, endedAt=time.time() - ago, pnl=pnl, order='SENT', mirror=False)
     seed = [row(1, 'TP', 4.6, 0, 5), row(2, 'SL', -10.4, 0, 15), row(3, 'TP', 4.6, 86400, 5), row(4, 'TP', 4.6, 86400, 30), row(5, 'SL', -10.4, 2 * 86400, 60)]
     pg.evaluate("v => { const m={op:'set',k:'against_log_v1',v:{u:v}}; store.defaults.against_log_v1={u:v}; main.postMessage(m); }", json.dumps(seed)); pg.wait_for_timeout(2500); pg.reload(); pg.wait_for_selector('.tabs', timeout=60000); pg.wait_for_timeout(6000)
