@@ -8,7 +8,33 @@ enum AgainstTrade {
     static var on: Bool { get { d.bool(forKey: "ag_on") } set { d.set(newValue, forKey: "ag_on") } }
     /// "After failure": wait until the Analyze trade hits its SL, then trade the other way with the method's own stop distance. Own switch, OFF at first.
     static var fail: Bool { get { d.bool(forKey: "ag_fail_on") } set { d.set(newValue, forKey: "ag_fail_on") } }
-    static var anyOn: Bool { on || fail }
+    static var anyOn: Bool { on || fail || now }
+    /// "Same time": at the moment of the Analyze signal the trade against the method, with its own SL and TP (see `ownLevels`). Own switch, OFF at first.
+    static var now: Bool { get { d.bool(forKey: "ag_now_on") } set { d.set(newValue, forKey: "ag_now_on") } }
+    static var nowRR: Double { get { let v = d.double(forKey: "ag_now_rr"); return v > 0 ? v : 2 } set { d.set(newValue, forKey: "ag_now_rr") } }
+    static var nowTrend: Bool { get { !d.bool(forKey: "ag_now_trend_off") } set { d.set(!newValue, forKey: "ag_now_trend_off") } }
+    static func nowKey(_ st: AnalyzeStrategy, _ tf: Int) -> String { "ag_now_\(st.rawValue)_\(tf)" }
+    static func nowAllowed(_ st: AnalyzeStrategy, _ tf: Int) -> Bool { d.object(forKey: nowKey(st, tf)) == nil ? tf >= 60 : d.bool(forKey: nowKey(st, tf)) }
+
+    /// SL distance of a trade against the method: just behind the highest high (for a SELL) / lowest low (for a BUY) of the last 10 closed candles (+ 0.1 ATR),
+    /// but always near the method's own SL size: 0.75 to 1.5 times it, at least $1. nil = the candles of this timeframe are not there yet.
+    static func ownRisk(_ bars: [GoldCandle], tf: Int, side: Int, entry: Double, base: Double, at: Double) -> Double? {
+        let len = Double(tf * 60), c = bars.filter { $0.time.timeIntervalSince1970 + len <= at + 1 }
+        guard c.count >= 60, let last = c.last, last.time.timeIntervalSince1970 + 2 * len > at else { return nil }
+        var atr = c[0].high - c[0].low, pc = c[0].close
+        for b in c.dropFirst() { atr += (max(b.high, pc) - min(b.low, pc) - atr) / 14; pc = b.close }
+        let w = c.suffix(10), far = side < 0 ? w.map(\.high).max()! - entry : entry - w.map(\.low).min()!
+        return max(min(max(far + 0.1 * atr, 0.75 * base), 1.5 * base), 1)
+    }
+    /// One line per method: what "against" means for it.
+    static func idea(_ st: AnalyzeStrategy) -> String {
+        switch st {
+        case .breakout, .simpleBreakout, .donchian96, .flagBreakout, .triangleBO, .londonORB, .nyORB, .insideBar, .goldRBreakout: return "Against: the breakout is false, price comes back into the range"
+        case .momThrust, .momentum, .volumeSpike, .trendMove, .aiWatcher: return "Against: the fast move is finished, price turns back"
+        case .srBounce, .stretch, .rsiFade, .asiaSweep, .orderBlock, .engulfing, .goldRSniper, .amdFvg: return "Against: no turn here, the level breaks and price goes on"
+        default: return "Against: the pullback is not a pause, the trend turns"
+        }
+    }
     static var failRR: Double { get { let v = d.double(forKey: "ag_fail_rr"); return v > 0 ? v : 2 } set { d.set(newValue, forKey: "ag_fail_rr") } }
     /// After failure only with the 4H trend: ON at first (without it the test lost money).
     static var failTrend: Bool { get { !d.bool(forKey: "ag_fail_trend_off") } set { d.set(!newValue, forKey: "ag_fail_trend_off") } }
@@ -41,19 +67,24 @@ struct AgainstRow: Codable, Identifiable {
     var mirror: Bool = false
     // After failure (optional, so rows saved by the first version still load). state WATCH = the Analyze trade is still running
     var fail: Bool? = nil, oSL: Double? = nil, oTP: Double? = nil, risk: Double? = nil, unfilled: Bool? = nil
+    var now: Bool? = nil          // same-time row
+    var kind: Int { fail == true ? 1 : (now == true ? 2 : 0) }
     var isFail: Bool { fail == true }
     var open: Bool { state == "OPEN" || state == "WAIT" || state == "WATCH" }
 }
 
 @MainActor final class AgainstLog {
     static let shared = AgainstLog()
-    static let key = "against_log_v1", keepDays = 21.0, keep = 2500, maxAge = 10 * 86400.0
+    static let key = "against_log_v1", keepDays = 21.0, keep = 4000, maxAge = 10 * 86400.0
     private(set) var rows: [AgainstRow] = []
     private(set) var bars: [Int: [GoldCandle]] = [:]
     init() { if let x = UserDefaults.standard.data(forKey: Self.key), let a = try? JSONDecoder().decode([AgainstRow].self, from: x) { rows = a } }
     func save() {
         let cut = Date().timeIntervalSince1970 - Self.keepDays * 86400
-        rows = Array(rows.filter { $0.open || $0.endedAt >= cut }.sorted { $0.at > $1.at }.prefix(Self.keep))
+        // rows that never became a trade are only needed for a short time; open rows are always kept
+        let quiet = Date().timeIntervalSince1970 - 2 * 86400, open = rows.filter { $0.open }
+        let done = rows.filter { !$0.open && $0.endedAt >= ($0.state == "CANCEL" ? quiet : cut) }.sorted { $0.at > $1.at }.prefix(max(0, Self.keep - open.count))
+        rows = (open + done).sorted { $0.at > $1.at }
         if let x = try? JSONEncoder().encode(rows) { UserDefaults.standard.set(x, forKey: Self.key) }
     }
     func has(_ id: String) -> Bool { rows.contains { $0.id == id } }
@@ -147,6 +178,19 @@ extension RealtimeGoldEngine {
             if s.st == .fvgCE { r.unfilled = true; r.runaway = min(max((r.risk ?? risk) * 2, 2), 50) }
             log.add(r); FXHost.dirty = true; anyNew = true
         }
+        for s in AnalyzeTrade.signals(results: results, now: now, all: true) where !log.has("N|" + s.id) {
+            // needs this timeframe's candles and the 4H trend of that moment; not there yet = tried again at the next scan
+            guard let risk = AgainstTrade.ownRisk(log.bars[s.tf] ?? [], tf: s.tf, side: -s.side, entry: s.entry, base: abs(s.entry - s.sl) / (s.wide ? WideSL.slFactor : 1), at: s.confirmedAt) else { continue }
+            let h4 = TrendGuard.bias(log.bars[240] ?? [], now: s.confirmedAt).side
+            if AgainstTrade.nowTrend && h4 == 0 { continue }
+            let up = Double(-s.side)
+            var r = AgainstRow(id: "N|" + s.id, method: s.st.rawValue, title: s.st.title, tf: s.tf, tag: s.st.analyzeTag ?? s.st.btMethod.tag, side: -s.side, entry: s.entry,
+                               sl: ((s.entry - up * risk) * 100).rounded() / 100, tp: ((s.entry + up * risk * AgainstTrade.nowRR) * 100).rounded() / 100, at: s.confirmedAt, state: "OPEN")
+            r.now = true; r.risk = risk; r.startAt = (s.confirmedAt / 300).rounded(.down) * 300
+            if AgainstTrade.nowTrend && h4 != -s.side { r.state = "CANCEL"; r.endedAt = now; r.order = "the 4H trend is not on this side" }
+            else if s.st == .fvgCE { r.state = "WAIT"; r.runaway = min(max(abs(s.entry - s.sl) / (s.wide ? WideSL.slFactor : 1) * 2, 2), 50) }
+            log.add(r); new.append(r)
+        }
         let failed = log.takeFailed()
         if anyNew || !failed.isEmpty { log.save() }
         for r in failed { await againstOrder(r) }
@@ -177,33 +221,35 @@ extension RealtimeGoldEngine {
 
     @MainActor private func againstOrder(_ r: AgainstRow) async {
         let log = AgainstLog.shared
-        guard r.isFail ? AgainstTrade.fail : AgainstTrade.on else { log.set(r.id) { $0.order = r.isFail ? "After failure OFF" : "Against Trade OFF" }; return }
+        let name = ["Against Trade", "After failure", "Same time"][r.kind]
+        guard [AgainstTrade.on, AgainstTrade.fail, AgainstTrade.now][r.kind] else { log.set(r.id) { $0.order = name + " OFF" }; return }
         if r.isFail && Date().timeIntervalSince1970 - r.at > 330 { log.set(r.id) { $0.order = "NOT sent: it failed while the app was closed" }; return }
-        guard let st = AnalyzeStrategy(rawValue: r.method), r.isFail ? AgainstTrade.failAllowed(st, r.tf) : AgainstTrade.allowed(st, r.tf) else { log.set(r.id) { $0.order = "method OFF" }; return }
+        guard let st = AnalyzeStrategy(rawValue: r.method), r.kind == 1 ? AgainstTrade.failAllowed(st, r.tf) : (r.kind == 2 ? AgainstTrade.nowAllowed(st, r.tf) : AgainstTrade.allowed(st, r.tf)) else { log.set(r.id) { $0.order = "method OFF" }; return }
         let live = analyzeLivePrice, px = live > 0 ? live : r.entry, s = Double(r.side), side = r.side > 0 ? "BUY" : "SELL", tf = AnalyzeTF.label(r.tf)
         var why = "", ok = false
         if s * (px - r.sl) <= 0 || s * (r.tp - px) <= 0 { why = "price \(String(format: "%.2f", px)) already past SL / TP" }
-        else if !r.isFail, AgainstTrade.guard4H, r.tf < 240, TrendGuard.shared.current(now: Date().timeIntervalSince1970) == -r.side { why = "against the 4H trend, 4H trend guard ON" }
+        else if r.kind == 0, AgainstTrade.guard4H, r.tf < 240, TrendGuard.shared.current(now: Date().timeIntervalSince1970) == -r.side { why = "against the 4H trend, 4H trend guard ON" }
         else {
             ok = await executeMT5Trade(direction: side, entry: px, sl: r.sl, tp: r.tp, timeframe: tf, strategyTag: r.tag, extras: ["against": 1], direct: true)
             if !ok { why = lastOrderAttempt }
         }
         log.set(r.id) { $0.order = ok ? "SENT" : "NOT sent: " + why }
         log.save()
-        SignalJournal.shared.record(source: "Against", method: (r.isFail ? "After failure · " : "Against · ") + r.title, tf: tf, side: side, entry: px, sl: r.sl, tp: r.tp, status: ok ? "SENT" : "BLOCKED", reason: ok ? r.isFail ? "after-failure order sent to MT5" : "opposite order sent to MT5" : why)
+        SignalJournal.shared.record(source: "Against", method: ["Against · ", "After failure · ", "Same time · "][r.kind] + r.title, tf: tf, side: side, entry: px, sl: r.sl, tp: r.tp, status: ok ? "SENT" : "BLOCKED", reason: ok ? ["opposite", "after-failure", "same-time against"][r.kind] + " order sent to MT5" : why)
     }
 }
 
 struct AgainstTab: View {
     @ObservedObject var engine: RealtimeGoldEngine
     @State private var tick = 0
-    @State private var view = 0          // 0 = opposite, 1 = after failure (chart, methods, results, days)
+    @State private var view = 0          // 0 = opposite, 1 = after failure, 2 = same time (chart, methods, results, days)
     @State private var tf = 15
     @State private var focus: String? = nil
     @State private var showMethods = true
     @State private var resTF = 0
     @State private var dayIdx = 0
     @State private var kind = 0
+    @State private var mine = 1          // 1 = only trades sent to MT5, 0 = every signal
     @State private var more = false
 
     var body: some View {
@@ -212,11 +258,13 @@ struct AgainstTab: View {
                 VStack(alignment: .leading, spacing: 14) {
                     tradeCard
                     failCard
+                    nowCard
                     viewCard
                     chartCard
                     methodsCard
                     resultsCard
                     daysCard
+                    setupCard
                     closedCard
                     openCard
                 }
@@ -304,13 +352,43 @@ struct AgainstTab: View {
             if on && engine.mt5AccountType != "DEMO" { Text("Account type is \(engine.mt5AccountType): these orders use real money.").font(.caption2.bold()).foregroundColor(.red) }
         }
     }
+    private var nowCard: some View {
+        let on = AgainstTrade.now
+        return card {
+            Toggle(isOn: Binding(get: { AgainstTrade.now }, set: { v in
+                AgainstTrade.now = v; if v { AnalyzeTrade.on = false; view = 2 }
+                tick += 1; Task { await engine.publishBridgeConfigIfNeeded(force: true) } })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("SAME TIME AGAINST \(on ? "ON" : "OFF")").font(.caption.bold()).foregroundColor(on ? .green : .white)
+                    Text("At the same moment as the Analyze signal, the trade of somebody who does not believe the method. It has its own SL and TP: Analyze's SL and TP are not swapped and not used. Use one of the three switches at a time, or the same signal is traded twice.")
+                        .font(.caption2).foregroundColor(Theme.muted)
+                }
+            }.tint(.green)
+            Text("SL = just behind the last 10-candle high (SELL) or low (BUY), about the size of the method's own SL: never more than 1.5 times it. If price gets there, the method was right. Wide is not used. TP:").font(.caption2).foregroundColor(Theme.muted)
+            Picker("TP", selection: Binding(get: { Int(AgainstTrade.nowRR) }, set: { AgainstTrade.nowRR = Double($0); tick += 1 })) {
+                Text("1x SL").tag(1); Text("2x SL").tag(2); Text("3x SL").tag(3)
+            }.pickerStyle(.segmented)
+            opt("Only with the 4H trend", AgainstTrade.nowTrend, "ON = traded only when the 4H trend is on the against side. Without it, all methods together lost in the test. For new signals.") { AgainstTrade.nowTrend = $0 }
+            Text("17-month test, 1H, 4H trend, TP 2x, spread included: 39% won, profit factor 1.24 older, but only 35% and 1.05 in the newest months: about zero. 5M and 15M lost a little, 30M and 4H were zero in the newest months. After failure was better. Test on DEMO only.")
+                .font(.caption2.bold()).foregroundColor(.orange)
+            if on && !engine.isAutoTradeEnabled { Text("Auto Trade is OFF: nothing is sent until you start it on the Connect tab.").font(.caption2.bold()).foregroundColor(.orange) }
+            if on && engine.mt5AccountType != "DEMO" { Text("Account type is \(engine.mt5AccountType): these orders use real money.").font(.caption2.bold()).foregroundColor(.red) }
+        }
+    }
     private var viewCard: some View {
         card {
             Text("SHOW BELOW").font(.caption.bold()).foregroundColor(.white)
-            Picker("Show", selection: $view) { Text("Opposite").tag(0); Text("After failure").tag(1) }.pickerStyle(.segmented)
+            Picker("Show", selection: $view) { Text("Opposite").tag(0); Text("After failure").tag(1); Text("Same time").tag(2) }.pickerStyle(.segmented)
+            Text("RESULTS AND DAYS OF").font(.caption.bold()).foregroundColor(.white)
+            Picker("Results of", selection: $mine) { Text("My trades (sent to MT5)").tag(1); Text("All signals").tag(0) }.pickerStyle(.segmented)
         }
     }
-    private var shown: [AgainstRow] { let f = view == 1; return AgainstLog.shared.rows.filter { $0.isFail == f } }
+    private var shown: [AgainstRow] { let k = view; return AgainstLog.shared.rows.filter { $0.kind == k } }
+    /// What the results and the day list count: the trades of the setups in use (sent to MT5), or every signal.
+    private var hist: [AgainstRow] { mine == 1 ? shown.filter { $0.order == "SENT" } : shown }
+    private static func began(_ r: AgainstRow) -> Bool { ["OPEN", "TP", "SL", "EXP"].contains(r.state) }
+    private func opened(_ day: Int) -> [AgainstRow] { hist.filter { Self.began($0) && AnalyzeResultLog.dayId($0.at) == day } }
+    private var kindName: String { ["opposite", "after-failure", "same-time"][view] }
 
     private var chartCard: some View {
         let rows = shown.filter { $0.tf == tf && $0.state == "OPEN" }.prefix(6)
@@ -320,7 +398,7 @@ struct AgainstTab: View {
         }
         return card {
             Picker("Timeframe", selection: $tf) { ForEach(AnalyzeTrade.tfs, id: \.self) { Text(AnalyzeTF.label($0)).tag($0) } }.pickerStyle(.segmented)
-            Text(boxes.isEmpty ? "No open \(view == 1 ? "after-failure" : "opposite") signal on \(AnalyzeTF.label(tf))" : "\(boxes.count) newest \(view == 1 ? "after-failure" : "opposite") signals on \(AnalyzeTF.label(tf))").font(.caption.bold()).foregroundColor(.yellow)
+            Text(boxes.isEmpty ? "No open \(kindName) signal on \(AnalyzeTF.label(tf))" : "\(boxes.count) newest \(kindName) signals on \(AnalyzeTF.label(tf))").font(.caption.bold()).foregroundColor(.yellow)
             AnalyzeLWChartView(tf: tf, bars: AgainstLog.shared.bars[tf] ?? [], livePrice: engine.analyzeLivePrice, boxes: boxes, focusId: focus, editing: false, editSL: nil, editTP: nil,
                                visibleBars: 90, emptyText: "Waiting for MT5 candles", prevClose: 0, title: "AGAINST · XAUUSD", onFocus: { focus = $0 }, onEdit: { _, _ in })
                 .frame(height: 420)
@@ -328,8 +406,8 @@ struct AgainstTab: View {
     }
 
     private struct Sum { var tp = 0, sl = 0, net = 0.0; var win: String { tp + sl > 0 ? "\(Int((100.0 * Double(tp) / Double(tp + sl)).rounded()))%" : "–" } }
-    private func sum(_ f: (AgainstRow) -> Bool) -> Sum {
-        shown.reduce(into: Sum()) { s, r in
+    private func sum(all: Bool = false, _ f: (AgainstRow) -> Bool) -> Sum {
+        (all ? shown : hist).reduce(into: Sum()) { s, r in
             guard f(r) else { return }
             if r.state == "TP" { s.tp += 1; s.net += r.pnl } else if r.state == "SL" { s.sl += 1; s.net += r.pnl } else if r.state == "EXP" { s.net += r.pnl }
         }
@@ -347,11 +425,11 @@ struct AgainstTab: View {
     private var resultsCard: some View {
         let today = AnalyzeResultLog.dayId(Date().timeIntervalSince1970)
         return card {
-            Text(view == 1 ? "RESULTS AFTER FAILURE" : "RESULTS OF THE OPPOSITE SIGNALS").font(.caption.bold()).foregroundColor(.white)
+            Text(["RESULTS OF THE OPPOSITE SIGNALS", "RESULTS AFTER FAILURE", "RESULTS SAME TIME AGAINST"][view]).font(.caption.bold()).foregroundColor(.white)
             sumLine("Today", sum { AnalyzeResultLog.dayId($0.endedAt) == today })
             sumLine("21 days", sum { _ in true })
             ForEach(AnalyzeTrade.tfs, id: \.self) { t in sumLine(AnalyzeTF.label(t), sum { $0.tf == t }) }
-            Text("Counts every signal of this kind since it was added, also with its switch OFF. $ = gold price move after $0.40 spread, not your account money. Signals are missed while this window is closed.")
+            Text(mine == 1 ? "Only the trades this tab sent to MT5. TP and SL are followed on the candles by the app, so MT5 can differ a little (the EA may refuse an order, or move the SL). $ = gold price move after $0.40 spread, not your account money." : "Counts every signal of this kind since it was added, also with its switch OFF. $ = gold price move after $0.40 spread, not your account money. Signals are missed while this window is closed.")
                 .font(.caption2).foregroundColor(Theme.muted)
         }
     }
@@ -375,14 +453,15 @@ struct AgainstTab: View {
         let o = shown.filter { $0.open }.sorted { ($0.state == "OPEN" ? 0 : 1, -$0.at) < ($1.state == "OPEN" ? 0 : 1, -$1.at) }, live = engine.analyzeLivePrice
         return card {
             Text(view == 1 ? "OPEN \(o.filter { $0.state == "OPEN" }.count) · WAITING FOR A FAILURE \(o.filter { $0.state == "WATCH" }.count)" : "OPEN NOW · \(o.count)").font(.caption.bold()).foregroundColor(.white)
-            if o.isEmpty { Text("The next Analyze signal shows here, turned around.").font(.caption2).foregroundColor(Theme.muted) }
+            if o.isEmpty { Text(view == 2 ? "The next Analyze signal with the 4H trend on the against side shows here." : "The next Analyze signal shows here, turned around.").font(.caption2).foregroundColor(Theme.muted) }
             ForEach(Array(o.prefix(25))) { r in row(r, live: live) }
             if o.count > 25 { Text("and \(o.count - 25) older").font(.caption2).foregroundColor(Theme.muted) }
         }
     }
     /// Trading days that have closed opposite signals, newest first (a day opens and closes with the gold market, as on the Analyze tab).
     private var days: [Int] {
-        var a = Set(shown.filter { ["TP", "SL", "EXP"].contains($0.state) }.map { AnalyzeResultLog.dayId($0.endedAt) })
+        var a = Set(hist.filter { ["TP", "SL", "EXP"].contains($0.state) }.map { AnalyzeResultLog.dayId($0.endedAt) })
+        a.formUnion(hist.filter { Self.began($0) }.map { AnalyzeResultLog.dayId($0.at) })
         a.insert(AnalyzeResultLog.dayId(Date().timeIntervalSince1970)); return a.sorted(by: >)
     }
     private var daysCard: some View {
@@ -395,6 +474,7 @@ struct AgainstTab: View {
                     HStack {
                         Text((i == 0 ? "Today · " : "") + AnalyzeResultLog.dayLabel(x)).font(.caption.bold()).foregroundColor(x == id ? .yellow : .white)
                         Spacer()
+                        Text("\(opened(x).count) opened").font(.caption.monospacedDigit()).foregroundColor(.yellow)
                         Text("\(s.tp) TP").font(.caption.monospacedDigit()).foregroundColor(.green)
                         Text("\(s.sl) SL").font(.caption.monospacedDigit()).foregroundColor(.red)
                         Text(s.win).font(.caption.bold().monospacedDigit()).foregroundColor(.white)
@@ -402,14 +482,40 @@ struct AgainstTab: View {
                     }.padding(.vertical, 3)
                 }.buttonStyle(.plain)
             }
-            Text("Tap a day to see its signals. 21 days are kept.").font(.caption2).foregroundColor(Theme.muted)
+            Text("Tap a day to see its setups and trades. Opened = started on that day; TP and SL = closed on that day. 21 days are kept.").font(.caption2).foregroundColor(Theme.muted)
+        }
+    }
+    private struct SetupDay: Identifiable { let id: String, title: String, tf: Int; var n = 0, open = 0, tp = 0, sl = 0, net = 0.0 }
+    /// The chosen day, setup by setup: how many opened, TP, SL, net.
+    private var setupCard: some View {
+        let ds = days, id = ds[min(dayIdx, ds.count - 1)]
+        var m: [String: SetupDay] = [:]
+        func at(_ r: AgainstRow, _ f: (inout SetupDay) -> Void) { let k = "\(r.method)|\(r.tf)"; f(&m[k, default: SetupDay(id: k, title: r.title, tf: r.tf)]) }
+        let o = opened(id)
+        for r in o { at(r) { $0.n += 1; if r.state == "OPEN" { $0.open += 1 } } }
+        for r in hist where ["TP", "SL", "EXP"].contains(r.state) && AnalyzeResultLog.dayId(r.endedAt) == id { at(r) { $0.net += r.pnl; if r.state == "TP" { $0.tp += 1 } else if r.state == "SL" { $0.sl += 1 } } }
+        let list = m.values.sorted { ($1.n, $1.tp + $1.sl, $0.id) < ($0.n, $0.tp + $0.sl, $1.id) }
+        return card {
+            Text("SETUPS OF THIS DAY · " + AnalyzeResultLog.dayLabel(id)).font(.caption.bold()).foregroundColor(.white)
+            Text("\(o.count) opened: \(o.filter { $0.side > 0 }.count) BUY, \(o.filter { $0.side < 0 }.count) SELL · \(o.filter { $0.state == "OPEN" }.count) of them still open").font(.caption).foregroundColor(.yellow)
+            if list.isEmpty { Text(mine == 1 ? "No trade was sent to MT5 on this day." : "No signal on this day.").font(.caption2).foregroundColor(Theme.muted) }
+            ForEach(list) { x in
+                HStack {
+                    Text("\(x.title) \(AnalyzeTF.label(x.tf))").font(.caption.bold()).foregroundColor(.white)
+                    Spacer()
+                    Text("\(x.n) opened").font(.caption.monospacedDigit()).foregroundColor(.yellow)
+                    Text("\(x.tp) TP").font(.caption.monospacedDigit()).foregroundColor(.green)
+                    Text("\(x.sl) SL").font(.caption.monospacedDigit()).foregroundColor(.red)
+                    Text(AgainstTrade.money(x.net)).font(.caption.bold().monospacedDigit()).foregroundColor(x.net < 0 ? .red : .green).fixedSize()
+                }
+            }
         }
     }
     private var closedCard: some View {
         let ds = days, d = min(dayIdx, ds.count - 1), id = ds[d]
-        let c = shown.filter { !$0.open && $0.state != "CANCEL" && AnalyzeResultLog.dayId($0.endedAt) == id && (resTF == 0 || $0.tf == resTF) }.sorted { $0.endedAt > $1.endedAt }
+        let c = hist.filter { !$0.open && $0.state != "CANCEL" && AnalyzeResultLog.dayId($0.endedAt) == id && (resTF == 0 || $0.tf == resTF) }.sorted { $0.endedAt > $1.endedAt }
         let s = sum { AnalyzeResultLog.dayId($0.endedAt) == id && (resTF == 0 || $0.tf == resTF) }, exp = c.filter { $0.state == "EXP" }.count
-        let list = c.filter { kind == 0 || $0.state == (kind == 1 ? "TP" : "SL") }
+        let list = kind == 3 ? opened(id).filter { $0.state == "OPEN" && (resTF == 0 || $0.tf == resTF) }.sorted { $0.at > $1.at } : c.filter { kind == 0 || $0.state == (kind == 1 ? "TP" : "SL") }
         return card {
             HStack {
                 Button { dayIdx = min(d + 1, ds.count - 1); more = false } label: { Image(systemName: "chevron.left.circle.fill").font(.title3) }.buttonStyle(.plain).foregroundColor(d + 1 < ds.count ? .yellow : Theme.muted)
@@ -430,19 +536,19 @@ struct AgainstTab: View {
                 Text("Net " + AgainstTrade.money(s.net)).font(.caption.bold().monospacedDigit()).foregroundColor(s.net < 0 ? .red : .green)
             }
             Picker("Timeframe", selection: $resTF) { Text("All").tag(0); ForEach(AnalyzeTrade.tfs, id: \.self) { Text(AnalyzeTF.label($0)).tag($0) } }.pickerStyle(.segmented)
-            Picker("Result", selection: $kind) { Text("All").tag(0); Text("TP only").tag(1); Text("SL only").tag(2) }.pickerStyle(.segmented)
-            if list.isEmpty { Text("Nothing closed here yet.").font(.caption2).foregroundColor(Theme.muted) }
-            ForEach(Array(list.prefix(more ? 400 : 40))) { r in row(r, live: 0) }
+            Picker("Result", selection: $kind) { Text("Closed").tag(0); Text("TP only").tag(1); Text("SL only").tag(2); Text("Still open").tag(3) }.pickerStyle(.segmented)
+            if list.isEmpty { Text(kind == 3 ? "Nothing of this day is still open." : "Nothing closed here yet.").font(.caption2).foregroundColor(Theme.muted) }
+            ForEach(Array(list.prefix(more ? 400 : 40))) { r in row(r, live: kind == 3 ? engine.analyzeLivePrice : 0) }
             if list.count > 40 && !more { Button { more = true } label: { Text("Show all \(list.count)").font(.caption.bold()) }.buttonStyle(.plain).foregroundColor(.yellow) }
         }
     }
-    private func may(_ st: AnalyzeStrategy, _ t: Int) -> Bool { view == 1 ? AgainstTrade.failAllowed(st, t) : AgainstTrade.allowed(st, t) }
-    private func setMay(_ st: AnalyzeStrategy, _ t: Int, _ v: Bool) { if view == 1 { AgainstTrade.d.set(v, forKey: AgainstTrade.failKey(st, t)) } else { AgainstTrade.setAllowed(st, t, v) } }
+    private func may(_ st: AnalyzeStrategy, _ t: Int) -> Bool { view == 1 ? AgainstTrade.failAllowed(st, t) : (view == 2 ? AgainstTrade.nowAllowed(st, t) : AgainstTrade.allowed(st, t)) }
+    private func setMay(_ st: AnalyzeStrategy, _ t: Int, _ v: Bool) { if view == 1 { AgainstTrade.d.set(v, forKey: AgainstTrade.failKey(st, t)) } else if view == 2 { AgainstTrade.d.set(v, forKey: AgainstTrade.nowKey(st, t)) } else { AgainstTrade.setAllowed(st, t, v) } }
     private var methodsCard: some View {
         let ms = AnalyzeTrade.methods, all = ms.flatMap { m in AnalyzeTrade.tfs.filter { m.runs(on: $0) }.map { (m, $0) } }
         let n = all.filter { may($0.0, $0.1) }.count
         return card {
-            Text("\(view == 1 ? "AFTER FAILURE" : "OPPOSITE"): METHODS THAT MAY TRADE · \(n) of \(all.count) ON").font(.caption.bold()).foregroundColor(.white)
+            Text("\(["OPPOSITE", "AFTER FAILURE", "SAME TIME"][view]): METHODS THAT MAY TRADE · \(n) of \(all.count) ON").font(.caption.bold()).foregroundColor(.white)
             Text("Tap a timeframe to switch all its methods, or one method below.").font(.caption2).foregroundColor(Theme.muted)
             HStack(spacing: 6) {
                 ForEach(AnalyzeTrade.tfs, id: \.self) { t in
@@ -460,9 +566,10 @@ struct AgainstTab: View {
                     if !run.isEmpty {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(st.title).font(.caption2.bold()).foregroundColor(.white)
+                            if view == 2 { Text(AgainstTrade.idea(st)).font(.caption2).foregroundColor(Theme.muted) }
                             HStack(spacing: 6) {
                                 ForEach(run, id: \.self) { t in
-                                    let on = may(st, t), s = sum { $0.method == st.rawValue && $0.tf == t }
+                                    let on = may(st, t), s = sum(all: true) { $0.method == st.rawValue && $0.tf == t }
                                     Button { setMay(st, t, !on); tick += 1 } label: {
                                         VStack(spacing: 1) {
                                             Text("\(AnalyzeTF.label(t)) \(on ? "ON" : "OFF")").font(.caption2.bold())

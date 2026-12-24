@@ -105,11 +105,14 @@ with sync_playwright() as pw:
     pg.locator('.h', has_text='AFTER FAILURE OFF').locator('.sw').last.click(); pg.wait_for_timeout(9000); q = [p for p in posts[n1:] if p.get('action') == 'AI_CONFIG']; q = q[-1] if q else {}
     check(D('ag_fail_on') == {'b': True} and D('at_on') == {'b': False} and D('ag_on') == {'b': False}, 'After failure has its own switch and turns Analyze Trade OFF'); print('  EA told:', [(p.get('action'), p.get('mask')) for p in posts[n1:]]); check(bool(q) and not q.get('nwOn') and q.get('aiAlertsOnly'), 'After failure ON: the EA stops its own methods')
     txt = pg.inner_text('#app'); check('AFTER FAILURE: METHODS THAT MAY TRADE' in txt and 'WAITING FOR A FAILURE' in txt, 'After failure view'); pg.screenshot(path=str(OUT / 'Fail.png'), full_page=True); pg.locator('button', has_text='Opposite').last.click()
+    pg.locator('.h', has_text='SAME TIME AGAINST OFF').locator('.sw').last.click(); pg.wait_for_timeout(3000); txt = pg.inner_text('#app')
+    check(D('ag_now_on') == {'b': True} and D('at_on') == {'b': False} and 'SAME TIME AGAINST ON' in txt and 'SAME TIME: METHODS THAT MAY TRADE' in txt and 'the breakout is false' in txt, 'Same time has its own switch and view'); pg.screenshot(path=str(OUT / 'Now.png'), full_page=True)
+    pg.evaluate(main + "({op:'set',k:'at_on',v:{b:true}})"); pg.locator('button', has_text='Opposite').last.click()
     row = lambda i, st, pnl, ago, tf: dict(id=f'x|{tf}|{i}|1', method='engulfing', title='Engulfing Candle', tf=tf, tag='9', side=-1, entry=3700.0, sl=3710.0, tp=3695.0, at=time.time() - ago - 900, state=st, runaway=0, startAt=0, endedAt=time.time() - ago, pnl=pnl, order='SENT', mirror=False)
     seed = [row(1, 'TP', 4.6, 0, 5), row(2, 'SL', -10.4, 0, 15), row(3, 'TP', 4.6, 86400, 5), row(4, 'TP', 4.6, 86400, 30), row(5, 'SL', -10.4, 2 * 86400, 60)]
     pg.evaluate("v => { const m={op:'set',k:'against_log_v1',v:{u:v}}; store.defaults.against_log_v1={u:v}; main.postMessage(m); }", json.dumps(seed)); pg.wait_for_timeout(2500); pg.reload(); pg.wait_for_selector('.tabs', timeout=60000); pg.wait_for_timeout(6000)
     tab('Against'); txt = pg.inner_text('#app').replace('\n', ' '); check('DAY BY DAY' in txt and txt.count(' TP ') > 5 and '100%' in txt, 'day by day results')
-    pg.locator('button', has_text='100%').first.click(); pg.wait_for_timeout(1200); t2 = pg.inner_text('#app').replace('\n', ' '); check('Net +$9.20' in t2, 'a tapped day shows its own signals and net'); pg.screenshot(path=str(OUT / 'AgainstDays.png'), full_page=True)
+    pg.locator('button', has_text='100%').first.click(); pg.wait_for_timeout(1200); t2 = pg.inner_text('#app').replace('\n', ' '); check('Net +$9.20' in t2, 'a tapped day shows its own signals and net'); check('2 opened' in t2 and 'Engulfing Candle 30M 1 opened 1 TP 0 SL +$4.60' in t2, 'the day shows how many opened, setup by setup'); pg.screenshot(path=str(OUT / 'AgainstDays.png'), full_page=True)
     print('page errors', errors); check(not errors, 'no page errors')
     ctx.close()
 print('ALL OK' if not bad else f'{bad} FAILED'); sys.exit(bad)

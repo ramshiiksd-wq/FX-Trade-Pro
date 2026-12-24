@@ -48,7 +48,7 @@ for f in sorted((R / 'Sources').glob('*.swift')):
         a = s.index('        .background {\n            ZStack {\n                ThemedScreenBackground()'); b = s.index('        .safeAreaInset(', a); s = s[:a] + s[b:]
     # the Windows-only "Against" tab (AgainstTab.swift): every Analyze signal turned around
     if n == 'AnalyzeDirectTrade.swift':
-        s = sub1(s, 'set { d.set(newValue, forKey: "at_on") }', 'set { d.set(newValue, forKey: "at_on"); if newValue { AgainstTrade.on = false; AgainstTrade.fail = false } }')
+        s = sub1(s, 'set { d.set(newValue, forKey: "at_on") }', 'set { d.set(newValue, forKey: "at_on"); if newValue { AgainstTrade.on = false; AgainstTrade.fail = false; AgainstTrade.now = false } }')
         s = sub1(s, 'static var onlyActive: Bool { on && only }', 'static var onlyActive: Bool { AgainstTrade.anyOn || (on && only) }')
         s = sub1(s, 'static func signals(results: [String: AnalyzeResult], now: TimeInterval)', 'static func signals(results: [String: AnalyzeResult], now: TimeInterval, all: Bool = false)')
         s = sub1(s, 'for tf in tfs where allowed(st, tf) {', 'for tf in tfs where all ? st.runs(on: tf) : allowed(st, tf) {')
