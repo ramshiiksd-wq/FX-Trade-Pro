@@ -90,6 +90,7 @@
   function fmt(p) { return (Math.round(p * 100) / 100).toFixed(2); }
 
   // ---- long / short position boxes (series primitive, redrawn by the chart on every zoom / pan) ----
+  let names = [];
   class BoxesRenderer {
     constructor(layer) { this.layer = layer || 'boxes'; }
     draw(target) {
@@ -103,7 +104,7 @@
         const spacing = (c0 !== null && c1 !== null) ? Math.max(c1 - c0, 1) : 6;
         // 3.2.40: EVERY active setup is drawn and numbered (#1, #2 ...), the focused one on top; watch-only / not-trading ones are dashed
         const order = boxes.slice().sort((a, b) => ((a.id === focusId) ? 1 : 0) - ((b.id === focusId) ? 1 : 0));
-        let nDraw = 0;
+        names = [];                // 4.19.1: the labels are their own layer above the candles, each on a free spot (never over one another)
         for (const b of order) {
           const isF = (b.id === focusId);
           const sl = (isF && edit) ? edit.sl : b.sl, tp = (isF && edit) ? edit.tp : b.tp;
@@ -141,25 +142,31 @@
           ctx.strokeStyle = '#f5c75c';
           ctx.lineWidth = 2;
           ctx.beginPath(); ctx.moveTo(x0, Math.round(yE) + 0.5); ctx.lineTo(x1, Math.round(yE) + 0.5); ctx.stroke();
-          if (b.label) {   // "SELL · Confirmed 01:35 Dubai": always fully inside the pane (never clipped at either edge)
-            let fs = 11;
-            ctx.font = '600 ' + fs + 'px -apple-system, sans-serif';
-            let tw = ctx.measureText(b.label).width + 12;
-            while (tw > W - 8 && fs > 8) { fs -= 1; ctx.font = '600 ' + fs + 'px -apple-system, sans-serif'; tw = ctx.measureText(b.label).width + 12; }
-            const lx = Math.min(Math.max(x0 + 4, 4), Math.max(4, W - tw - 4)), top0 = Math.min(yT, yS);
-            const off = (nDraw % 3) * 17;                           // 3.2.40: labels of several setups are staggered
-            const ly = top0 - 20 - off >= 2 ? top0 - 20 - off : top0 + 3 + off;      // just above the box when there is room
-            ctx.fillStyle = 'rgba(19,23,34,0.92)';
-            roundRect(ctx, lx, ly, tw, 16, 4); ctx.fill();
-            ctx.fillStyle = b.dashed ? '#b8bcc6' : '#f5c75c';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(b.label, lx + 6, ly + 8.5);
-          }
+          if (b.label) names.push({ b: b, x0: x0, top: Math.min(yT, yS), isF: isF });
           ctx.restore();
-          nDraw++;
           hitRects.push({ id: b.id, x0: x0, x1: x1, y0: Math.min(yT, yS, yE), y1: Math.max(yT, yS, yE) });
         }
       });
+    }
+    drawLabels(scope) {
+      const ctx = scope.context, W = scope.mediaSize.width, H = scope.mediaSize.height;
+      ctx.save();
+      const used = [];
+      for (const n of names.sort((a, b) => (b.isF ? 1 : 0) - (a.isF ? 1 : 0))) {      // "SELL · Confirmed 01:35 Dubai": always fully inside the pane (never clipped at either edge)
+        const text = n.b.label; let fs = 11, tw;
+        for (;;) { ctx.font = '600 ' + fs + 'px -apple-system, "Segoe UI", sans-serif'; tw = ctx.measureText(text).width + 12; if (tw <= W - 8 || fs <= 8) break; fs -= 1; }
+        const lx = Math.min(Math.max(n.x0 + 4, 4), Math.max(4, W - tw - 4));
+        const free = y => y >= 2 && y + 16 <= H - 2 && !used.some(u => lx < u.x + u.w + 3 && u.x < lx + tw + 3 && y < u.y + 17 && u.y < y + 17);
+        const base = n.top - 20; let ly = Math.min(Math.max(base, 2), Math.max(2, H - 18));
+        for (let k = 0; k < 60 && !free(ly); k++) { const up = base - (k + 1) * 17, dn = Math.max(n.top, 0) + 3 + k * 17; if (free(up)) { ly = up; break; } if (free(dn)) { ly = dn; break; } }
+        used.push({ x: lx, y: ly, w: tw });
+        ctx.fillStyle = 'rgba(19,23,34,0.92)';
+        roundRect(ctx, lx, ly, tw, 16, 4); ctx.fill();
+        ctx.fillStyle = n.b.dashed ? '#b8bcc6' : '#f5c75c';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, lx + 6, ly + 8.5);
+      }
+      ctx.restore();
     }
   }
   function roundRect(ctx, x, y, w, h, r) {
@@ -168,7 +175,7 @@
   }
   class BoxesView { constructor(layer, z) { this.r = new BoxesRenderer(layer); this.z = z; } renderer() { return this.r; } zOrder() { return this.z; } }
   class BoxesPrimitive {
-    constructor() { this.v = [new BoxesView('boxes', 'bottom')]; }
+    constructor() { this.v = [new BoxesView('boxes', 'bottom'), new BoxesView('labels', 'top')]; }
     attached(p) { requestDraw = p.requestUpdate; }
     detached() { requestDraw = null; }
     updateAllViews() {}

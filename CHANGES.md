@@ -6,6 +6,11 @@
 
 
 
+## 4.19.1 (78): Against tab chart shows one trade at a time
+- As on the Analyze tab: one trade is drawn (the newest at first), the others are numbered buttons above the chart, "All" shows them together.
+  The numbered list, the BUY / Stop loss / Take profit boxes and the "Now" line look as on the Analyze tab. A tap on any open or closed trade shows it on the chart. The timeframe buttons show how many are open.
+- Chart labels (Analyze and Against) are drawn last and never cover each other.
+
 ## 4.19.0 (77): the Against tab, now also on the phone (Bridge stays v3.62)
 - **Against tab**, one shared file for the phone and Windows. Three switches, all OFF at first; turning one ON switches Analyze Trade OFF, and while one is ON
   only this tab trades (Signals, Pro, Auto Pick, News and the EA's own methods send nothing).

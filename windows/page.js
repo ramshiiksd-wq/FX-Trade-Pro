@@ -68,6 +68,7 @@ const onMain = m => {
     case 'bt': btJobs.push(m); btNext(); break;
     case 'settings': toast('Settings copied from the phone', m.n + ' settings. Starting again with them…'); setTimeout(() => { flush(); setTimeout(() => location.reload(), 800); }, 1500); break;
     case 'log': console.log(m.text); break;
+    case 'chart': setTimeout(() => { const f = [...document.querySelectorAll('iframe')].find(x => x.offsetParent && x.offsetHeight > 200); if (f) f.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 250); break;
     case 'crash': crash(m.text); break;
   }
 };

@@ -264,7 +264,8 @@ struct AgainstTab: View {
     @State private var tick = 0
     @State private var view = 0          // 0 = opposite, 1 = after failure, 2 = same time (chart, methods, results, days)
     @State private var tf = 15
-    @State private var focus: String? = nil
+    @State private var pick = ""          // chart: "" = the newest open trade, "all", or one trade (its id; also a closed one)
+    @State private var toChart = 0        // a trade was tapped in a list: bring the chart into view
     #if os(WASI)
     @State private var showMethods = true
     private let chartHeight: CGFloat = 420
@@ -280,25 +281,38 @@ struct AgainstTab: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    tradeCard
-                    failCard
-                    nowCard
-                    viewCard
-                    chartCard
-                    methodsCard
-                    resultsCard
-                    daysCard
-                    setupCard
-                    closedCard
-                    openCard
-                }
-                .padding(.horizontal, 16).padding(.top, 8).glassCardGroup()
+            #if os(WASI)
+            scroller
+            #else
+            ScrollViewReader { p in
+                scroller.onChange(of: toChart) { _, _ in withAnimation { p.scrollTo("chart", anchor: .top) } }
             }
-            .tabScrollClearance().fxNavyScroll().navigationTitle("Against Analyze").fxLargeTitle()
+            #endif
         }
         .fxThemedCanvas()
+    }
+    private var scroller: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                tradeCard
+                failCard
+                nowCard
+                viewCard
+                #if os(WASI)
+                chartCard
+                #else
+                chartCard.id("chart")
+                #endif
+                methodsCard
+                resultsCard
+                daysCard
+                setupCard
+                closedCard
+                openCard
+            }
+            .padding(.horizontal, 16).padding(.top, 8).glassCardGroup()
+        }
+        .tabScrollClearance().fxNavyScroll().navigationTitle("Against Analyze").fxLargeTitle()
     }
     #if os(WASI)
     private func card(@ViewBuilder _ c: () -> MV) -> some View { box(VStack(alignment: .leading, spacing: 8, content: c)) }
@@ -409,7 +423,7 @@ struct AgainstTab: View {
     private var viewCard: some View {
         card {
             Text("SHOW BELOW").font(.caption.bold()).foregroundColor(.white)
-            Picker("Show", selection: $view) { Text("Opposite").tag(0); Text("After failure").tag(1); Text("Same time").tag(2) }.pickerStyle(.segmented)
+            Picker("Show", selection: Binding(get: { view }, set: { view = $0; pick = "" })) { Text("Opposite").tag(0); Text("After failure").tag(1); Text("Same time").tag(2) }.pickerStyle(.segmented)
             Text("RESULTS AND DAYS OF").font(.caption.bold()).foregroundColor(.white)
             Picker("Results of", selection: $mine) { Text("My trades (sent to MT5)").tag(1); Text("All signals").tag(0) }.pickerStyle(.segmented)
         }
@@ -445,18 +459,102 @@ struct AgainstTab: View {
     private func opened(_ day: Int) -> [AgainstRow] { stats.began[day] ?? [] }
     private var kindName: String { ["opposite", "after-failure", "same-time"][view] }
 
+    /// Open trades of this timeframe, newest first (the same choice as the results: my trades or all signals). The numbers are the ones on the chart.
+    private func chartRows(_ t: Int) -> [AgainstRow] {
+        Array(stats.open.filter { $0.tf == t && $0.state == "OPEN" && (mine == 0 || $0.order == "SENT") }.sorted { ($1.at, $0.id) < ($0.at, $1.id) }.prefix(12))
+    }
+    private func showOnChart(_ r: AgainstRow) {
+        guard r.state != "WATCH" else { return }          // no SL / TP yet
+        tf = r.tf; pick = r.id; toChart += 1
+        #if os(WASI)
+        FXHost.send("chart")
+        #endif
+    }
+    private func chip(_ text: String, on: Bool, color: Color, _ f: @escaping () -> Void) -> some View {
+        Button(action: f) {
+            Text(text).font(.caption2.bold()).lineLimit(1).padding(.horizontal, 10).padding(.vertical, 5)
+                .background(Capsule().fill(on ? color : Color.white.opacity(0.10))).foregroundColor(on ? .black : .white)
+        }.buttonStyle(.plain)
+    }
+    /// As on the Analyze tab: ONE trade is drawn, the others are numbered buttons; "All" draws them together with short labels.
     private var chartCard: some View {
-        let rows = stats.open.filter { $0.tf == tf && $0.state == "OPEN" }.prefix(6)
-        let boxes: [AnalyzeLWBox] = rows.map { r in
-            AnalyzeLWBox(id: r.id, title: r.title, side: r.side, entry: r.entry, sl: r.sl, tp: r.tp, start: Int(r.at) - r.tf * 60, ghost: false,
-                         color: r.side > 0 ? "#26a69a" : "#ef5350", label: r.title + (r.side > 0 ? " BUY" : " SELL"))
+        let rows = chartRows(tf), all = pick == "all" && rows.count > 1
+        let chosen = AgainstLog.shared.rows.first { $0.id == pick && $0.tf == tf && $0.kind == view && $0.sl > 0 }
+        let one: AgainstRow? = chosen ?? rows.first
+        let drawn: [AgainstRow] = all ? rows : (one.map { [$0] } ?? [])
+        let boxes: [AnalyzeLWBox] = drawn.map { r in
+            let num = rows.firstIndex { $0.id == r.id }.map { "#\($0 + 1) " } ?? "", side = r.side > 0 ? "BUY" : "SELL"
+            let end = r.state == "OPEN" ? "" : " · \(r.state == "EXP" ? "Expired" : r.state) " + AgainstTrade.money(r.pnl)
+            return AnalyzeLWBox(id: r.id, title: r.title, side: r.side, entry: r.entry, sl: r.sl, tp: r.tp, start: Int(r.at) - r.tf * 60, ghost: false,
+                                color: r.side > 0 ? "#26a69a" : "#ef5350", label: all ? num + side : num + r.title + " · " + side + " · " + FastFmt.dubai(r.at, "HH:mm") + " Dubai" + end)
         }
+        let first = drawn.map(\.at).min() ?? 0, last = AgainstLog.shared.bars[tf]?.last?.time.timeIntervalSince1970 ?? 0
+        let bars = first > 0 ? min(max(Int((last - first) / Double(tf * 60)) + 25, 90), 260) : 90          // the start of the trade is on the screen
         return card {
-            Picker("Timeframe", selection: $tf) { ForEach(AnalyzeTrade.tfs, id: \.self) { Text(AnalyzeTF.label($0)).tag($0) } }.pickerStyle(.segmented)
-            Text(boxes.isEmpty ? "No open \(kindName) signal on \(AnalyzeTF.label(tf))" : "\(boxes.count) newest \(kindName) signals on \(AnalyzeTF.label(tf))").font(.caption.bold()).foregroundColor(.yellow)
-            AnalyzeLWChartView(tf: tf, bars: AgainstLog.shared.bars[tf] ?? [], livePrice: engine.analyzeLivePrice, boxes: boxes, focusId: focus, editing: false, editSL: nil, editTP: nil,
-                               visibleBars: 90, emptyText: "Waiting for MT5 candles", prevClose: 0, title: "AGAINST · XAUUSD", onFocus: { focus = $0 }, onEdit: { _, _ in })
+            Picker("Timeframe", selection: Binding(get: { tf }, set: { tf = $0; if pick != "all" { pick = "" } })) {
+                ForEach(AnalyzeTrade.tfs, id: \.self) { t in Text(chartRows(t).isEmpty ? AnalyzeTF.label(t) : "\(AnalyzeTF.label(t)) · \(chartRows(t).count)").tag(t) }
+            }.pickerStyle(.segmented)
+            if rows.isEmpty && one == nil {
+                Text(mine == 1 ? "No open \(kindName) trade on \(AnalyzeTF.label(tf)). Choose \"All signals\" above to see every signal." : "No open \(kindName) signal on \(AnalyzeTF.label(tf))").font(.caption.bold()).foregroundColor(.yellow)
+            }
+            if !rows.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        if rows.count > 1 { chip("All \(rows.count)", on: all, color: .yellow) { pick = "all" } }
+                        ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
+                            chip("#\(i + 1) \(r.title) \(r.side > 0 ? "BUY" : "SELL")", on: !all && one?.id == r.id, color: r.side > 0 ? .green : .red) { pick = r.id }
+                        }
+                    }
+                }
+            }
+            if !rows.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("OPEN TRADES · \(rows.count) (numbers match the chart)").font(.caption2.bold()).foregroundColor(Theme.muted)
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in numbered(i + 1, r, on: !all && one?.id == r.id) }
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(10).background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.05)))
+            }
+            if !all, let r = one { levels(r) }
+            AnalyzeLWChartView(tf: tf, bars: AgainstLog.shared.bars[tf] ?? [], livePrice: engine.analyzeLivePrice, boxes: boxes, focusId: all ? nil : one?.id, editing: false, editSL: nil, editTP: nil,
+                               visibleBars: bars, emptyText: "Waiting for MT5 candles", prevClose: 0, title: "AGAINST · XAUUSD", onFocus: { pick = $0 }, onEdit: { _, _ in })
                 .frame(height: chartHeight)
+            if all { Text("Tap a box or a number to see one trade alone.").font(.caption2).foregroundColor(Theme.muted) }
+        }
+    }
+    /// One line of the numbered list, as ACTIVE SETUPS on the Analyze tab. A tap shows this trade alone.
+    private func numbered(_ n: Int, _ r: AgainstRow, on: Bool) -> some View {
+        let live = engine.analyzeLivePrice, m = live > 0 ? Double(r.side) * (live - r.entry) : 0
+        let dot: Color = AnalyzeStrategy(rawValue: r.method).map { AnalyzeStyle.color($0) } ?? .yellow
+        return Button { pick = r.id } label: {
+            HStack(alignment: .top, spacing: 8) {
+                Text(String(n)).font(.caption2.bold()).foregroundColor(.black).frame(width: 18, height: 18).background(Circle().fill(dot))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("\(r.title) · \(r.side > 0 ? "BUY" : "SELL")").font(.caption.bold()).foregroundColor(on ? .yellow : .white)
+                    Text(String(format: "entry %.2f · SL %.2f · TP %.2f", r.entry, r.sl, r.tp)).font(.caption2.monospacedDigit()).foregroundColor(.white.opacity(0.8))
+                }
+                Spacer()
+                Text(AgainstTrade.money(m)).font(.caption.bold().monospacedDigit()).fixedSize().foregroundColor(m < 0 ? .red : .green)
+            }
+        }.buttonStyle(.plain)
+    }
+    private func levelBox(_ text: String, _ color: Color) -> some View {
+        Text(text).font(.system(size: 13, weight: .bold, design: .rounded).monospacedDigit()).foregroundColor(color).lineLimit(2).minimumScaleFactor(0.7)
+            .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, 8).padding(.horizontal, 4)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(color.opacity(0.14)))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(color.opacity(0.45), lineWidth: 1))
+    }
+    /// The trade on the chart in numbers: the same boxes as on the Analyze tab.
+    private func levels(_ r: AgainstRow) -> some View {
+        let live = engine.analyzeLivePrice, m = r.state == "OPEN" ? Double(r.side) * (live - r.entry) : r.pnl
+        let now: String = r.state == "WAIT" ? "Waiting for its price" : (r.state == "OPEN" ? (live > 0 ? String(format: "Now %.2f · ", live) + AgainstTrade.money(m) + (m >= 0 ? " in profit" : " in loss") : "")
+                          : "\(r.state == "TP" ? "Take profit hit" : (r.state == "SL" ? "Stop loss hit" : "Expired")) · " + AgainstTrade.money(m))
+        return VStack(alignment: .leading, spacing: 6) {
+            levelBox("\(r.title) \(AnalyzeTF.label(r.tf)) · \(r.side > 0 ? "BUY" : "SELL") at \(String(format: "%.2f", r.entry)) · \(FastFmt.dubai(r.at, "HH:mm")) Dubai", r.side > 0 ? AnalyzeStyle.long : AnalyzeStyle.short)
+            HStack(spacing: 6) {
+                levelBox(String(format: "Stop loss %.2f · ", r.sl) + AgainstTrade.money(-abs(r.entry - r.sl)), AnalyzeStyle.short)
+                levelBox(String(format: "Take profit %.2f · ", r.tp) + AgainstTrade.money(abs(r.tp - r.entry)), AnalyzeStyle.long)
+            }
+            Text(now).font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit()).foregroundColor(r.state == "WAIT" ? .yellow : (m >= 0 ? AnalyzeStyle.long : AnalyzeStyle.short))
+            if !r.order.isEmpty { Text("Order: " + r.order).font(.caption2).foregroundColor(Theme.muted) }
         }
     }
 
@@ -482,7 +580,11 @@ struct AgainstTab: View {
         }
     }
 
+    /// A list row: a tap shows that trade alone on the chart (as the results rows on the Analyze tab).
     private func row(_ r: AgainstRow, live: Double) -> some View {
+        Button { showOnChart(r) } label: { rowBody(r, live: live) }.buttonStyle(.plain)
+    }
+    private func rowBody(_ r: AgainstRow, live: Double) -> some View {
         let up = r.side > 0, m = r.state == "OPEN" && live > 0 ? Double(r.side) * (live - r.entry) : r.pnl
         return HStack(alignment: .top, spacing: 8) {
             Text(r.open ? (r.state == "OPEN" ? "OPEN" : "WAIT") : r.state).font(.caption2.bold()).foregroundColor(.black).padding(.horizontal, 6).padding(.vertical, 3)
@@ -501,6 +603,7 @@ struct AgainstTab: View {
         let o = stats.open.sorted { ($0.state == "OPEN" ? 0 : 1, -$0.at) < ($1.state == "OPEN" ? 0 : 1, -$1.at) }, live = engine.analyzeLivePrice
         return card {
             Text(view == 1 ? "OPEN \(o.filter { $0.state == "OPEN" }.count) · WAITING FOR A FAILURE \(o.filter { $0.state == "WATCH" }.count)" : "OPEN NOW · \(o.count)").font(.caption.bold()).foregroundColor(.white)
+            if !o.isEmpty { Text("Tap a trade to see it on the chart.").font(.caption2).foregroundColor(Theme.muted) }
             if o.isEmpty { Text(view == 2 ? "The next Analyze signal with the 4H trend on the against side shows here." : "The next Analyze signal shows here, turned around.").font(.caption2).foregroundColor(Theme.muted) }
             ForEach(Array(o.prefix(25))) { r in row(r, live: live) }
             if o.count > 25 { Text("and \(o.count - 25) older").font(.caption2).foregroundColor(Theme.muted) }
