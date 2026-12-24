@@ -1,4 +1,4 @@
-SIGNAL LOG SUMMARY (1608 signals, last 120 days)
+SIGNAL LOG SUMMARY (1649 signals, last 120 days)
 group: signals · TP · SL · TP% · price move $
 Analyze Trade · $30-$50 Trend Move · 15M · SENT: 3 · 1 TP · 1 SL · 50% · +19.76
 Analyze Trade · $30-$50 Trend Move · 1H · SENT: 1 · 0 TP · 1 SL · 0% · -20.00
@@ -21,7 +21,7 @@ Analyze Trade · Break & Retest (swing level) · 1H · BLOCKED: 1 · 1 TP · 0 S
 Analyze Trade · Break & Retest (swing level) · 1H · SENT: 1 · 0 TP · 1 SL · 0% · -24.01
 Analyze Trade · Break & Retest (swing level) · 30M · SENT: 3 · 2 TP · 1 SL · 66% · +52.09
 Analyze Trade · Break & Retest (swing level) · 4H · SENT: 1 · 1 TP · 0 SL · 100% · +49.11
-Analyze Trade · Break & Retest (swing level) · 5M · SENT: 3 · 2 TP · 1 SL · 66% · +15.14
+Analyze Trade · Break & Retest (swing level) · 5M · SENT: 4 · 2 TP · 1 SL · 66% · +15.14
 Analyze Trade · Breakout · 15M · SENT: 1 · 0 TP · 1 SL · 0% · -22.30
 Analyze Trade · Breakout · 30M · BLOCKED: 1 · 0 TP · 0 SL · 0% · +0.00
 Analyze Trade · Breakout · 30M · SENT: 1 · 0 TP · 1 SL · 0% · -29.97
@@ -32,22 +32,24 @@ Analyze Trade · Donchian 96 Breakout · 1H · SENT: 1 · 0 TP · 1 SL · 0% · 
 Analyze Trade · Donchian 96 Breakout · 30M · SENT: 3 · 1 TP · 1 SL · 50% · +18.08
 Analyze Trade · Donchian 96 Breakout · 5M · BLOCKED: 1 · 1 TP · 0 SL · 100% · +13.89
 Analyze Trade · Donchian 96 Breakout · 5M · SENT: 8 · 1 TP · 4 SL · 20% · -8.37
-Analyze Trade · EA Watcher 24/7 · 15M · SENT: 5 · 2 TP · 3 SL · 40% · +0.25
+Analyze Trade · EA Watcher 24/7 · 15M · SENT: 6 · 2 TP · 3 SL · 40% · +0.25
 Analyze Trade · EA Watcher 24/7 · 1H · SENT: 1 · 0 TP · 1 SL · 0% · -17.24
 Analyze Trade · EA Watcher 24/7 · 30M · SENT: 4 · 1 TP · 3 SL · 25% · -9.20
+Analyze Trade · EA Watcher 24/7 · 5M · BLOCKED: 1 · 0 TP · 1 SL · 0% · -6.76
 Analyze Trade · EA Watcher 24/7 · 5M · SENT: 8 · 2 TP · 6 SL · 25% · -18.52
 Analyze Trade · EMA 9 Cross · 15M · SENT: 2 · 1 TP · 1 SL · 50% · +17.05
 Analyze Trade · EMA 9 Cross · 1H · BLOCKED: 1 · 0 TP · 0 SL · 0% · +0.00
 Analyze Trade · EMA 9 Cross · 5M · BLOCKED: 1 · 1 TP · 0 SL · 100% · +31.77
-Analyze Trade · EMA 9 Cross · 5M · SENT: 5 · 2 TP · 1 SL · 66% · +57.41
+Analyze Trade · EMA 9 Cross · 5M · SENT: 6 · 2 TP · 1 SL · 66% · +57.41
 Analyze Trade · Engulfing Candle · 15M · BLOCKED: 2 · 1 TP · 1 SL · 50% · -0.78
 Analyze Trade · Engulfing Candle · 15M · SENT: 3 · 1 TP · 0 SL · 100% · +22.19
 Analyze Trade · Engulfing Candle · 1H · BLOCKED: 1 · 1 TP · 0 SL · 100% · +6.20
 Analyze Trade · Engulfing Candle · 1H · SENT: 2 · 1 TP · 1 SL · 50% · +3.51
 Analyze Trade · Engulfing Candle · 30M · BLOCKED: 1 · 1 TP · 0 SL · 100% · +30.11
 Analyze Trade · Engulfing Candle · 30M · SENT: 1 · 1 TP · 0 SL · 100% · +26.27
+Analyze Trade · Engulfing Candle · 4H · SENT: 1 · 0 TP · 0 SL · 0% · +0.00
 Analyze Trade · Engulfing Candle · 5M · BLOCKED: 1 · 0 TP · 1 SL · 0% · -2.65
-Analyze Trade · Engulfing Candle · 5M · SENT: 13 · 3 TP · 5 SL · 37% · -5.48
+Analyze Trade · Engulfing Candle · 5M · SENT: 15 · 3 TP · 6 SL · 33% · -10.83
 Analyze Trade · FVG 50% (CE) + 4H Trend · 15M · BLOCKED: 2 · 2 TP · 0 SL · 100% · +17.97
 Analyze Trade · FVG 50% (CE) + 4H Trend · 15M · SENT: 5 · 4 TP · 1 SL · 80% · +24.99
 Analyze Trade · FVG 50% (CE) + 4H Trend · 1H · SENT: 1 · 1 TP · 0 SL · 100% · +19.95
@@ -67,7 +69,7 @@ Analyze Trade · Inside-Bar Breakout · 15M · SENT: 2 · 1 TP · 0 SL · 100% �
 Analyze Trade · Inside-Bar Breakout · 1H · BLOCKED: 1 · 1 TP · 0 SL · 100% · +6.20
 Analyze Trade · Inside-Bar Breakout · 1H · SENT: 1 · 0 TP · 1 SL · 0% · -21.05
 Analyze Trade · Inside-Bar Breakout · 30M · SENT: 2 · 1 TP · 1 SL · 50% · +15.55
-Analyze Trade · Inside-Bar Breakout · 5M · SENT: 6 · 0 TP · 6 SL · 0% · -20.21
+Analyze Trade · Inside-Bar Breakout · 5M · SENT: 7 · 0 TP · 7 SL · 0% · -27.44
 Analyze Trade · London Open Range Breakout · 15M · SENT: 2 · 1 TP · 1 SL · 50% · -3.02
 Analyze Trade · London Open Range Breakout · 30M · SENT: 2 · 1 TP · 1 SL · 50% · -8.45
 Analyze Trade · Momentum Thrust · 15M · SENT: 1 · 0 TP · 1 SL · 0% · -12.71
@@ -84,7 +86,7 @@ Analyze Trade · Order Block (BSL / SSL) · 5M · BLOCKED: 1 · 0 TP · 1 SL · 
 Analyze Trade · Pullback Scalp · 15M · BLOCKED: 1 · 1 TP · 0 SL · 100% · +19.33
 Analyze Trade · Pullback Scalp · 15M · SENT: 6 · 2 TP · 3 SL · 40% · +13.77
 Analyze Trade · Pullback Scalp · 1H · BLOCKED: 1 · 1 TP · 0 SL · 100% · +40.32
-Analyze Trade · Pullback Scalp · 1H · SENT: 1 · 1 TP · 0 SL · 100% · +38.49
+Analyze Trade · Pullback Scalp · 1H · SENT: 2 · 1 TP · 0 SL · 100% · +38.49
 Analyze Trade · Pullback Scalp · 30M · BLOCKED: 1 · 1 TP · 0 SL · 100% · +26.16
 Analyze Trade · Pullback Scalp · 30M · SENT: 1 · 1 TP · 0 SL · 100% · +30.91
 Analyze Trade · Pullback Scalp · 5M · BLOCKED: 1 · 1 TP · 0 SL · 100% · +12.69
@@ -93,13 +95,13 @@ Analyze Trade · S/R Bounce Scalp · 15M · SENT: 12 · 1 TP · 6 SL · 14% · -
 Analyze Trade · S/R Bounce Scalp · 1H · SENT: 1 · 0 TP · 1 SL · 0% · -3.92
 Analyze Trade · S/R Bounce Scalp · 30M · SENT: 3 · 1 TP · 2 SL · 33% · -10.15
 Analyze Trade · S/R Bounce Scalp · 5M · BLOCKED: 2 · 0 TP · 2 SL · 0% · -5.88
-Analyze Trade · S/R Bounce Scalp · 5M · SENT: 10 · 3 TP · 6 SL · 33% · -4.91
+Analyze Trade · S/R Bounce Scalp · 5M · SENT: 12 · 3 TP · 8 SL · 27% · -14.88
 Analyze Trade · Scalping · 15M · BLOCKED: 1 · 0 TP · 0 SL · 0% · +0.00
 Analyze Trade · Scalping · 15M · SENT: 4 · 2 TP · 1 SL · 66% · +65.19
-Analyze Trade · Scalping · 1H · SENT: 3 · 0 TP · 2 SL · 0% · -28.17
+Analyze Trade · Scalping · 1H · SENT: 4 · 0 TP · 2 SL · 0% · -28.17
 Analyze Trade · Scalping · 30M · BLOCKED: 1 · 0 TP · 0 SL · 0% · +0.00
 Analyze Trade · Scalping · 30M · SENT: 2 · 1 TP · 1 SL · 50% · +23.84
-Analyze Trade · Scalping · 5M · SENT: 7 · 0 TP · 7 SL · 0% · -93.40
+Analyze Trade · Scalping · 5M · SENT: 8 · 0 TP · 7 SL · 0% · -93.40
 Analyze Trade · Simple Breakout · 15M · BLOCKED: 1 · 1 TP · 0 SL · 100% · +14.98
 Analyze Trade · Simple Breakout · 15M · SENT: 2 · 0 TP · 2 SL · 0% · -22.30
 Analyze Trade · Simple Breakout · 30M · BLOCKED: 1 · 1 TP · 0 SL · 100% · +26.88
@@ -133,7 +135,7 @@ Analyze · Break & Retest (swing level) · 15M · ANALYZE: 13 · 2 TP · 9 SL ·
 Analyze · Break & Retest (swing level) · 1H · ANALYZE: 3 · 1 TP · 2 SL · 33% · -4.40
 Analyze · Break & Retest (swing level) · 30M · ANALYZE: 7 · 2 TP · 2 SL · 50% · +60.95
 Analyze · Break & Retest (swing level) · 4H · ANALYZE: 1 · 1 TP · 0 SL · 100% · +48.82
-Analyze · Break & Retest (swing level) · 5M · ANALYZE: 25 · 10 TP · 15 SL · 40% · +41.06
+Analyze · Break & Retest (swing level) · 5M · ANALYZE: 27 · 10 TP · 17 SL · 37% · +21.55
 Analyze · Breakout · 15M · ANALYZE: 9 · 2 TP · 4 SL · 33% · +54.32
 Analyze · Breakout · 15M · ANALYZE (blocked by backtest): 1 · 0 TP · 1 SL · 0% · -25.62
 Analyze · Breakout · 1H · ANALYZE: 5 · 0 TP · 0 SL · 0% · -28.95
@@ -145,20 +147,20 @@ Analyze · Breakout · 5M · ANALYZE (blocked by backtest): 1 · 0 TP · 0 SL ·
 Analyze · Donchian 96 Breakout · 15M · ANALYZE: 9 · 1 TP · 8 SL · 11% · -68.45
 Analyze · Donchian 96 Breakout · 1H · ANALYZE: 2 · 0 TP · 2 SL · 0% · -46.58
 Analyze · Donchian 96 Breakout · 30M · ANALYZE: 3 · 1 TP · 2 SL · 33% · -3.11
-Analyze · Donchian 96 Breakout · 5M · ANALYZE: 27 · 10 TP · 17 SL · 37% · +11.86
-Analyze · EA Watcher 24/7 · 15M · ANALYZE: 11 · 3 TP · 8 SL · 27% · -42.46
+Analyze · Donchian 96 Breakout · 5M · ANALYZE: 28 · 10 TP · 18 SL · 35% · -0.60
+Analyze · EA Watcher 24/7 · 15M · ANALYZE: 12 · 3 TP · 9 SL · 25% · -54.42
 Analyze · EA Watcher 24/7 · 15M · ANALYZE (blocked by backtest): 18 · 6 TP · 12 SL · 33% · -28.94
 Analyze · EA Watcher 24/7 · 1H · ANALYZE: 3 · 1 TP · 1 SL · 50% · +21.59
 Analyze · EA Watcher 24/7 · 1H · ANALYZE (blocked by backtest): 4 · 2 TP · 2 SL · 50% · +25.11
 Analyze · EA Watcher 24/7 · 30M · ANALYZE: 5 · 1 TP · 4 SL · 20% · -27.97
 Analyze · EA Watcher 24/7 · 30M · ANALYZE (blocked by backtest): 10 · 2 TP · 7 SL · 22% · -59.52
 Analyze · EA Watcher 24/7 · 4H · ANALYZE (blocked by backtest): 1 · 0 TP · 0 SL · 0% · -48.70
-Analyze · EA Watcher 24/7 · 5M · ANALYZE: 21 · 5 TP · 15 SL · 25% · -29.05
+Analyze · EA Watcher 24/7 · 5M · ANALYZE: 23 · 5 TP · 17 SL · 22% · -46.05
 Analyze · EA Watcher 24/7 · 5M · ANALYZE (blocked by backtest): 30 · 12 TP · 18 SL · 40% · +6.22
-Analyze · EMA 9 Cross · 15M · ANALYZE: 4 · 2 TP · 2 SL · 50% · +65.94
+Analyze · EMA 9 Cross · 15M · ANALYZE: 5 · 2 TP · 2 SL · 50% · +89.53
 Analyze · EMA 9 Cross · 1H · ANALYZE (blocked by backtest): 1 · 0 TP · 0 SL · 0% · +15.40
 Analyze · EMA 9 Cross · 30M · ANALYZE (blocked by backtest): 5 · 0 TP · 4 SL · 0% · -52.43
-Analyze · EMA 9 Cross · 5M · ANALYZE: 14 · 5 TP · 9 SL · 35% · +89.77
+Analyze · EMA 9 Cross · 5M · ANALYZE: 15 · 5 TP · 10 SL · 33% · +73.08
 Analyze · EMA 9 Cross · 5M · ANALYZE (blocked by backtest): 2 · 0 TP · 1 SL · 0% · -2.80
 Analyze · Engulfing Candle · 15M · ANALYZE: 8 · 2 TP · 6 SL · 25% · -18.63
 Analyze · Engulfing Candle · 15M · ANALYZE (blocked by backtest): 15 · 4 TP · 8 SL · 33% · +14.37
@@ -167,13 +169,13 @@ Analyze · Engulfing Candle · 1H · ANALYZE (blocked by backtest): 1 · 0 TP ·
 Analyze · Engulfing Candle · 30M · ANALYZE (blocked by backtest): 12 · 5 TP · 7 SL · 41% · +48.43
 Analyze · Engulfing Candle · 4H · ANALYZE: 1 · 0 TP · 1 SL · 0% · -50.95
 Analyze · Engulfing Candle · 4H · ANALYZE (blocked by backtest): 1 · 0 TP · 1 SL · 0% · -41.94
-Analyze · Engulfing Candle · 5M · ANALYZE: 63 · 25 TP · 36 SL · 40% · +49.94
+Analyze · Engulfing Candle · 5M · ANALYZE: 65 · 25 TP · 37 SL · 40% · +49.65
 Analyze · Engulfing Candle · 5M · ANALYZE (blocked by backtest): 6 · 3 TP · 3 SL · 50% · +9.73
 Analyze · FVG 50% (CE) + 4H Trend · 15M · ANALYZE: 8 · 6 TP · 2 SL · 75% · +59.21
 Analyze · FVG 50% (CE) + 4H Trend · 1H · ANALYZE: 3 · 3 TP · 0 SL · 100% · +66.87
 Analyze · FVG 50% (CE) + 4H Trend · 30M · ANALYZE: 3 · 2 TP · 1 SL · 66% · +25.11
-Analyze · FVG 50% (CE) + 4H Trend · 5M · ANALYZE: 34 · 18 TP · 15 SL · 54% · +45.22
-Analyze · Flag Breakout (bull / bear flag) · 15M · ANALYZE: 5 · 1 TP · 3 SL · 25% · +16.80
+Analyze · FVG 50% (CE) + 4H Trend · 5M · ANALYZE: 35 · 18 TP · 16 SL · 52% · +38.63
+Analyze · Flag Breakout (bull / bear flag) · 15M · ANALYZE: 6 · 1 TP · 4 SL · 20% · +3.30
 Analyze · Flag Breakout (bull / bear flag) · 1H · ANALYZE: 4 · 1 TP · 2 SL · 33% · +2.08
 Analyze · Flag Breakout (bull / bear flag) · 30M · ANALYZE: 6 · 2 TP · 3 SL · 40% · +23.84
 Analyze · Flag Breakout (bull / bear flag) · 5M · ANALYZE: 14 · 1 TP · 13 SL · 7% · -67.34
@@ -189,13 +191,13 @@ Analyze · Higher-Low / Lower-High · 4H · ANALYZE: 1 · 0 TP · 0 SL · 0% · 
 Analyze · Higher-Low / Lower-High · 4H · ANALYZE (blocked by backtest): 1 · 0 TP · 0 SL · 0% · +33.00
 Analyze · Higher-Low / Lower-High · 5M · ANALYZE: 32 · 5 TP · 25 SL · 16% · -47.41
 Analyze · Higher-Low / Lower-High · 5M · ANALYZE (blocked by backtest): 2 · 1 TP · 1 SL · 50% · +1.88
-Analyze · Inside-Bar Breakout · 15M · ANALYZE: 15 · 6 TP · 9 SL · 40% · +2.68
+Analyze · Inside-Bar Breakout · 15M · ANALYZE: 16 · 6 TP · 10 SL · 37% · -7.55
 Analyze · Inside-Bar Breakout · 15M · ANALYZE (blocked by backtest): 3 · 1 TP · 1 SL · 50% · +7.48
 Analyze · Inside-Bar Breakout · 1H · ANALYZE: 7 · 3 TP · 4 SL · 42% · -0.23
 Analyze · Inside-Bar Breakout · 30M · ANALYZE: 8 · 4 TP · 4 SL · 50% · +79.53
 Analyze · Inside-Bar Breakout · 4H · ANALYZE (blocked by backtest): 1 · 0 TP · 0 SL · 0% · +40.80
 Analyze · Inside-Bar Breakout · 5M · ANALYZE: 7 · 2 TP · 5 SL · 28% · -8.40
-Analyze · Inside-Bar Breakout · 5M · ANALYZE (blocked by backtest): 46 · 10 TP · 35 SL · 22% · -51.89
+Analyze · Inside-Bar Breakout · 5M · ANALYZE (blocked by backtest): 49 · 10 TP · 37 SL · 21% · -65.37
 Analyze · London Open Range Breakout · 15M · ANALYZE: 2 · 1 TP · 1 SL · 50% · -2.65
 Analyze · London Open Range Breakout · 30M · ANALYZE: 2 · 1 TP · 1 SL · 50% · -8.45
 Analyze · London Open Range Breakout · 5M · ANALYZE: 2 · 1 TP · 1 SL · 50% · +7.55
@@ -206,7 +208,7 @@ Analyze · Momentum Thrust · 15M · ANALYZE (blocked by backtest): 6 · 3 TP ·
 Analyze · Momentum Thrust · 1H · ANALYZE: 5 · 1 TP · 3 SL · 25% · -26.80
 Analyze · Momentum Thrust · 1H · ANALYZE (blocked by backtest): 2 · 0 TP · 1 SL · 0% · -31.10
 Analyze · Momentum Thrust · 30M · ANALYZE: 1 · 0 TP · 1 SL · 0% · -19.79
-Analyze · Momentum Thrust · 30M · ANALYZE (blocked by backtest): 7 · 2 TP · 3 SL · 40% · +71.87
+Analyze · Momentum Thrust · 30M · ANALYZE (blocked by backtest): 8 · 2 TP · 3 SL · 40% · +98.60
 Analyze · Momentum Thrust · 4H · ANALYZE (blocked by backtest): 4 · 0 TP · 1 SL · 0% · -120.38
 Analyze · Momentum Thrust · 5M · ANALYZE: 38 · 10 TP · 23 SL · 30% · +60.64
 Analyze · Momentum Thrust · 5M · ANALYZE (blocked by backtest): 2 · 0 TP · 1 SL · 0% · -3.60
@@ -226,7 +228,7 @@ Analyze · Order Block (BSL / SSL) · 30M · ANALYZE: 1 · 0 TP · 1 SL · 0% ·
 Analyze · Order Block (BSL / SSL) · 5M · ANALYZE: 6 · 1 TP · 5 SL · 16% · -12.09
 Analyze · Order Block (BSL / SSL) · 5M · ANALYZE (blocked by backtest): 1 · 0 TP · 1 SL · 0% · -3.70
 Analyze · PSAR + EMA200 H4 · 4H · ANALYZE: 1 · 0 TP · 0 SL · 0% · -8.40
-Analyze · Pullback Scalp · 15M · ANALYZE: 28 · 8 TP · 16 SL · 33% · +38.72
+Analyze · Pullback Scalp · 15M · ANALYZE: 29 · 8 TP · 17 SL · 32% · +19.53
 Analyze · Pullback Scalp · 15M · ANALYZE (blocked by backtest): 3 · 1 TP · 1 SL · 50% · +9.34
 Analyze · Pullback Scalp · 1H · ANALYZE: 1 · 0 TP · 1 SL · 0% · -23.85
 Analyze · Pullback Scalp · 1H · ANALYZE (blocked by backtest): 8 · 3 TP · 5 SL · 37% · +14.83
@@ -240,14 +242,15 @@ Analyze · S/R Bounce Scalp · 15M · ANALYZE (blocked by backtest): 24 · 6 TP 
 Analyze · S/R Bounce Scalp · 1H · ANALYZE: 5 · 1 TP · 4 SL · 20% · -33.27
 Analyze · S/R Bounce Scalp · 30M · ANALYZE: 9 · 3 TP · 5 SL · 37% · +9.88
 Analyze · S/R Bounce Scalp · 4H · ANALYZE (blocked by backtest): 1 · 0 TP · 0 SL · 0% · +97.80
-Analyze · S/R Bounce Scalp · 5M · ANALYZE: 10 · 2 TP · 8 SL · 20% · -11.19
-Analyze · S/R Bounce Scalp · 5M · ANALYZE (blocked by backtest): 47 · 11 TP · 36 SL · 23% · -52.47
+Analyze · S/R Bounce Scalp · 5M · ANALYZE: 12 · 2 TP · 9 SL · 18% · -9.83
+Analyze · S/R Bounce Scalp · 5M · ANALYZE (blocked by backtest): 49 · 11 TP · 38 SL · 22% · -63.86
 Analyze · Scalping · 15M · ANALYZE: 17 · 1 TP · 8 SL · 11% · +39.87
-Analyze · Scalping · 15M · ANALYZE (blocked by backtest): 7 · 0 TP · 3 SL · 0% · +13.67
+Analyze · Scalping · 15M · ANALYZE (blocked by backtest): 8 · 0 TP · 4 SL · 0% · -14.73
 Analyze · Scalping · 1H · ANALYZE: 9 · 0 TP · 4 SL · 0% · +3.39
 Analyze · Scalping · 1H · ANALYZE (blocked by backtest): 1 · 0 TP · 1 SL · 0% · -14.00
 Analyze · Scalping · 30M · ANALYZE: 14 · 0 TP · 3 SL · 0% · +88.57
 Analyze · Scalping · 30M · ANALYZE (blocked by backtest): 3 · 0 TP · 3 SL · 0% · -42.00
+Analyze · Scalping · 4H · ANALYZE (blocked by backtest): 1 · 0 TP · 1 SL · 0% · -14.40
 Analyze · Scalping · 5M · ANALYZE: 25 · 1 TP · 14 SL · 6% · +6.89
 Analyze · Scalping · 5M · ANALYZE (blocked by backtest): 2 · 0 TP · 1 SL · 0% · -12.77
 Analyze · Simple Breakout · 15M · ANALYZE: 4 · 0 TP · 4 SL · 0% · -41.79
@@ -275,13 +278,14 @@ App · $30-$50 Trend Move · 5M · BLOCKED: 4 · 2 TP · 2 SL · 50% · +40.00
 App · ASIA SWEEP (04:00-11:00 DUBAI) · 15M · BLOCKED: 1 · 0 TP · 1 SL · 0% · -6.86
 App · Asia Sweep (04:00-11:00 Dubai) · 15M · BLOCKED: 4 · 2 TP · 0 SL · 100% · +96.18
 App · BREAKOUT · 15M · SENT: 1 · 0 TP · 0 SL · 0% · +0.00
-App · EMA 9 CROSS · 5M · BLOCKED: 9 · 2 TP · 5 SL · 28% · +21.00
+App · EMA 9 CROSS · 5M · BLOCKED: 10 · 2 TP · 5 SL · 28% · +21.00
 App · EMA 9 Cross · 5M · BLOCKED: 5 · 1 TP · 2 SL · 33% · +16.80
+App · ENGULFING CANDLE · 240M · BLOCKED: 1 · 0 TP · 0 SL · 0% · +0.00
 App · ENGULFING CANDLE · 30M · SENT: 1 · 0 TP · 0 SL · 0% · +0.00
 App · Engulfing Candle · 4H · BLOCKED: 1 · 0 TP · 0 SL · 0% · +0.00
 App · HIGHER-LOW / LOWER-HIGH · 5M · BLOCKED: 10 · 3 TP · 6 SL · 33% · -1.21
 App · Higher-Low / Lower-High · 5M · BLOCKED: 11 · 2 TP · 4 SL · 33% · -2.31
-App · INSIDE-BAR BREAKOUT · 15M · BLOCKED: 9 · 4 TP · 2 SL · 66% · +40.68
+App · INSIDE-BAR BREAKOUT · 15M · BLOCKED: 10 · 4 TP · 3 SL · 57% · +36.82
 App · Inside-Bar Breakout · 15M · BLOCKED: 6 · 1 TP · 2 SL · 33% · -2.38
 App · MOMENTUM · 30M · BLOCKED: 1 · 0 TP · 0 SL · 0% · +0.00
 App · Market Stretch · 15M · BLOCKED: 1 · 1 TP · 0 SL · 100% · +10.40
@@ -294,4 +298,4 @@ App · Order Block (BSL / SSL) · 15M · BLOCKED: 1 · 0 TP · 1 SL · 0% · -6.
 App · Pullback Scalp · 15M · BLOCKED: 1 · 0 TP · 0 SL · 0% · +0.00
 App · SMALL TREND · 5M · BLOCKED: 8 · 4 TP · 3 SL · 57% · +40.38
 App · Trend EMA 50/100 · 30M · BLOCKED: 3 · 0 TP · 1 SL · 0% · -23.03
-EA · EA ·  · EA REJECT: 5 · 0 TP · 0 SL · 0% · +0.00
+EA · EA ·  · EA REJECT: 6 · 0 TP · 0 SL · 0% · +0.00
