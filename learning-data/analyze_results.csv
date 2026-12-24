@@ -1,4 +1,28 @@
 Ended (Dubai),Method,Timeframe,Result,Side,Price move $,Wide
+2026-12-24 21:45:00,"Scalping",15M,SL,BUY,-28.40,WIDE
+2026-12-24 21:45:00,"EMA 9 Cross",15M,Expired,BUY,23.59,
+2026-12-24 20:45:00,"EMA 9 Cross",5M,SL,BUY,-16.69,WIDE
+2026-12-24 20:30:00,"EA Watcher 24/7",15M,SL,BUY,-11.96,WIDE
+2026-12-24 19:55:00,"EA Watcher 24/7",5M,SL,BUY,-11.30,WIDE
+2026-12-24 19:25:00,"S/R Bounce Scalp",5M,LOCK,BUY,5.76,WIDE
+2026-12-24 19:05:00,"FVG 50% (CE) + 4H Trend",5M,SL,SELL,-6.59,WIDE
+2026-12-24 19:00:00,"Donchian 96 Breakout",5M,SL,SELL,-12.46,WIDE
+2026-12-24 18:55:00,"Break & Retest (swing level)",5M,SL,SELL,-12.23,WIDE
+2026-12-24 18:55:00,"Inside-Bar Breakout",5M,SL,SELL,-10.63,WIDE
+2026-12-24 18:30:00,"Inside-Bar Breakout",15M,SL,BUY,-10.23,WIDE
+2026-12-24 18:30:00,"S/R Bounce Scalp",5M,SL,BUY,-4.40,WIDE
+2026-12-24 18:30:00,"Pullback Scalp",15M,SL,BUY,-19.19,WIDE
+2026-12-24 18:15:00,"Flag Breakout (bull / bear flag)",15M,SL,BUY,-13.50,WIDE
+2026-12-24 18:15:00,"Break & Retest (swing level)",5M,SL,BUY,-7.28,WIDE
+2026-12-24 18:03:13,"S/R Bounce Scalp",5M,SL,BUY,-6.99,WIDE
+2026-12-24 18:00:00,"EA Watcher 24/7",5M,SL,BUY,-5.70,WIDE
+2026-12-24 18:00:00,"Inside-Bar Breakout",5M,SL,BUY,-8.45,WIDE
+2026-12-24 18:00:00,"Scalping",4H,SL,BUY,-14.40,
+2026-12-24 17:30:00,"Engulfing Candle",5M,SL,SELL,-5.89,WIDE
+2026-12-24 17:20:48,"S/R Bounce Scalp",5M,SL,BUY,-4.40,WIDE
+2026-12-24 17:05:00,"Engulfing Candle",5M,LOCK,SELL,5.60,WIDE
+2026-12-24 17:00:00,"Inside-Bar Breakout",5M,LOCK,SELL,5.60,WIDE
+2026-12-24 16:30:00,"Momentum Thrust",30M,LOCK,BUY,26.73,
 2026-12-24 16:20:00,"Scalping",5M,SL,BUY,-22.26,WIDE
 2026-12-24 16:15:00,"Donchian 96 Breakout",5M,SL,BUY,-10.05,WIDE
 2026-12-24 16:10:34,"Triangle / Pennant Breakout",15M,SL,BUY,-18.57,WIDE
