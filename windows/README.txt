@@ -7,7 +7,7 @@ THIS PC: VIEW ONLY  = shows everything, sends nothing to the EA. The phone trade
 THIS PC: TRADE      = this PC sends orders and settings. Put Power OFF on the phone first,
                       or every signal is sent twice. Auto Trade must be ON too.
 
-Against tab (Windows only), three switches, all OFF at first:
+Against tab (also on the phone from 4.19.0), three switches, all OFF at first:
   Against Trade (opposite) = takes every Analyze signal the other way (BUY = SELL). Lost money in the 17-month test.
   After failure            = waits until the Analyze trade hits its SL, then trades the other way. Best on 1H.
   Same time against        = trades against the method at the moment of the signal, with its own SL and TP. Use 1H and 4H.

@@ -13,12 +13,13 @@ import UIKit
 enum AnalyzeTrade {
     static let d = UserDefaults.standard
     static let tfs = [5, 15, 30, 60, 240]     // 4.9.1: 4H added (own ON/OFF, default OFF)          // 4.9.0: 5M added back as its own ON/OFF (default OFF); 4H never
-    static var on: Bool { get { d.bool(forKey: "at_on") } set { d.set(newValue, forKey: "at_on") } }
+    static var on: Bool { get { d.bool(forKey: "at_on") && !AgainstTrade.anyOn }      // 4.19.0: never together with the Against tab
+                          set { d.set(newValue, forKey: "at_on"); if newValue { AgainstTrade.on = false; AgainstTrade.fail = false; AgainstTrade.now = false } } }
     /// 4.9.0: only Analyze Trade orders go out (every other app method and the EA's own methods stop). Default OFF.
     static var only: Bool { get { d.bool(forKey: "at_only") } set { d.set(newValue, forKey: "at_only") } }
     /// 4.17.0: Wide SL / TP for new Analyze signals (boxes, orders, results). Default OFF.
     static var wide: Bool { get { d.bool(forKey: "at_wide") } set { d.set(newValue, forKey: "at_wide") } }
-    static var onlyActive: Bool { on && only }
+    static var onlyActive: Bool { AgainstTrade.anyOn || (on && only) }
     static func key(_ st: AnalyzeStrategy, _ tf: Int) -> String { "at_allow_\(st.rawValue)_\(tf)" }
     static func allowed(_ st: AnalyzeStrategy, _ tf: Int) -> Bool { tfs.contains(tf) && d.bool(forKey: key(st, tf)) }
     static func setAllowed(_ st: AnalyzeStrategy, _ tf: Int, _ v: Bool) { d.set(v, forKey: key(st, tf)) }
@@ -43,10 +44,10 @@ enum AnalyzeTrade {
         let confirmedAt: TimeInterval; let id: String; var wide = false }
 
     /// Fresh confirmed signals (blocked by backtest or not, conflict or not) of the switched-ON method + timeframes.
-    static func signals(results: [String: AnalyzeResult], now: TimeInterval) -> [Signal] {
+    static func signals(results: [String: AnalyzeResult], now: TimeInterval, all: Bool = false) -> [Signal] {
         var out: [String: Signal] = [:]
         for st in methods {
-            for tf in tfs where allowed(st, tf) {
+            for tf in tfs where all ? st.runs(on: tf) : allowed(st, tf) {
                 let fresh = Double(tf) * 60 + 90            // only a signal confirmed within the last candle (never an old one)
                 // 1) the confirmation memory: keeps the setup even when the backtest held it back or a conflict hid it
                 if let s = SetupLockStore.shared.get("\(st.rawValue)|\(tf)").setup, s.active, s.entry > 0, s.sl > 0, s.tp > 0,
@@ -72,6 +73,7 @@ extension RealtimeGoldEngine {
     /// Sends every new fresh signal once. Safe to call after any Analyze scan.
     @MainActor
     func analyzeTradeSend(_ results: [String: AnalyzeResult]) async {
+        await againstScan(results)          // 4.19.0
         guard AnalyzeTrade.on else { return }
         let now = Date().timeIntervalSince1970
         var sent = AnalyzeTrade.sent
@@ -117,7 +119,7 @@ extension RealtimeGoldEngine {
     func analyzeTradeIfDue(force: Bool = false) async {
         // 4.9.0: a new closed XM bar always runs the Analyze scan (results log + TP stats), as the hidden Analyze tab used to do;
         // orders only when Analyze Trade is ON (checked in analyzeTradeSend)
-        guard AnalyzeTrade.on || force else { return }
+        guard AnalyzeTrade.on || AgainstTrade.anyOn || force else { return }
         let now = Date().timeIntervalSince1970
         let last = UserDefaults.standard.double(forKey: "at_last_scan")
         let active = UIApplication.shared.applicationState == .active
@@ -129,6 +131,7 @@ extension RealtimeGoldEngine {
         let mk = AnalyzeMarket(bars: loaded.bars, mt5: Set(loaded.sources.filter { $0.value.hasPrefix("MT5") }.map { $0.key }), enforceMT5: true, gap: [:])
         let live = analyzeLivePrice
         SignalJournal.shared.candles(loaded.bars[5] ?? [], now: now)          // 4.16.0: TP / SL of every sent order
+        AgainstLog.shared.candles(loaded.bars, now: now)                      // 4.19.0
         TrendGuard.shared.update(loaded.bars[240] ?? [], now: now)            // 4.16.0
         MethodRules.shared.update(loaded.bars)
         SetupLock.nearTPLock = nearLockOn

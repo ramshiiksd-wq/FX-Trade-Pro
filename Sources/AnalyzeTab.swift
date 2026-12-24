@@ -51,6 +51,7 @@ final class AnalyzeModel: ObservableObject {
         status = "Loading candles…"
         let loaded = await engine.analyzeLoadCandlesMT5()   // 3.2.33: MT5 bars of your gold symbol first, old feed as fallback
         let settings = engine.analyzeSettingsSnapshot()
+        AgainstLog.shared.candles(loaded.bars, now: now)             // 4.19.0
         TrendGuard.shared.update(loaded.bars[240] ?? [], now: now)   // 4.16.0
         MethodRules.shared.update(loaded.bars)
         SetupLock.nearTPLock = engine.nearLockOn                     // 4.16.0

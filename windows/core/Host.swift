@@ -146,7 +146,7 @@ struct FXSettingsCard: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("SETTINGS FROM THE PHONE").font(.caption.bold()).foregroundColor(.gray)
             Text(ts > 0 ? "Last copy: " + FastFmt.dubai(Double(ts), "dd MMM HH:mm") + " Dubai" : "No copy yet").font(.caption.bold()).foregroundColor(ts > 0 ? .green : .orange)
-            Text("On the phone: Connect tab, Copy settings to PC (app 4.18.0). This window needs Power ON to receive them.").font(.caption2).foregroundColor(.gray)
+            Text("On the phone: Connect tab, Copy settings to PC (app 4.18.0 or newer). This window needs Power ON to receive them.").font(.caption2).foregroundColor(.gray)
         }
         .padding().frame(maxWidth: .infinity, alignment: .leading).glassCard()
     }

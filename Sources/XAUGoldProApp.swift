@@ -1689,7 +1689,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
             "afOnly": amdFvgOnly,
             "afLive": amdFvgLive,
             // bridge v3.61 (unsigned): NEWS orders (tag NW), placed and watched by the EA itself
-            "nwOn": masterPowerOn && isAutoTradeEnabled && newsOn,
+            "nwOn": masterPowerOn && isAutoTradeEnabled && newsOn && !AgainstTrade.anyOn,
             "nwLive": newsLive,
             "nwDist": min(max(newsDist, 2), 30), "nwSL": min(max(newsSL, 3), 40), "nwRR": min(max(newsRR, 0.5), 5),
             "nwLot": min(max(newsLot, 0), 100), "nwSpread": min(max(newsMaxSpread, 0.3), 5),
@@ -1782,7 +1782,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
         parts.append("NW|\(masterPowerOn && isAutoTradeEnabled && newsOn ? 1 : 0)|\(newsLive ? 1 : 0)|\(newsDist)|\(newsSL)|\(newsRR)|\(newsLot)|\(newsMaxSpread)|"
                      + NewsCalendar.payload(now: Date().timeIntervalSince1970, kinds: newsKinds))      // 4.16.0: a change reaches the EA at once
         parts.append("AF|\(amdFvgOn ? 1 : 0)|\(amdFvgRR)|\(amdFvgMaxSL)|\(amdFvgLot)|\(amdFvgMaxPos)|\(amdFvgHtf ? 1 : 0)|\(amdFvgTrendTf)|\(amdFvgOnly ? 1 : 0)|\(amdFvgLive ? 1 : 0)|NL|\(nearLockOn ? 1 : 0)|BE|\(beAllOn ? 1 : 0)|\(beAllR)")   // 4.16.0: these waited up to 20 min before
-        parts.append("SD|\(maxSameDirClamped)")
+        parts.append("SD|\(maxSameDirClamped)|ONLY|\(AnalyzeTrade.onlyActive ? 1 : 0)|\(AgainstTrade.anyOn ? 1 : 0)")      // 4.19.0: "only this tab trades" reaches the EA at once
         parts.append("BT|\(BacktestGate.gateOn(.levelBounce) ? 1 : 0)|\(BacktestGate.lookback(.levelBounce))|\(BacktestGate.gateOn(.aiWatcher) ? 1 : 0)|\(BacktestGate.lookback(.aiWatcher))|\(BTConfig.scheduleMinutes())")
         parts.append("ST|\(smallTrendLimitEntry ? 1 : 0)|\(smallTrendLimitATRClamped)|\(smallTrendLimitBarsClamped)|\(smallTrendBE ? 1 : 0)|\(smallTrendTrend ? 1 : 0)|\(levelBounceLimitEntry ? 1 : 0)")
         let digest = SHA256.hash(data: Data(parts.joined(separator: ";").utf8))
@@ -1832,6 +1832,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
         TradeHistoryStore.shared.ingest(fromNtfy: text)   // 4.5.0: TRADEHIST (closed trades) from bridge v3.54
         await tradeHistoryAutoSyncIfDue()
         await LearningUpload.dueAndRun()   // 4.8.0
+        await againstTick()                       // 4.19.0
         await analyzeTradeIfDue(force: analyzeMT5Stamp != abarsBefore)   // also keeps the Analyze results log filling while that tab is closed   // 4.9.0: Analyze Trade 15M/30M/1H (new closed bar = now)
         await analyzeAutoPickIfDue()                      // 4.6.0: Analyze Auto Pick (5-min scan, switches methods)
         BacktestModel.shared.ingest(fromNtfy: text)   // 3.2.34: BTHIST (M5 history) + BTRES (EA backtest) from bridge v3.42
@@ -2887,12 +2888,12 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
         let tagNote = strategyTag.isEmpty ? "test" : "tag \(strategyTag)"
         // 3.2.39: removed strategies never send an order, even with an old saved switch
         if !isTest && removedStrategyTags.contains(strategyTag) { noteOrderAttempt("\(sideNote) \(tagNote) NOT sent: this strategy was removed in 3.2.39"); return false }
-        if !isTest && amdFvgOnly { noteOrderAttempt("\(sideNote) \(tagNote) NOT sent: AMD + iFVG is set as the only entry strategy"); return false }   // 4.11.0
+        if !isTest && amdFvgOnly && extras["against"] == nil { noteOrderAttempt("\(sideNote) \(tagNote) NOT sent: AMD + iFVG is set as the only entry strategy"); return false }   // 4.11.0
         // 4.16.0: 4H trend guard (Analyze Trade and every app method; manual / test orders never)
-        if !isTest, let why = TrendGuard.shared.block(isBuy: sideNote == "BUY", tag: strategyTag, timeframe: timeframe, now: Date().timeIntervalSince1970) {
+        if !isTest, extras["against"] == nil, let why = TrendGuard.shared.block(isBuy: sideNote == "BUY", tag: strategyTag, timeframe: timeframe, now: Date().timeIntervalSince1970) {
             noteOrderAttempt("\(sideNote) \(tagNote) NOT sent: \(why)"); return false
         }
-        if !isTest, let why = MethodRules.shared.block(isBuy: sideNote == "BUY", tag: strategyTag, timeframe: timeframe, now: Date().timeIntervalSince1970) {
+        if !isTest, extras["against"] == nil, let why = MethodRules.shared.block(isBuy: sideNote == "BUY", tag: strategyTag, timeframe: timeframe, now: Date().timeIntervalSince1970) {
             noteOrderAttempt("\(sideNote) \(tagNote) NOT sent: \(why)"); return false
         }
         if !isTest && !isAutoTradeEnabled { noteOrderAttempt("\(sideNote) \(tagNote) NOT sent: Auto Trade is OFF"); return false }
@@ -7115,7 +7116,7 @@ struct MainTerminalView: View {
         let args = ProcessInfo.processInfo.arguments
         if let i = args.firstIndex(of: "--fx-snapshot-tab") {
             let j = args.index(after: i)
-            if j < args.endIndex, let n = Int(args[j]), (0...7).contains(n) {
+            if j < args.endIndex, let n = Int(args[j]), (0...8).contains(n) {
                 return n
             }
         }
@@ -7143,6 +7144,7 @@ struct MainTerminalView: View {
                 case 3: MT5ConnectTab(engine: engine, store: pairsStore)
                 case 4: ProStrategiesTab(engine: engine)
                 case 5: AnalyzeTab(engine: engine, isActive: true)     // 3.2.29: Analyze tab
+                case 8: AgainstTab(engine: engine)                      // 4.19.0
                 case 7: NewsTab(engine: engine)                         // 4.16.0: high-impact news
                 default: BacktestTab(engine: engine)                    // 3.2.34: daily backtest + green gates
                 }
@@ -7165,7 +7167,8 @@ struct MainTerminalView: View {
                 (icon: "scope", label: "Pro"),
                 (icon: "chart.bar.xaxis", label: "Analyze"),
                 (icon: "clock.arrow.circlepath", label: "Backtest"),
-                (icon: "newspaper.fill", label: "News")
+                (icon: "newspaper.fill", label: "News"),
+                (icon: "arrow.left.arrow.right", label: "Against")
             ])
         }
         .onAppear {

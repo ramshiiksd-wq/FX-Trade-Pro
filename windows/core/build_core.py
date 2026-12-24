@@ -46,25 +46,6 @@ for f in sorted((R / 'Sources').glob('*.swift')):
         s = sub1(s, '            ThemedScreenBackground().ignoresSafeArea()\n', '')
         a = s.index('            if let webView = engine.sharedChartWebView {\n                PersistentWebViewContainer(webView: webView)\n                    .frame(width: 1'); b = s.index('            // 4.9.0 smooth scrolling', a); s = s[:a] + s[b:]
         a = s.index('        .background {\n            ZStack {\n                ThemedScreenBackground()'); b = s.index('        .safeAreaInset(', a); s = s[:a] + s[b:]
-    # the Windows-only "Against" tab (AgainstTab.swift): every Analyze signal turned around
-    if n == 'AnalyzeDirectTrade.swift':
-        s = sub1(s, 'set { d.set(newValue, forKey: "at_on") }', 'set { d.set(newValue, forKey: "at_on"); if newValue { AgainstTrade.on = false; AgainstTrade.fail = false; AgainstTrade.now = false } }')
-        s = sub1(s, 'static var onlyActive: Bool { on && only }', 'static var onlyActive: Bool { AgainstTrade.anyOn || (on && only) }')
-        s = sub1(s, 'static func signals(results: [String: AnalyzeResult], now: TimeInterval)', 'static func signals(results: [String: AnalyzeResult], now: TimeInterval, all: Bool = false)')
-        s = sub1(s, 'for tf in tfs where allowed(st, tf) {', 'for tf in tfs where all ? st.runs(on: tf) : allowed(st, tf) {')
-        s = sub1(s, '        guard AnalyzeTrade.on else { return }\n', '        await againstScan(results)\n        guard AnalyzeTrade.on else { return }\n')
-        s = sub1(s, 'guard AnalyzeTrade.on || force else { return }', 'guard AnalyzeTrade.on || AgainstTrade.anyOn || force else { return }')
-        s = sub1(s, '        TrendGuard.shared.update(loaded.bars[240]', '        AgainstLog.shared.candles(loaded.bars, now: now)\n        TrendGuard.shared.update(loaded.bars[240]')
-    if n == 'XAUGoldProApp.swift':
-        s = sub1(s, 'if !isTest, let why = TrendGuard.shared.block', 'if !isTest, extras["against"] == nil, let why = TrendGuard.shared.block')
-        # "only this tab trades" is part of the settings: switching it must reach the EA at once, also within 3 min of the last message
-        s = sub1(s, '        parts.append("SD|\\(maxSameDirClamped)")\n', '        parts.append("SD|\\(maxSameDirClamped)|ONLY|\\(AnalyzeTrade.onlyActive ? 1 : 0)|\\(AgainstTrade.anyOn ? 1 : 0)")\n')
-        s = sub1(s, 'if !isTest && amdFvgOnly {', 'if !isTest && amdFvgOnly && extras["against"] == nil {')
-        s = sub1(s, '"nwOn": masterPowerOn && isAutoTradeEnabled && newsOn,', '"nwOn": masterPowerOn && isAutoTradeEnabled && newsOn && !AgainstTrade.anyOn,')
-        s = sub1(s, 'if !isTest, let why = MethodRules.shared.block', 'if !isTest, extras["against"] == nil, let why = MethodRules.shared.block')
-        s = sub1(s, '        await analyzeTradeIfDue(force: analyzeMT5Stamp != abarsBefore)', '        await againstTick()\n        await analyzeTradeIfDue(force: analyzeMT5Stamp != abarsBefore)')
-        s = sub1(s, '                case 7: NewsTab(engine: engine)', '                case 8: AgainstTab(engine: engine)\n                case 7: NewsTab(engine: engine)')
-        s = sub1(s, '(icon: "newspaper.fill", label: "News")\n', '(icon: "newspaper.fill", label: "News"),\n                (icon: "arrow.left.arrow.right", label: "Against")\n')
     if n == 'BacktestTab.swift':
         # the heavy replays run in the second core
         a = s.index('        Task.detached(priority: .utility) {\n            let market = h.market(lastDays: 400)'); b = s.index('    /// 4.6.3: Auto Pick starting stats.', a)

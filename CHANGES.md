@@ -6,6 +6,14 @@
 
 
 
+## 4.19.0 (77): the Against tab, now also on the phone (Bridge stays v3.62)
+- **Against tab**, one shared file for the phone and Windows. Three switches, all OFF at first; turning one ON switches Analyze Trade OFF, and while one is ON
+  only this tab trades (Signals, Pro, Auto Pick, News and the EA's own methods send nothing).
+  Opposite = every Analyze signal turned around. After failure = the other way once Analyze hit its SL. Same time against = at the signal, with its own SL and TP.
+- Per method and timeframe ON / OFF, break-even, near-TP lock, Wide, 4H trend switches, chart, results, day by day with opened / TP / SL setup by setup.
+- Turning "Analyze Trade only" ON or OFF now reaches the EA at once, also within 3 minutes of the last settings message.
+- "Copy settings to PC" also copies the Against tab's switches. Only one device should trade: keep Power OFF on the other one.
+
 ## 4.18.0 (76): the whole phone app on Windows, news alert, smaller releases (Bridge stays v3.62)
 - **Windows app = the phone app.** It now runs the phone's own Swift code (every tab, card, method, setting, order check, backtest and alert), compiled to
   WebAssembly (`windows/core`). Nothing is ported by hand any more, so a phone update reaches Windows by building it again. Starts as **VIEW ONLY**: nothing is
