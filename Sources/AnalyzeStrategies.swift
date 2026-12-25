@@ -26,13 +26,14 @@ enum AnalyzeStrategy: String, CaseIterable, Identifiable {
     case donchian96                                                           // 4.9.0 Donchian 96 breakout (Analyze + Analyze Trade only, tag DN)
     case amdFvg                                                               // 4.12.0 AMD + iFVG (same rules as the EA's tag F, bridge v3.57)
     case breakRetest, trend4hEma, londonORB, nyORB, fvgCE, triangleBO         // 4.14.0 the six backtest-report winners (Analyze + Analyze Trade only)
+    case nyFalse, fixFalse                                                    // 4.21.0 false breaks at New York / gold fix time (Analyze + Analyze Trade only)
     case ssD1H1, ssM30, ssD1M15, ssPSAR, ssST                                 // 3.2.38: structure / trend strategies (tags 1-5)
     case goldRSniper, goldRBreakout                                           // 3.2.39: the EA's Gold strategy R (tag R), app-side port
     case watchFade, watchTokyo, watchStretch                                  // 3.2.40: WATCH-ONLY setups (tags W1 W2 W3): shown here, never traded
     // 3.2.39: only the kept strategies are analyzed / listed (removed cases stay for old saved data).
     static var allCases: [AnalyzeStrategy] {
         [.scalp, .smallTrend, .breakout, .aiWatcher, .volumeSpike, .momentum, .simpleBreakout, .ema9,
-         .trendMove, .donchian96, .flagBreakout, .amdFvg, .breakRetest, .trend4hEma, .londonORB, .nyORB, .fvgCE, .triangleBO, .hlLh, .asiaSweep, .insideBar, .engulfing, .orderBlock, .stretch, .srBounce, .trendEMA, .rsiFade, .pullScalp, .momThrust,
+         .trendMove, .donchian96, .flagBreakout, .amdFvg, .breakRetest, .trend4hEma, .londonORB, .nyORB, .nyFalse, .fixFalse, .fvgCE, .triangleBO, .hlLh, .asiaSweep, .insideBar, .engulfing, .orderBlock, .stretch, .srBounce, .trendEMA, .rsiFade, .pullScalp, .momThrust,
          .ssD1H1, .ssD1M15, .ssPSAR, .ssST, .goldRSniper, .goldRBreakout, .watchFade, .watchTokyo, .watchStretch]
     }
 
@@ -42,7 +43,9 @@ enum AnalyzeStrategy: String, CaseIterable, Identifiable {
 
     /// 3.2.40: the watch-only setup behind this strategy (nil for every trading strategy).
     /// Analyze-only methods with no in-app backtest: no backtest gate, signal on the trigger candle.
-    var noBacktestGate: Bool { [.donchian96, .flagBreakout, .amdFvg, .breakRetest, .trend4hEma, .londonORB, .nyORB, .fvgCE, .triangleBO].contains(self) }
+    var noBacktestGate: Bool { [.donchian96, .flagBreakout, .amdFvg, .breakRetest, .trend4hEma, .londonORB, .nyORB, .fvgCE, .triangleBO, .nyFalse, .fixFalse].contains(self) }
+    /// 4.21.0: only on its tested timeframe, never in the Against tab, no Wide SL / TP.
+    var falseBreak: Bool { self == .nyFalse || self == .fixFalse }
     /// Order tag for Analyze Trade orders of the Analyze-only methods (nil = the backtest method's tag).
     var analyzeTag: String? {
         switch self {
@@ -53,6 +56,8 @@ enum AnalyzeStrategy: String, CaseIterable, Identifiable {
         case .trend4hEma: return "TE"
         case .londonORB: return "LO"
         case .nyORB: return "NO"
+        case .nyFalse: return "NF"
+        case .fixFalse: return "GF"
         case .fvgCE: return "CE"
         case .triangleBO: return "TR"
         default: return nil
@@ -125,6 +130,8 @@ enum AnalyzeStrategy: String, CaseIterable, Identifiable {
         case .trend4hEma: return "4H Trend + EMA 9/21 Cross"
         case .londonORB: return "London Open Range Breakout"
         case .nyORB: return "NY Opening Range Breakout"
+        case .nyFalse: return "NY False Break"
+        case .fixFalse: return "Gold Fix False Break"
         case .fvgCE: return "FVG 50% (CE) + 4H Trend"
         case .triangleBO: return "Triangle / Pennant Breakout"
         case .watchFade, .watchTokyo, .watchStretch: return watch?.title ?? rawValue
@@ -177,7 +184,8 @@ enum AnalyzeStrategy: String, CaseIterable, Identifiable {
         case .flagBreakout: return [30]
         case .amdFvg: return [15]
         case .breakRetest, .trend4hEma: return [60]
-        case .londonORB, .nyORB, .fvgCE, .triangleBO: return [15]
+        case .londonORB, .nyORB, .fvgCE, .triangleBO, .fixFalse: return [15]
+        case .nyFalse: return [30]
         case .watchFade, .watchTokyo, .watchStretch: return AnalyzeTF.all     // same signals on every timeframe
         default: return [5]
         }
@@ -214,10 +222,10 @@ enum AnalyzeStrategy: String, CaseIterable, Identifiable {
     /// Sniper and the Pro patterns read a fixed candle stack (M5 + M15 + H1 [+ H4]); they only run in their own column.
     var fixedStack: Bool { self == .sniper || pro != nil }
 
-    func runs(on tf: Int) -> Bool { (fixedStack || structStrategy != nil || goldR != nil) ? nativeTFs.contains(tf) : true }
+    func runs(on tf: Int) -> Bool { (fixedStack || structStrategy != nil || goldR != nil || falseBreak) ? nativeTFs.contains(tf) : true }
 
     /// 4.17.0: Wide SL / TP covers the methods it was tested on (not AMD + iFVG, Gold R, structure / trend, morning setups).
-    var canWide: Bool { watch == nil && structStrategy == nil && goldR == nil && !fixedStack && self != .amdFvg }
+    var canWide: Bool { watch == nil && structStrategy == nil && goldR == nil && !fixedStack && self != .amdFvg && !falseBreak }
 
     /// Candle series the history scan steps along.
     func scanTF(_ tf: Int) -> Int { fixedStack ? 5 : tf }
@@ -857,6 +865,10 @@ enum AnalyzeCalc {
         case .trend4hEma: return Top6.trend4hEma(m.series(tf), tf: tf, h4: m.series(240))
         case .londonORB: return Top6.londonORB(m.series(tf), tf: tf)
         case .nyORB: return Top6.nyORB(m.series(tf), tf: tf)
+        case .nyFalse, .fixFalse:
+            guard st.nativeTFs.contains(tf), let last = m.series(tf).last else { return .wait("Only on \(AnalyzeTF.label(st.nativeTFs[0]))") }
+            let r = st == .fixFalse ? FalseBreak.goldFix(m.series(tf)) : FalseBreak.newYork(m.series(tf)) { TrendGuard.bias(m.series(240), now: last.time.timeIntervalSince1970 + Double(tf * 60)).side }
+            return r.0.map { .signal($0.side, entry: $0.entry, sl: $0.sl, tp: $0.tp, reason: $0.text) } ?? .wait(r.1)
         case .fvgCE: return Top6.fvgCE(m.series(tf), tf: tf, h4: m.series(240))
         case .triangleBO: return Top6.triangle(m.series(tf), tf: tf)
         default:

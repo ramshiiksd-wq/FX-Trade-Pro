@@ -931,7 +931,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
         if let n = analyzeTagNames[s] { return n }       // 4.16.0: the two-letter Analyze / News tags
         return baseStrategyName(s)
     }
-    static let analyzeTagNames: [String: String] = ["BR": "BREAK & RETEST", "TE": "4H TREND + EMA 9/21", "LO": "LONDON ORB", "NO": "NY ORB",
+    static let analyzeTagNames: [String: String] = ["BR": "BREAK & RETEST", "TE": "4H TREND + EMA 9/21", "LO": "LONDON ORB", "NO": "NY ORB", "NF": "NY FALSE BREAK", "GF": "GOLD FIX FALSE BREAK",
                                                     "CE": "FVG 50% + 4H", "TR": "TRIANGLE", "NW": "NEWS"]
     private static func baseStrategyName(_ s: String) -> String { s == "S" ? "SCALP" : (s == "B" ? "BOUNCE" : (s == "L" ? "LAYERS" : (s == "F" ? "AMD + iFVG" : (s == "P" ? "LEVEL SCALPER" : (s == "X" ? "PRO" : (s == "H" ? "BREAKOUT" : (s == "E" ? "SMALL TREND" : (s == "G" ? "LEVEL BOUNCE" : s == "DN" ? "DONCHIAN 96" : s == "FL" ? "FLAG BREAKOUT" : (StructStrategy.of(tag: s)?.title.uppercased() ?? NewStrategy.allCases.first { $0.tag == s }?.title.uppercased() ?? "NORMAL"))))))))) }
 

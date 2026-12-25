@@ -6,6 +6,11 @@
 
 
 
+## 4.21.0 (80) / Bridge v3.64: two false-break methods (both start OFF)
+- **NY False Break 30M** (tag NF): 08:30-11:00 New York, false break of the Asia or London high / low, with the 4H trend, 3R.
+- **Gold Fix False Break 15M** (tag GF): 15:00-16:30 London, false break of the 4 hours before, 2R.
+- Analyze tab only: one timeframe each, never in the Against tab, no Wide SL / TP. Test numbers are in FalseBreak.swift. The EA needs v3.64 to know the two tags.
+
 ## 4.20.0 (79) / Bridge v3.63: Early lock for all tabs
 - **Early lock** (default OFF, one switch shown on Analyze, Against, Signals, Pro and News): when price made N% of the way to TP (25% to 100%, default 50%)
   the EA moves the SL to half of that. **Rising lock**: another 10% for every further 10% of the way. Never loosens a stop. Not for manual trades and the Level Scalper.

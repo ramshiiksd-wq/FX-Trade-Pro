@@ -707,7 +707,7 @@ struct AgainstTab: View {
     private func may(_ st: AnalyzeStrategy, _ t: Int) -> Bool { view == 1 ? AgainstTrade.failAllowed(st, t) : (view == 2 ? AgainstTrade.nowAllowed(st, t) : AgainstTrade.allowed(st, t)) }
     private func setMay(_ st: AnalyzeStrategy, _ t: Int, _ v: Bool) { if view == 1 { AgainstTrade.d.set(v, forKey: AgainstTrade.failKey(st, t)) } else if view == 2 { AgainstTrade.d.set(v, forKey: AgainstTrade.nowKey(st, t)) } else { AgainstTrade.setAllowed(st, t, v) } }
     private var methodsCard: some View {
-        let ms = AnalyzeTrade.methods, all = ms.flatMap { m in AnalyzeTrade.tfs.filter { m.runs(on: $0) }.map { (m, $0) } }
+        let ms = AnalyzeTrade.methods.filter { !$0.falseBreak }, all = ms.flatMap { m in AnalyzeTrade.tfs.filter { m.runs(on: $0) }.map { (m, $0) } }
         let n = all.filter { may($0.0, $0.1) }.count
         return card {
             Text("\(["OPPOSITE", "AFTER FAILURE", "SAME TIME"][view]): METHODS THAT MAY TRADE · \(n) of \(all.count) ON").font(.caption.bold()).foregroundColor(.white)

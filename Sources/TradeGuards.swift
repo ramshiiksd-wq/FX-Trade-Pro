@@ -14,7 +14,7 @@ final class TrendGuard {
         set { UserDefaults.standard.set(newValue, forKey: key) }
     }
     /// Asia Sweep, Market Stretch, RSI Fade (counter-moves); structure / trend R; AMD (own filter); the three morning setups.
-    static let exempt: Set<String> = ["2", "Z", "U", "1", "3", "4", "5", "R", "F", "J", "K", "Q"]
+    static let exempt: Set<String> = ["2", "Z", "U", "1", "3", "4", "5", "R", "F", "J", "K", "Q", "GF"]
     private let lock = NSLock()
     private var side = 0
     private var barClose: TimeInterval = 0

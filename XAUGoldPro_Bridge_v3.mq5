@@ -3,7 +3,7 @@
 //|                                  Copyright 2026, XAUGoldPro App  |
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, XAUGoldPro"
-#property version   "3.63"
+#property version   "3.64"
 #property strict
 
 #include <Trade\Trade.mqh>
@@ -622,7 +622,7 @@ int OnInit()
    g_bridgeLastMs = GetTickCount64();
    LoadGoldGates();
    LoadPairsState();
-   Print("XAUGoldPro Bridge v3.63 gold-only started | Account type: ", AccountTypeText(),
+   Print("XAUGoldPro Bridge v3.64 gold-only started | Account type: ", AccountTypeText(),
          " | Signature required: ", (InpRequireSignature ? "YES" : "NO"),
          " | GOLD24-7 signal feed: ", (SigAllowed() ? "ON" : "OFF"), " | price stream: ", (StreamAllowed() ? "ON" : "OFF"),
          " | ntfy published (24 h): ", PubCount24(TimeGMT()), " | publishing paused until: ", (g_pubPauseTo > TimeGMT() ? PubDubai(g_pubPauseTo) : "no"),
@@ -1620,10 +1620,10 @@ string CleanTag(string tag)
    return "";
 }
 // v3.61: Analyze Trade methods (app 4.9.0 / 4.14.0): DN Donchian 96, FL Flag, BR Break & Retest, TE 4H trend + EMA 9/21, LO London ORB,
-// NO NY ORB, CE FVG 50%, TR Triangle. NW = NEWS orders (placed by this EA).
+// NO NY ORB, CE FVG 50%, TR Triangle, v3.64: NF NY False Break, GF Gold Fix False Break. NW = NEWS orders (placed by this EA).
 bool IsTwoLetterTag(string tag)
 {
-   return (tag == "DN" || tag == "FL" || tag == "BR" || tag == "TE" || tag == "LO" || tag == "NO" || tag == "CE" || tag == "TR" || tag == "NW");
+   return (tag == "DN" || tag == "FL" || tag == "BR" || tag == "TE" || tag == "LO" || tag == "NO" || tag == "CE" || tag == "TR" || tag == "NW" || tag == "NF" || tag == "GF");
 }
 // The tag part of an order comment "XAUGoldPro-<tag>": two letters when they are a known two-letter tag, else one.
 string TagPart(string c)

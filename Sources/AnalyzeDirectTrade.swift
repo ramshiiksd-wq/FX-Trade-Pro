@@ -46,7 +46,7 @@ enum AnalyzeTrade {
     /// Fresh confirmed signals (blocked by backtest or not, conflict or not) of the switched-ON method + timeframes.
     static func signals(results: [String: AnalyzeResult], now: TimeInterval, all: Bool = false) -> [Signal] {
         var out: [String: Signal] = [:]
-        for st in methods {
+        for st in methods where !(all && st.falseBreak) {      // 4.21.0: the false breaks are never traded the other way
             for tf in tfs where all ? st.runs(on: tf) : allowed(st, tf) {
                 let fresh = Double(tf) * 60 + 90            // only a signal confirmed within the last candle (never an old one)
                 // 1) the confirmation memory: keeps the setup even when the backtest held it back or a conflict hid it
