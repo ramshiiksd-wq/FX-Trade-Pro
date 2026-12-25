@@ -4,6 +4,7 @@ Read this first on every run. Add dated findings at the top of the right section
 A finding needs evidence (counts, TP %, dates). Nothing here changes the app by itself: code changes are proposed, the owner approves.
 
 ## Market behaviour (XAUUSD, Dubai time)
+- 2026-12-25 (Fri, Christmas): market closed. Dec 24 evening: bounce faded, ~3629-3633 at 21:30 Dubai. Week ahead thin: Mon Dec 28 normal hours, low volume; FOMC minutes (Dec 9 meeting) likely Wed Dec 30 ~23:00 Dubai (check); Jan 1 closed. Theme still strong USD / Fed hike bets.
 - 2026-12-24 (Thu, Christmas Eve, thin early close): bounce day after 6 down days. App data: ~3625-3635 early -> ~3650-3660 by 13-14h. Web search had no fresh 2026 news. Fri Dec 25 closed; Mon Dec 28 normal, thin holiday week (US Jan 1 closed).
 - 2026-12-23 (Wed, PCE day): gold ~3600, hot core PCE 3.4% y/y kept Fed hike bets firm (~83%); price flat to slightly down, tested Tue low (~3586). Dec 24 thin early close, Dec 25 closed, Dec 28 normal.
 - 2026-12-22 (Tue): fall went on, ~3611 (05h) -> ~3586 (15:45 Dubai), 5th down day of 6 (strong USD / Fed hike bets). Web search gave no fresh 2026 news this run. Wed Dec 23 US PCE + GDP + durables ~17:30 Dubai = main risk; Dec 24 early close, Dec 25 closed.
@@ -16,6 +17,9 @@ A finding needs evidence (counts, TP %, dates). Nothing here changes the app by 
 - 2026-12-15: gold weak, ~3780 (Dec 10) -> ~3690-3705 (Dec 15, US PPI day). Fed hiked Dec 9 (4.00-4.25%). Central-bank week: BoE/ECB Thu, BoJ Fri.
 
 ## Method results (from learning-data/signals.csv, trades.csv, analyze_results.csv)
+- 2026-12-25 run: new rows = Dec 24 16:20-21:45 (thin holiday evening). Analyze 20 TP/SL: 0 TP, -$233 (5M 0/14 -$135, 15M 0/5 -$83, 4H 0/1 -$14); BUY 0/15 -$185, SELL 0/5 -$48.
+  Worst: EA Watcher 0/4 -$36, Inside-Bar 0/3 -$26, S/R Bounce 0/5 -$26. trades.csv after 16:20: 35 trades 12 wins net -$4.8 (NY ORB 2 +$31.7, DN +$10, EA WATCHER -$14.5).
+  Lesson: thin pre-holiday evenings = no edge, every method lost -> candidate rule: pause Analyze Trade after 16:00 on early-close days (needs owner OK). No Windows files yet.
 - 2026-12-24 day (data 00:10-16:20 Dubai, upload ~16:39), Analyze 96 TP/SL: 39 TP (41%), net +$270. By TF: 5M 25/63 +$155, 15M 5/15 +$79, 30M 5/7 +$140, 1H 4/8 +$21, 4H 0/3 -$125.
   UP day: BUY 35/66 +$565, SELL 4/30 -$296 (day-trend side wins again, now 6 of 7 days; side flipped today). Hours 00-04h 12/27 -$11, 04-08h 6/31 -$128, 08-12h 19/24 +$494, 12-17h 2/14 -$85.
   Best n>=3: Pullback Scalp 5M 3/5 +$22, Break & Retest 5M 2/4 +$14, Momentum Thrust 5M 2/5 +$13, EA Watcher 5M 3/8 +$11. Worst: FVG CE+4H 5M 0/4 -$22, S/R Bounce 15M 0/3 -$20, Inside-Bar 5M 1/5 -$14.
@@ -70,6 +74,7 @@ A finding needs evidence (counts, TP %, dates). Nothing here changes the app by 
   trades.csv since Dec 8: MANUAL 305 trades +$184.5 net; LEVEL SCALPER 34 trades -$2.44 (11 wins); LEVEL BOUNCE 3 -$11.39.
 
 ## New method ideas (tested / pending / rejected)
+- 2026-12-25: no idea tested (holiday, market closed). FVG CE+4H still next candidate.
 - 2026-12-23: no idea tested (no new data). FVG CE+4H still next candidate.
 - 2026-12-22: no new idea tested (time spent on 145-order check). FVG CE+4H still next candidate (live SENT today 4/9 filled TP, +$27).
 - 2026-12-21: no new idea tested this run. Candidate for next run: FVG 50% CE + 4H trend (16/19 TP live today) -> backtest on XM M5 with OOS split.
@@ -135,6 +140,7 @@ A finding needs evidence (counts, TP %, dates). Nothing here changes the app by 
   (19-20h alone was +$146 OOS). Hour filter does not hold out-of-sample. Live 19h losses likely news/US-open, not a stable hour edge.
 
 ## Proposed changes waiting for the owner
+- 2026-12-25: holiday guard - skip Analyze Trade orders after 16:00 Dubai on early-close days (Dec 24/31). Evidence so far 1 day only (Dec 24 evening 0/20, -$233) -> wait for Dec 31 before coding.
 - 2026-12-22: URGENT check: Analyze Trade sent 145 orders (all methods, 5M incl). 5M orders 13 TP / 45 SL. Proposal: turn 5M OFF again in Analyze Trade and keep only the tested ones (Flag 30M + 4H filter, Donchian 1H, $30-$50 1H). SENT results now logged (Dec 18 request partly done; 49 still OPEN).
 - 2026-12-21: (a) Still open: SENT rows stay OPEN in signals.csv -> app should log real result. (b) Owner: confirm which methods are now ON in Analyze Trade (16 SELL orders on 15M/30M today, not only the 3 from Dec 17) so runs can score the right list.
 - 2026-12-18: (a) Analyze Trade SENT rows stay OPEN forever in signals.csv -> app should write the real result (TP/SL/close $) so runs can score real orders.
