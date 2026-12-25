@@ -131,10 +131,10 @@ extension RealtimeGoldEngine {
         let mk = AnalyzeMarket(bars: loaded.bars, mt5: Set(loaded.sources.filter { $0.value.hasPrefix("MT5") }.map { $0.key }), enforceMT5: true, gap: [:])
         let live = analyzeLivePrice
         SignalJournal.shared.candles(loaded.bars[5] ?? [], now: now)          // 4.16.0: TP / SL of every sent order
+        SetupLock.nearTPLock = nearLockOn; EarlyLock.sync()                   // 4.20.0
         AgainstLog.shared.candles(loaded.bars, now: now)                      // 4.19.0
         TrendGuard.shared.update(loaded.bars[240] ?? [], now: now)            // 4.16.0
         MethodRules.shared.update(loaded.bars)
-        SetupLock.nearTPLock = nearLockOn
         let res = await Task.detached(priority: .userInitiated) { AnalyzeCalc.analyzeAll(mk, settings, live: live) }.value
         await analyzeTradeSend(res)
     }
@@ -202,6 +202,7 @@ struct AnalyzeTradeCard: View {
                         .font(.caption2).foregroundColor(Theme.muted)
                 }
             }.tint(.green)
+            EarlyLockSwitch(engine: engine)      // 4.20.0
             if engine.beAllOn {
                 HStack {
                     Text("Move to break-even at").font(.caption2).foregroundColor(.white)

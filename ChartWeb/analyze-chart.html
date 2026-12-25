@@ -142,6 +142,17 @@
           ctx.strokeStyle = '#f5c75c';
           ctx.lineWidth = 2;
           ctx.beginPath(); ctx.moveTo(x0, Math.round(yE) + 0.5); ctx.lineTo(x1, Math.round(yE) + 0.5); ctx.stroke();
+          // 4.20.0 the lock: where the SL stands now (orange), and the price that moves it (blue) with its new place (dotted)
+          if (!(isF && edit) && !dim) {
+            const hl = (p, col, dash, text) => {
+              const y = candles.priceToCoordinate(p); if (y === null) return;
+              ctx.strokeStyle = col; ctx.lineWidth = dash.length ? 1 : 2; ctx.setLineDash(dash);
+              ctx.beginPath(); ctx.moveTo(x0, Math.round(y) + 0.5); ctx.lineTo(x1, Math.round(y) + 0.5); ctx.stroke();
+              if (isF || boxes.length === 1) names.push({ tag: text, col: col, x1: x1, y: y });
+            };
+            if (b.lock) hl(b.lock, '#ff9f43', [], 'SL locked ' + b.lock.toFixed(2));
+            if (b.nextAt && (isF || boxes.length === 1)) { hl(b.nextAt, '#5bc0ff', [7, 4], 'Lock starts ' + b.nextAt.toFixed(2)); hl(b.nextTo, '#ff9f43', [2, 3], 'then SL ' + b.nextTo.toFixed(2)); }
+          }
           if (b.label) names.push({ b: b, x0: x0, top: Math.min(yT, yS), isF: isF });
           ctx.restore();
           hitRects.push({ id: b.id, x0: x0, x1: x1, y0: Math.min(yT, yS, yE), y1: Math.max(yT, yS, yE) });
@@ -152,7 +163,7 @@
       const ctx = scope.context, W = scope.mediaSize.width, H = scope.mediaSize.height;
       ctx.save();
       const used = [];
-      for (const n of names.sort((a, b) => (b.isF ? 1 : 0) - (a.isF ? 1 : 0))) {      // "SELL · Confirmed 01:35 Dubai": always fully inside the pane (never clipped at either edge)
+      for (const n of names.filter(n => !n.tag).sort((a, b) => (b.isF ? 1 : 0) - (a.isF ? 1 : 0))) {      // "SELL · Confirmed 01:35 Dubai": always fully inside the pane (never clipped at either edge)
         const text = n.b.label; let fs = 11, tw;
         for (;;) { ctx.font = '600 ' + fs + 'px -apple-system, "Segoe UI", sans-serif'; tw = ctx.measureText(text).width + 12; if (tw <= W - 8 || fs <= 8) break; fs -= 1; }
         const lx = Math.min(Math.max(n.x0 + 4, 4), Math.max(4, W - tw - 4));
@@ -165,6 +176,14 @@
         ctx.fillStyle = n.b.dashed ? '#b8bcc6' : '#f5c75c';
         ctx.textBaseline = 'middle';
         ctx.fillText(text, lx + 6, ly + 8.5);
+      }
+      for (const n of names.filter(n => n.tag)) {      // lock prices, at the right end of their line
+        ctx.font = '600 10px -apple-system, "Segoe UI", sans-serif'; const w = ctx.measureText(n.tag).width + 10, x = Math.max(4, Math.min(n.x1, W) - w - 2);
+        const free = y => y >= 2 && y + 14 <= H - 2 && !used.some(u => x < u.x + u.w + 3 && u.x < x + w + 3 && y < u.y + 16 && u.y < y + 16);
+        const y = [n.y - 15, n.y + 2, n.y - 31, n.y + 18, n.y - 47, n.y + 34].find(free); if (y === undefined) continue;
+        used.push({ x: x, y: y, w: w });
+        ctx.fillStyle = 'rgba(19,23,34,0.92)'; roundRect(ctx, x, y, w, 14, 4); ctx.fill();
+        ctx.fillStyle = n.col; ctx.textBaseline = 'middle'; ctx.fillText(n.tag, x + 5, y + 7.5);
       }
       ctx.restore();
     }

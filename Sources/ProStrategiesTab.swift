@@ -73,6 +73,7 @@ struct ProStrategiesTab: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .glassCard()
 
+                    EarlyLockSwitch(engine: engine).padding().frame(maxWidth: .infinity, alignment: .leading).glassCard()      // 4.20.0
                     StructStrategyCards(engine: engine)   // 3.2.38: Structure D1+H1, D1>M15, PSAR+EMA200 H4, Supertrend H4 (tags 1 3 4 5)
                     goldRCard                             // 3.2.39: Gold strategy R (sniper 4H / breakout 1H, tag R, in the EA)
                     WatchOnlyCards(engine: engine)        // 3.2.40: three morning setups (watch only unless Allow trades is ON)

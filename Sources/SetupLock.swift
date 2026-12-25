@@ -31,11 +31,13 @@ struct LockedSetup: Codable, Equatable {
     var filledAt: TimeInterval? = nil  // open time of the candle that filled it
     var wide: Bool? = nil              // 4.17.0: made with Wide SL / TP (2x the method's stop, TP 3x that stop)
 
+    var locked: Double? = nil          // 4.20.0: the SL now stands at entry + this share of the way to TP (near-TP / Early lock)
+
     var waitingFill: Bool { limit == true && filledAt == nil && active }
     var confirmedAt: TimeInterval { signalOpen + barSec }
     var active: Bool { status == "active" }
     /// 3.2.36: result in price distance ($ per 1.00 lot-unit, same as the Analyze card): SL hit = -|entry - SL|, TP hit = +|TP - entry|.
-    var resultAmount: Double? { status == "SL hit" ? -abs(entry - sl) : (status == "TP hit" ? abs(tp - entry) : (status == "profit lock" ? SetupLock.lockAt * abs(tp - entry) : nil)) }
+    var resultAmount: Double? { status == "SL hit" ? -abs(entry - sl) : (status == "TP hit" ? abs(tp - entry) : (status == "profit lock" ? (locked ?? SetupLock.lockAt) * abs(tp - entry) : nil)) }
     /// "Last: SL hit −$14.00 at 05:50" (Dubai time of the candle that hit it) / "Last: expired at 06:20". nil while active.
     var closedLine: String? {
         guard !active else { return nil }
@@ -62,12 +64,36 @@ enum SetupLock {
     /// +50% of the target, so a near miss that turns around ends in profit. The app sets it from its switch; tests and the backtest: OFF.
     static var nearTPLock = false
     static let nearAt = 0.9, lockAt = 0.5
+    /// 4.20.0 Early lock (EarlyLock.swift sets it): from `earlyAt` of the way the SL is at half of that, "rising" = +10% for every further 10%.
+    /// Only candles that opened inside [earlySince, earlyUntil) count, so switching it never changes the past.
+    static var earlyOn = false, earlyAt = 0.5, earlyRise = false
+    static var earlySince = Double.infinity, earlyUntil = 0.0
+    /// Where the SL stands (share of the way to TP) after price made `frac` of the way in the candle that opened at `t`. 0 = not moved.
+    static func keep(_ frac: Double, _ t: TimeInterval) -> Double {
+        var k = 0.0
+        if t >= earlySince, t < earlyUntil, earlyAt < 1, frac + 1e-9 >= earlyAt {
+            k = earlyAt / 2 + (earlyRise ? ((frac - earlyAt) / 0.1 + 1e-6).rounded(.down) * 0.1 : 0)
+        }
+        if nearTPLock, frac + 1e-9 >= nearAt { k = max(k, lockAt) }
+        return k
+    }
+    /// The next step of the lock: at this share of the way the SL moves there. nil = nothing more to come.
+    static func next(keep k: Double) -> (at: Double, to: Double)? {
+        var c: [(at: Double, to: Double)] = []
+        if earlyOn, earlyAt < 1 {
+            if k + 1e-9 < earlyAt / 2 { c.append((earlyAt, earlyAt / 2)) }
+            else if earlyRise { let n = ((k - earlyAt / 2) / 0.1 + 1e-6).rounded(.down) + 1; if earlyAt + n * 0.1 < 0.999 { c.append((earlyAt + n * 0.1, earlyAt / 2 + n * 0.1)) } }
+        }
+        if nearTPLock, k + 1e-9 < lockAt { c.append((nearAt, lockAt)) }
+        return c.min { $0.at < $1.at }
+    }
 
     static func resolve(_ s0: LockedSetup, bars: [GoldCandle]) -> LockedSetup {
         var s = s0
-        var near = false                       // reached on an EARLIER candle (inside one candle the order of prices is unknown)
+        var kept = 0.0                         // lock reached on an EARLIER candle (inside one candle the order of prices is unknown)
+        s.locked = nil
         let way = abs(s0.tp - s0.entry)
-        guard s.active else { return s }
+        guard s0.active else { return s0 }
         for b in bars {
             let open = b.time.timeIntervalSince1970
             guard open > s.signalOpen + 0.5 else { continue }
@@ -88,12 +114,12 @@ enum SetupLock {
             if open + s.barSec > s.expiresAt + 0.5 { s.status = "expired"; s.resumeOpen = open; s.endedAt = s.expiresAt; return s }
             let hitSL = s.side > 0 ? b.low <= s.sl : b.high >= s.sl
             let hitTP = s.side > 0 ? b.high >= s.tp : b.low <= s.tp
-            if hitSL && !near { s.status = "SL hit"; s.resumeOpen = open + s.barSec; s.endedAt = open; return s }
-            if near, s.side > 0 ? b.low <= s.entry + lockAt * way : b.high >= s.entry - lockAt * way {
+            if hitSL && kept == 0 { s.status = "SL hit"; s.resumeOpen = open + s.barSec; s.endedAt = open; return s }
+            if kept > 0, s.side > 0 ? b.low <= s.entry + kept * way : b.high >= s.entry - kept * way {
                 s.status = "profit lock"; s.resumeOpen = open + s.barSec; s.endedAt = open; return s
             }
             if hitTP { s.status = "TP hit"; s.resumeOpen = open + s.barSec; s.endedAt = open; return s }
-            if nearTPLock, way > 0, s.side > 0 ? b.high >= s.entry + nearAt * way : b.low <= s.entry - nearAt * way { near = true }
+            if way > 0 { let k = keep((s.side > 0 ? b.high - s.entry : s.entry - b.low) / way, open); if k > kept { kept = k; s.locked = k } }
         }
         return s
     }

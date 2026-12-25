@@ -348,6 +348,8 @@ struct AnalyzeResult: Identifiable {
     }
     var isWatchLike: Bool { modeText != "TRADING" }
     var watchStatus: String? = nil  // 3.2.40: Watching / Active / TP hit / SL hit / Time exit (/ Off)
+    var locked: Double? = nil       // 4.20.0: the lock moved the SL to entry + this share of the way to TP
+    var lockable = false            // 4.20.0: this setup is followed with the lock (drawn on the chart)
     var refTP = false               // 3.2.40: the TP line is a reference only (Morning Fade exits by time)
     var heldSide: Int = 0           // 3.2.36: side of a confirmed setup that is "Blocked by backtest" (no box, grey card only)
     var runs: Bool = true
@@ -767,15 +769,17 @@ enum AnalyzeCalc {
             // 3.2.36: the live XM price already went through SL / TP but that candle has not closed yet: the setup is over for display
             // (the stored memory is resolved by the closed candle as before, which also frees the slot for a new setup)
             if rs.active, live > 0, rs.limit != true {      // 4.16.0: limit setups are decided by closed candles only
-                let hitSL = rs.side > 0 ? live <= rs.sl : live >= rs.sl
+                let kept = rs.locked ?? 0, stop = kept > 0 ? rs.entry + Double(rs.side) * kept * abs(rs.tp - rs.entry) : rs.sl      // 4.20.0: the moved SL
+                let hitSL = rs.side > 0 ? live <= stop : live >= stop
                 let hitTP = rs.side > 0 ? live >= rs.tp : live <= rs.tp
                 if hitSL || hitTP {
-                    rs.status = hitSL ? "SL hit" : "TP hit"; rs.endedAt = now
+                    rs.status = hitSL ? (kept > 0 ? "profit lock" : "SL hit") : "TP hit"; rs.endedAt = now
                     if let e = AnalyzeResultLog.entry(st: st, tf: tf, scanTF: st.scanTF(tf), setup: rs, bars: series, now: now) { AnalyzeResultLog.shared.add([e]) }   // 3.2.37
                 }
             }
             r.confirmed = SetupLock.confirmedText(rs)
             r.wide = rs.wide == true
+            r.locked = rs.locked; r.lockable = true
             r.signalTime = Date(timeIntervalSince1970: rs.signalOpen)
             if rs.active {
                 let k = max(0, Int(((lastOpen - rs.signalOpen) / rs.barSec).rounded()))

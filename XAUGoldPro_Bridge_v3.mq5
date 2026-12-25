@@ -3,7 +3,7 @@
 //|                                  Copyright 2026, XAUGoldPro App  |
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, XAUGoldPro"
-#property version   "3.62"
+#property version   "3.63"
 #property strict
 
 #include <Trade\Trade.mqh>
@@ -128,6 +128,9 @@ input double   LimitMaxGap            = 0;       // Skip order if |XM price - ap
 input bool     InpBeAllOn             = true;    // v3.60 break-even for app + Analyze trades: SL to entry (+$0.30) once a trade is +InpBeAllR in profit
 input double   InpBeAllR              = 1.5;     // v3.60 trigger in R (R = the trade's own stop distance). The app's switch overrides both
 input bool     InpNearLock            = true;    // v3.61 near-TP profit lock: at 90% of the way to TP the SL moves to +50% of the target (app switch overrides)
+input bool     InpEarlyLock           = false;   // v3.63 Early lock: at InpEarlyLockAt of the way to TP the SL moves to half of that (app switch overrides)
+input double   InpEarlyLockAt         = 0.50;    // v3.63 Early lock start, share of the way to TP (0.25-1.00; the app's setting overrides)
+input bool     InpEarlyLockRise       = false;   // v3.63 Rising lock: +10% for every further 10% of the way (the app's setting overrides)
 input bool     InpNwEnabled           = false;   // v3.61 NEWS orders (tag NW) start state (default OFF; the app's News tab overrides)
 input bool     InpNwAllowLive         = false;   // v3.61 NEWS orders may trade a LIVE (real) account. Default OFF = demo only (safe)
 input bool     InpAfEnabled           = false;   // v3.57 AMD + iFVG (tag F, 15M, runs in the EA) start state (default OFF; app switch overrides)
@@ -274,6 +277,9 @@ bool     g_scOn = false;
 bool     g_beAllOn = true;          // v3.60 break-even at +g_beAllR for app / Analyze trades
 double   g_beAllR = 1.5;
 bool     g_nlOn = true;             // v3.61 near-TP profit lock
+bool     g_elOn = false;            // v3.63 Early lock
+double   g_elAt = 0.5;
+bool     g_elRise = false;
 // v3.57/3.58 AMD + iFVG (tag F) settings (declared here: HandleOrder / ScalpTick read g_afOnly)
 bool     g_afOn = false;
 double   g_afRR = 2.0, g_afMaxSL = 20.0, g_afLot = 0.0;
@@ -616,7 +622,7 @@ int OnInit()
    g_bridgeLastMs = GetTickCount64();
    LoadGoldGates();
    LoadPairsState();
-   Print("XAUGoldPro Bridge v3.62 gold-only started | Account type: ", AccountTypeText(),
+   Print("XAUGoldPro Bridge v3.63 gold-only started | Account type: ", AccountTypeText(),
          " | Signature required: ", (InpRequireSignature ? "YES" : "NO"),
          " | GOLD24-7 signal feed: ", (SigAllowed() ? "ON" : "OFF"), " | price stream: ", (StreamAllowed() ? "ON" : "OFF"),
          " | ntfy published (24 h): ", PubCount24(TimeGMT()), " | publishing paused until: ", (g_pubPauseTo > TimeGMT() ? PubDubai(g_pubPauseTo) : "no"),
@@ -9004,6 +9010,8 @@ void AfEvaluate()
 //| break-even switch) and Backtest Picks with their own beR set.     |
 //| Runs every 0.5 s. Never widens a stop.                            |
 //+------------------------------------------------------------------+
+string ElText() { return (g_elOn ? "ON at " + DoubleToString(g_elAt * 100, 0) + "% of the way to TP" + (g_elRise ? ", rising" : "") : "OFF"); }
+
 void BeAllInit()
 {
    g_beAllOn = InpBeAllOn; g_beAllR = InpBeAllR;
@@ -9013,6 +9021,12 @@ void BeAllInit()
    g_nlOn = InpNearLock;
    if(GlobalVariableCheck("XAUGoldPro_NL_On")) g_nlOn = (GlobalVariableGet("XAUGoldPro_NL_On") > 0.5);
    Print("Near-TP profit lock: ", (g_nlOn ? "ON" : "OFF"));
+   g_elOn = InpEarlyLock; g_elAt = InpEarlyLockAt; g_elRise = InpEarlyLockRise;      // v3.63
+   if(GlobalVariableCheck("XAUGoldPro_EL_On"))   g_elOn = (GlobalVariableGet("XAUGoldPro_EL_On") > 0.5);
+   if(GlobalVariableCheck("XAUGoldPro_EL_At"))   g_elAt = GlobalVariableGet("XAUGoldPro_EL_At");
+   if(GlobalVariableCheck("XAUGoldPro_EL_Rise")) g_elRise = (GlobalVariableGet("XAUGoldPro_EL_Rise") > 0.5);
+   if(g_elAt < 0.25 || g_elAt > 1.0) g_elAt = 0.5;
+   Print("Early lock: ", ElText());
    Print("Break-even for app / Analyze trades: ", (g_beAllOn ? "ON at +" + DoubleToString(g_beAllR, 1) + "R" : "OFF"));
 }
 
@@ -9020,6 +9034,18 @@ void BeAllApplyConfigFromJson(string json)
 {
    bool nl = g_nlOn;
    if(LbJsonBool(json, "nlOn", nl) && nl != g_nlOn) { g_nlOn = nl; GlobalVariableSet("XAUGoldPro_NL_On", nl ? 1.0 : 0.0); Print("Near-TP profit lock from the app: ", (nl ? "ON" : "OFF")); }
+   if(StringFind(json, "\"elOn\":") >= 0)      // v3.63 Early lock (older app: keep the current setting)
+   {
+      bool e = g_elOn, rz = g_elRise; double at = g_elAt;
+      string was = ElText();
+      if(LbJsonBool(json, "elOn", e)) g_elOn = e;
+      if(LbJsonBool(json, "elRise", rz)) g_elRise = rz;
+      if(StringFind(json, "\"elAt\":") >= 0) { at = ExtractJsonDouble(json, "elAt"); if(at >= 0.25 && at <= 1.0) g_elAt = at; }
+      GlobalVariableSet("XAUGoldPro_EL_On", g_elOn ? 1.0 : 0.0);
+      GlobalVariableSet("XAUGoldPro_EL_At", g_elAt);
+      GlobalVariableSet("XAUGoldPro_EL_Rise", g_elRise ? 1.0 : 0.0);
+      if(was != ElText()) Print("Early lock from the app: ", ElText());
+   }
    if(StringFind(json, "\"beAllOn\":") < 0) return;   // older app: keep the current setting
    bool b = g_beAllOn, before = g_beAllOn; double r0 = g_beAllR;
    if(LbJsonBool(json, "beAllOn", b)) g_beAllOn = b;
@@ -9030,21 +9056,26 @@ void BeAllApplyConfigFromJson(string json)
       Print("Break-even for app / Analyze trades from the app: ", (g_beAllOn ? "ON at +" + DoubleToString(g_beAllR, 1) + "R" : "OFF"));
 }
 
-// v3.61 near-TP lock: the new SL (+50% of the target) once price made 90% of the way to TP, 0 = nothing to do. Never loosens a stop.
-double NlNewSL(int side, double open, double curSL, double tp, double bid, double ask)
+// v3.61 near-TP lock (90% of the way to TP -> SL at +50% of it) and v3.63 Early lock (g_elAt -> half of it, rising: +10% per further 10%).
+// Returns the new SL, 0 = nothing to do. Never loosens a stop.
+double NlNewSL(int side, double open, double curSL, double tp, double bid, double ask, bool nearOn, bool earlyOn)
 {
    double way = (tp - open) * side;
    if(tp <= 0 || way <= 0) return 0;
-   double profit = (side > 0) ? (bid - open) : (open - ask);
-   if(profit < 0.9 * way) return 0;
-   double nsl = open + side * 0.5 * way;
+   double frac = ((side > 0) ? (bid - open) : (open - ask)) / way;
+   double keep = 0;
+   if(earlyOn && g_elAt < 0.999 && frac + 0.000000001 >= g_elAt)
+      keep = g_elAt / 2.0 + (g_elRise ? MathFloor((frac - g_elAt) / 0.1 + 0.000001) * 0.1 : 0.0);
+   if(nearOn && frac >= 0.9) keep = MathMax(keep, 0.5);
+   if(keep <= 0) return 0;
+   double nsl = open + side * keep * way;
    if(curSL > 0 && (nsl - curSL) * side < 0.01) return 0;
    return nsl;
 }
 
 void BeAllManage()
 {
-   if(!g_beAllOn && !g_nlOn) return;
+   if(!g_beAllOn && !g_nlOn && !g_elOn) return;
    static ulong lastMs = 0;
    ulong nowMs = GetTickCount64();
    if(nowMs - lastMs < 500) return;
@@ -9056,7 +9087,9 @@ void BeAllManage()
       if((ulong)PositionGetInteger(POSITION_MAGIC) != InpMagicNumber) continue;   // manual trades are never touched
       string tag = TagFromComment(PositionGetString(POSITION_COMMENT));
       if(tag == "") tag = RecallPosTag(ticket);
-      if(tag == "P" || tag == "E" || tag == "NW") continue;                        // own trailing / own break-even
+      if(tag == "P") continue;                                                     // Level Scalper: own trailing stop
+      bool own = (tag == "E" || tag == "NW");                                      // own break-even / news: only the Early lock (v3.63, all tabs)
+      if(own && !g_elOn) continue;
       bool ownBE = (IsPickTag(tag) && GlobalVariableCheck("XAUGoldPro_PKBE_" + tag) && GlobalVariableGet("XAUGoldPro_PKBE_" + tag) > 0);
       string sym = PositionGetString(POSITION_SYMBOL);
       if(!SymbolIsGold(sym)) continue;
@@ -9066,9 +9099,9 @@ void BeAllManage()
       double risk = (open - curSL) * side;
       double bid = SymbolInfoDouble(sym, SYMBOL_BID), ask = SymbolInfoDouble(sym, SYMBOL_ASK);
       if(ask <= 0 || bid <= 0) continue;
-      double newSL = (g_nlOn ? NlNewSL(side, open, curSL, curTP, bid, ask) : 0);     // v3.61: first the near-TP lock
+      double newSL = ((g_nlOn || g_elOn) ? NlNewSL(side, open, curSL, curTP, bid, ask, g_nlOn && !own, g_elOn) : 0);     // v3.61 / v3.63: first the locks
       bool lock = (newSL != 0);
-      if(!lock && g_beAllOn && !ownBE && risk > 0) newSL = EgBeNewSL(side, open, curSL, bid, ask, g_beAllR * risk, 0.30);
+      if(!lock && g_beAllOn && !own && !ownBE && risk > 0) newSL = EgBeNewSL(side, open, curSL, bid, ask, g_beAllR * risk, 0.30);
       if(newSL == 0) continue;
       double point = SymbolInfoDouble(sym, SYMBOL_POINT), tickSize = SymbolInfoDouble(sym, SYMBOL_TRADE_TICK_SIZE);
       int digits = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
@@ -9078,7 +9111,7 @@ void BeAllManage()
       bool validNow = (side > 0) ? (newSL <= bid - stopsLvl) : (newSL >= ask + stopsLvl);
       if(!validNow) continue;
       if(trade.PositionModify(ticket, newSL, curTP))
-         Print((lock ? "NEAR-TP LOCK (" : "BREAK-EVEN +" + DoubleToString(g_beAllR, 1) + "R ("), (tag == "" ? "untagged" : tag), "): #", ticket, " SL -> ", DoubleToString(newSL, digits));
+         Print((lock ? "PROFIT LOCK (" : "BREAK-EVEN +" + DoubleToString(g_beAllR, 1) + "R ("), (tag == "" ? "untagged" : tag), "): #", ticket, " SL -> ", DoubleToString(newSL, digits));
    }
 }
 

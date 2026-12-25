@@ -14,6 +14,7 @@ struct NewsTab: View {
                     possibilities
                     NewsFeedCard()
                     settings
+                    EarlyLockSwitch(engine: engine).padding().frame(maxWidth: .infinity, alignment: .leading).glassCard()      // 4.20.0
                     calendarCard
                     Text("Educational tool, not financial advice. News trading can lose more than the planned stop: price can jump over it.")
                         .font(.caption2).foregroundColor(Theme.muted)

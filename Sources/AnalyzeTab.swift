@@ -51,10 +51,10 @@ final class AnalyzeModel: ObservableObject {
         status = "Loading candles…"
         let loaded = await engine.analyzeLoadCandlesMT5()   // 3.2.33: MT5 bars of your gold symbol first, old feed as fallback
         let settings = engine.analyzeSettingsSnapshot()
+        SetupLock.nearTPLock = engine.nearLockOn; EarlyLock.sync()   // 4.20.0: before the results are followed
         AgainstLog.shared.candles(loaded.bars, now: now)             // 4.19.0
         TrendGuard.shared.update(loaded.bars[240] ?? [], now: now)   // 4.16.0
         MethodRules.shared.update(loaded.bars)
-        SetupLock.nearTPLock = engine.nearLockOn                     // 4.16.0
         // 3.2.36: holes in the recent XM bars (never analysed, never drawn across; the app re-requests the bars)
         var holeText: [Int: String] = [:]
         for (tf, b) in loaded.bars where loaded.sources[tf]?.hasPrefix("MT5") == true {
@@ -439,9 +439,11 @@ struct AnalyzeTab: View {
         func mk(_ r: AnalyzeResult) -> AnalyzeLWBox {
             let numText: String = nums[r.strategy.rawValue].map { "#" + String($0) + " " } ?? ""
             let head: String = numText + r.strategy.title + " · " + r.boxLabel
-            return AnalyzeLWBox(id: r.strategy.rawValue, title: r.strategy.title, side: r.state != 0 ? r.state : r.setupSide,
+            var box = AnalyzeLWBox(id: r.strategy.rawValue, title: r.strategy.title, side: r.state != 0 ? r.state : r.setupSide,
                                 entry: r.entry, sl: r.sl, tp: r.tp, start: r.signalTime.map { Int($0.timeIntervalSince1970) } ?? lastT,
                                 ghost: r.state == 0, color: AnalyzeStyle.hex(r.strategy), label: head, dashed: r.isWatchLike)
+            if r.lockable && r.state != 0 { box.addLock(keep: r.locked ?? 0) }      // 4.20.0
+            return box
         }
         var out: [AnalyzeLWBox] = []
         let pk = effectivePick
@@ -660,6 +662,9 @@ struct AnalyzeTab: View {
                     }
                 }
                 .font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
+                if r.lockable, r.state != 0, editSL == nil, editTP == nil, let t = EarlyLock.line(side: r.state, entry: r.entry, tp: r.tp, keep: r.locked ?? 0) {      // 4.20.0
+                    Text(t).font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit()).foregroundColor((r.locked ?? 0) > 0 ? .orange : .cyan)
+                }
             }
         }
     }

@@ -6,6 +6,12 @@
 
 
 
+## 4.20.0 (79) / Bridge v3.63: Early lock for all tabs
+- **Early lock** (default OFF, one switch shown on Analyze, Against, Signals, Pro and News): when price made N% of the way to TP (25% to 100%, default 50%)
+  the EA moves the SL to half of that. **Rising lock**: another 10% for every further 10% of the way. Never loosens a stop. Not for manual trades and the Level Scalper.
+- Shown on the Analyze and Against charts: the price that starts the lock, the new SL, and the locked SL. Analyze and Against results count it as LOCK.
+- Against results now also count the near-TP lock.
+
 ## 4.19.1 (78): Against tab chart shows one trade at a time
 - As on the Analyze tab: one trade is drawn (the newest at first), the others are numbered buttons above the chart, "All" shows them together.
   The numbered list, the BUY / Stop loss / Take profit boxes and the "Now" line look as on the Analyze tab. A tap on any open or closed trade shows it on the chart. The timeframe buttons show how many are open.

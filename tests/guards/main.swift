@@ -38,6 +38,28 @@ check(SetupLock.resolve(q, bars: [bar(1, 100, 109.2, 104, 108), bar(2, 108, 111,
 check(SetupLock.resolve(q, bars: [bar(1, 100, 108, 100, 101), bar(2, 101, 101, 94, 95)]).status == "SL hit", "80% of the way is not a near miss")
 q.side = -1; q.sl = 105; q.tp = 90
 check(SetupLock.resolve(q, bars: [bar(1, 100, 100, 90.8, 92), bar(2, 92, 106, 92, 105)]).status == "profit lock", "SELL side")
+// 4.20.0 Early lock: 50% = 105, SL then at 102.5
+q.side = 1; q.sl = 95; q.tp = 110; SetupLock.nearTPLock = false
+let turn = [bar(1, 100, 105, 100, 104), bar(2, 104, 104, 94, 95)]
+check(SetupLock.resolve(q, bars: turn).status == "SL hit" && SetupLock.next(keep: 0) == nil, "early lock OFF = SL")
+SetupLock.earlyOn = true; SetupLock.earlySince = 0; SetupLock.earlyUntil = .infinity
+let e1 = SetupLock.resolve(q, bars: turn)
+check(e1.status == "profit lock" && e1.resultAmount == 2.5, "early lock 50% -> +25%")
+check(SetupLock.resolve(q, bars: [bar(1, 100, 104.9, 100, 104), bar(2, 104, 104, 94, 95)]).status == "SL hit", "49% does not lock")
+let going = SetupLock.resolve(q, bars: [bar(1, 100, 105, 100, 104)])
+check(going.active && going.locked == 0.25 && SetupLock.next(keep: 0)?.at == 0.5 && SetupLock.next(keep: 0.25) == nil, "open trade shows its locked SL")
+check(SetupLock.resolve(going, bars: turn).resultAmount == 2.5, "resolving again gives the same result")
+SetupLock.earlyRise = true
+check(abs((SetupLock.resolve(q, bars: [bar(1, 100, 107.1, 103, 107), bar(2, 107, 107, 94, 95)]).resultAmount ?? 0) - 4.5) < 1e-6, "rising: 71% -> +45%")
+check(abs((SetupLock.next(keep: 0.25)?.at ?? 0) - 0.6) < 1e-6, "rising: next step at 60%")
+SetupLock.nearTPLock = true
+check(abs(SetupLock.keep(0.92, 1) - 0.65) < 1e-6 && abs(SetupLock.keep(0.5, 1) - 0.25) < 1e-6, "rising above the near-TP lock")
+SetupLock.earlyRise = false; check(SetupLock.keep(0.92, 1) == 0.5 && SetupLock.next(keep: 0.25)?.at == 0.9, "both locks: the higher SL wins")
+SetupLock.earlyAt = 1; check(SetupLock.keep(0.89, 1) == 0, "100% = no early lock"); SetupLock.earlyAt = 0.25; check(SetupLock.keep(0.25, 1) == 0.125, "25% -> +12.5%"); SetupLock.earlyAt = 0.5
+SetupLock.nearTPLock = false; SetupLock.earlySince = t0 + 86400 * 9; check(SetupLock.resolve(q, bars: turn).status == "SL hit", "candles before the switch do not count")
+q.side = -1; q.sl = 105; q.tp = 90; SetupLock.earlySince = 0
+check(SetupLock.resolve(q, bars: [bar(1, 100, 100, 95, 96), bar(2, 96, 106, 96, 105)]).resultAmount == 2.5, "early lock SELL side")
+SetupLock.earlyOn = false; SetupLock.earlySince = .infinity; SetupLock.earlyUntil = 0
 SetupLock.nearTPLock = false
 // trend guard
 let up = (0..<120).map { bar($0, 100 + Double($0), 101 + Double($0), 99 + Double($0), 100.5 + Double($0), 14400) }

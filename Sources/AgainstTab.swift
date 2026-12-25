@@ -67,6 +67,8 @@ struct AgainstRow: Codable, Identifiable {
     var mirror: Bool = false
     // After failure (optional, so rows saved by the first version still load). state WATCH = the Analyze trade is still running
     var fail: Bool? = nil, oSL: Double? = nil, oTP: Double? = nil, risk: Double? = nil, unfilled: Bool? = nil
+    var lockT: Double? = nil      // ... since the 5M candle that opened then
+    var lockF: Double? = nil      // 4.20.0: the lock moved the SL to entry + this share of the way to TP
     var now: Bool? = nil          // same-time row
     var kind: Int { fail == true ? 1 : (now == true ? 2 : 0) }
     var isFail: Bool { fail == true }
@@ -115,11 +117,13 @@ struct AgainstRow: Codable, Identifiable {
     /// One closed 5M candle. SL first when a candle touches both (the careful reading).
     static func judge(_ r: AgainstRow, _ open: Double, _ hi: Double, _ lo: Double, _ o: Double) -> AgainstRow {
         guard r.state == "OPEN", open + 1 >= r.startAt else { return r }
-        var r = r; let s = Double(r.side), end = open + 300
-        if s > 0 ? lo <= r.sl : hi >= r.sl {
-            let px = s * (o - r.sl) < 0 && open > r.startAt ? o : r.sl          // opened past the SL: filled there
-            r.state = "SL"; r.pnl = s * (px - r.entry) - AnalyzeResultLog.spread; r.endedAt = end
+        var r = r; let s = Double(r.side), end = open + 300, way = abs(r.tp - r.entry), kept = r.lockF ?? 0
+        let stop = kept > 0 ? r.entry + s * kept * way : r.sl                    // 4.20.0: the SL after the near-TP / Early lock (reached on an earlier candle)
+        if s > 0 ? lo <= stop : hi >= stop {
+            let px = s * (o - stop) < 0 && open > r.startAt ? o : stop           // opened past the SL: filled there
+            r.state = kept > 0 ? "LOCK" : "SL"; r.pnl = s * (px - r.entry) - AnalyzeResultLog.spread; r.endedAt = end
         } else if s > 0 ? hi >= r.tp : lo <= r.tp { r.state = "TP"; r.pnl = s * (r.tp - r.entry) - AnalyzeResultLog.spread; r.endedAt = end }
+        else if way > 0 { let k = SetupLock.keep((s > 0 ? hi - r.entry : r.entry - lo) / way, open); if k > kept { r.lockF = k; r.lockT = open } }
         return r
     }
     /// WATCH row, one closed 5M candle: Analyze's SL first (as in the test), then its TP. Returns the row and whether it just failed.
@@ -160,7 +164,9 @@ struct AgainstRow: Codable, Identifiable {
             if rows[i].state == "WATCH", now - rows[i].at > Self.maxAge { rows[i].state = "CANCEL"; rows[i].endedAt = now; rows[i].order = "too old"; ended = true }
         }
         for i in rows.indices where rows[i].state == "OPEN" {
-            let from = rows[i].startAt
+            var from = rows[i].startAt
+            if let f = m5.first?.time.timeIntervalSince1970, f <= from + 1 { rows[i].lockF = nil; rows[i].lockT = nil }      // counted again from the start of the trade
+            else if let t = rows[i].lockT { from = max(from, t + 300) }      // the first candles are gone: go on after the lock started
             for c in m5 where c.time.timeIntervalSince1970 + 1 >= from {
                 rows[i] = Self.judge(rows[i], c.time.timeIntervalSince1970, c.high, c.low, c.open)
                 if !rows[i].open { ended = true; break }
@@ -364,7 +370,8 @@ struct AgainstTab: View {
                         .labelsHidden().fixedSize()
                 }
             }
-            opt("Near-TP profit lock", engine.nearLockOn, "At 90% of the way to TP the EA moves the SL to +50% of the target. Same switch as on the Analyze tab. Not counted in the results below.", push: true) { engine.nearLockOn = $0 }
+            opt("Near-TP profit lock", engine.nearLockOn, "At 90% of the way to TP the EA moves the SL to +50% of the target. Same switch as on the Analyze tab. Shown as LOCK in the results and counted with the TPs.", push: true) { engine.nearLockOn = $0 }
+            EarlyLockSwitch(engine: engine)      // 4.20.0
             opt("Wide SL / TP \(AnalyzeTrade.wide ? "ON" : "OFF")", AnalyzeTrade.wide, "Same switch as on the Analyze tab: the opposite is taken from Analyze's wide levels.") { AnalyzeTrade.wide = $0 }
             opt("4H trend guard \(AgainstTrade.guard4H ? "ON" : "OFF")", AgainstTrade.guard4H, "This tab's own switch. OFF = the opposite of every signal. ON = opposite orders on 5M to 1H only with the 4H trend.") { AgainstTrade.guard4H = $0 }
             if on && !engine.isAutoTradeEnabled { Text("Auto Trade is OFF: nothing is sent until you start it on the Connect tab.").font(.caption2.bold()).foregroundColor(.orange) }
@@ -431,7 +438,7 @@ struct AgainstTab: View {
     private struct Sum {
         var tp = 0, sl = 0, net = 0.0
         var win: String { tp + sl > 0 ? "\(Int((100.0 * Double(tp) / Double(tp + sl)).rounded()))%" : "–" }
-        mutating func add(_ r: AgainstRow) { if r.state == "TP" { tp += 1; net += r.pnl } else if r.state == "SL" { sl += 1; net += r.pnl } else if r.state == "EXP" { net += r.pnl } }
+        mutating func add(_ r: AgainstRow) { if r.state == "TP" || r.state == "LOCK" { tp += 1; net += r.pnl } else if r.state == "SL" { sl += 1; net += r.pnl } else if r.state == "EXP" { net += r.pnl } }
     }
     /// Everything the cards count, worked out once per change of the list (the tab is drawn again with every price tick).
     private final class Stats {
@@ -446,7 +453,7 @@ struct AgainstTab: View {
         m.key = key; m.open = []; m.all = Sum(); m.tf = [:]; m.day = [:]; m.method = [:]; m.began = [:]; m.ended = [:]
         for r in log.rows where r.kind == view {
             if r.open { m.open.append(r) }
-            let done = r.state == "TP" || r.state == "SL" || r.state == "EXP"
+            let done = r.state == "TP" || r.state == "LOCK" || r.state == "SL" || r.state == "EXP"
             if done { m.method["\(r.method)|\(r.tf)", default: Sum()].add(r) }
             guard mine == 0 || r.order == "SENT", done || r.state == "OPEN" else { continue }
             m.began[AnalyzeResultLog.dayId(r.at), default: []].append(r)
@@ -485,8 +492,10 @@ struct AgainstTab: View {
         let boxes: [AnalyzeLWBox] = drawn.map { r in
             let num = rows.firstIndex { $0.id == r.id }.map { "#\($0 + 1) " } ?? "", side = r.side > 0 ? "BUY" : "SELL"
             let end = r.state == "OPEN" ? "" : " · \(r.state == "EXP" ? "Expired" : r.state) " + AgainstTrade.money(r.pnl)
-            return AnalyzeLWBox(id: r.id, title: r.title, side: r.side, entry: r.entry, sl: r.sl, tp: r.tp, start: Int(r.at) - r.tf * 60, ghost: false,
+            var box = AnalyzeLWBox(id: r.id, title: r.title, side: r.side, entry: r.entry, sl: r.sl, tp: r.tp, start: Int(r.at) - r.tf * 60, ghost: false,
                                 color: r.side > 0 ? "#26a69a" : "#ef5350", label: all ? num + side : num + r.title + " · " + side + " · " + FastFmt.dubai(r.at, "HH:mm") + " Dubai" + end)
+            if r.state == "OPEN" { box.addLock(keep: r.lockF ?? 0) }      // 4.20.0
+            return box
         }
         let first = drawn.map(\.at).min() ?? 0, last = AgainstLog.shared.bars[tf]?.last?.time.timeIntervalSince1970 ?? 0
         let bars = first > 0 ? min(max(Int((last - first) / Double(tf * 60)) + 25, 90), 260) : 90          // the start of the trade is on the screen
@@ -546,7 +555,7 @@ struct AgainstTab: View {
     private func levels(_ r: AgainstRow) -> some View {
         let live = engine.analyzeLivePrice, m = r.state == "OPEN" ? Double(r.side) * (live - r.entry) : r.pnl
         let now: String = r.state == "WAIT" ? "Waiting for its price" : (r.state == "OPEN" ? (live > 0 ? String(format: "Now %.2f · ", live) + AgainstTrade.money(m) + (m >= 0 ? " in profit" : " in loss") : "")
-                          : "\(r.state == "TP" ? "Take profit hit" : (r.state == "SL" ? "Stop loss hit" : "Expired")) · " + AgainstTrade.money(m))
+                          : "\(r.state == "TP" ? "Take profit hit" : r.state == "LOCK" ? "Closed by the lock" : (r.state == "SL" ? "Stop loss hit" : "Expired")) · " + AgainstTrade.money(m))
         return VStack(alignment: .leading, spacing: 6) {
             levelBox("\(r.title) \(AnalyzeTF.label(r.tf)) · \(r.side > 0 ? "BUY" : "SELL") at \(String(format: "%.2f", r.entry)) · \(FastFmt.dubai(r.at, "HH:mm")) Dubai", r.side > 0 ? AnalyzeStyle.long : AnalyzeStyle.short)
             HStack(spacing: 6) {
@@ -554,6 +563,9 @@ struct AgainstTab: View {
                 levelBox(String(format: "Take profit %.2f · ", r.tp) + AgainstTrade.money(abs(r.tp - r.entry)), AnalyzeStyle.long)
             }
             Text(now).font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit()).foregroundColor(r.state == "WAIT" ? .yellow : (m >= 0 ? AnalyzeStyle.long : AnalyzeStyle.short))
+            if r.state == "OPEN", let t = EarlyLock.line(side: r.side, entry: r.entry, tp: r.tp, keep: r.lockF ?? 0) {      // 4.20.0
+                Text(t).font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit()).foregroundColor((r.lockF ?? 0) > 0 ? .orange : .cyan)
+            }
             if !r.order.isEmpty { Text("Order: " + r.order).font(.caption2).foregroundColor(Theme.muted) }
         }
     }
@@ -588,7 +600,7 @@ struct AgainstTab: View {
         let up = r.side > 0, m = r.state == "OPEN" && live > 0 ? Double(r.side) * (live - r.entry) : r.pnl
         return HStack(alignment: .top, spacing: 8) {
             Text(r.open ? (r.state == "OPEN" ? "OPEN" : "WAIT") : r.state).font(.caption2.bold()).foregroundColor(.black).padding(.horizontal, 6).padding(.vertical, 3)
-                .fixedSize().background(RoundedRectangle(cornerRadius: 6).fill(r.state == "TP" ? Color.green : (r.state == "SL" ? Color.red : Color.yellow)))
+                .fixedSize().background(RoundedRectangle(cornerRadius: 6).fill(r.state == "TP" || r.state == "LOCK" ? Color.green : (r.state == "SL" ? Color.red : Color.yellow)))
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(r.title) \(AnalyzeTF.label(r.tf)) · \(up ? "BUY" : "SELL")").font(.caption.bold()).foregroundColor(up ? .green : .red)
                 Text(r.state == "WATCH" ? String(format: "Analyze %@ %.2f is running. If it hits its SL %.2f: %@ here", up ? "SELL" : "BUY", r.entry, r.oSL ?? 0, up ? "BUY" : "SELL")
@@ -643,7 +655,7 @@ struct AgainstTab: View {
         func at(_ r: AgainstRow, _ f: (inout SetupDay) -> Void) { let k = "\(r.method)|\(r.tf)"; f(&m[k, default: SetupDay(id: k, title: r.title, tf: r.tf)]) }
         let o = opened(id)
         for r in o { at(r) { $0.n += 1; if r.state == "OPEN" { $0.open += 1 } } }
-        for r in stats.ended[id] ?? [] { at(r) { $0.net += r.pnl; if r.state == "TP" { $0.tp += 1 } else if r.state == "SL" { $0.sl += 1 } } }
+        for r in stats.ended[id] ?? [] { at(r) { $0.net += r.pnl; if r.state == "TP" || r.state == "LOCK" { $0.tp += 1 } else if r.state == "SL" { $0.sl += 1 } } }
         let list = m.values.sorted { ($1.n, $1.tp + $1.sl, $0.id) < ($0.n, $0.tp + $0.sl, $1.id) }
         return card {
             Text("SETUPS OF THIS DAY · " + AnalyzeResultLog.dayLabel(id)).font(.caption.bold()).foregroundColor(.white)
@@ -665,7 +677,7 @@ struct AgainstTab: View {
         let ds = days, d = min(dayIdx, ds.count - 1), id = ds[d]
         let c = (stats.ended[id] ?? []).filter { resTF == 0 || $0.tf == resTF }.sorted { $0.endedAt > $1.endedAt }
         let s = c.reduce(into: Sum()) { $0.add($1) }, exp = c.filter { $0.state == "EXP" }.count
-        let list = kind == 3 ? opened(id).filter { $0.state == "OPEN" && (resTF == 0 || $0.tf == resTF) }.sorted { $0.at > $1.at } : c.filter { kind == 0 || $0.state == (kind == 1 ? "TP" : "SL") }
+        let list = kind == 3 ? opened(id).filter { $0.state == "OPEN" && (resTF == 0 || $0.tf == resTF) }.sorted { $0.at > $1.at } : c.filter { kind == 0 || (kind == 1 ? $0.state == "TP" || $0.state == "LOCK" : $0.state == "SL") }
         return card {
             HStack {
                 Button { dayIdx = min(d + 1, ds.count - 1); more = false } label: { Image(systemName: "chevron.left.circle.fill").font(.title3) }.buttonStyle(.plain).foregroundColor(d + 1 < ds.count ? .yellow : Theme.muted)

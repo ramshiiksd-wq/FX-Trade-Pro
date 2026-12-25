@@ -95,7 +95,7 @@ final class AnalyzeResultLog {
         switch s.status {
         case "SL hit": outcome = "SL"; pnl = -abs(s.entry - s.sl)
         case "TP hit": outcome = "TP"; pnl = abs(s.tp - s.entry)
-        case "profit lock": outcome = "LOCK"; pnl = SetupLock.lockAt * abs(s.tp - s.entry)     // 4.16.0 near miss of TP, closed in profit
+        case "profit lock": outcome = "LOCK"; pnl = (s.locked ?? SetupLock.lockAt) * abs(s.tp - s.entry)     // 4.16.0 near miss of TP, closed in profit
         case "expired":
             outcome = "Expired"
             // unrealised result at the close of the last candle that closed by the expiry

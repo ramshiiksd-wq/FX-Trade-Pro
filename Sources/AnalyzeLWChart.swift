@@ -18,6 +18,15 @@ struct AnalyzeLWBox: Encodable, Equatable {
     let color: String
     var label: String = ""      // 3.2.34: "SELL · Confirmed 01:35 Dubai · TP hit"; 3.2.40: "#2 Small Trend · SELL · ..."
     var dashed: Bool = false    // 3.2.40: watch-only / not trading: dashed lines
+    // 4.20.0: the lock. `lock` = where the SL stands now (moved), `nextAt` / `nextTo` = at this price it moves there
+    var lock: Double? = nil
+    var nextAt: Double? = nil
+    var nextTo: Double? = nil
+    mutating func addLock(keep: Double) {
+        let way = tp - entry
+        if keep > 0 { lock = entry + keep * way }
+        if let n = SetupLock.next(keep: keep) { nextAt = entry + n.at * way; nextTo = entry + n.to * way }
+    }
 }
 
 private struct AnalyzeLWBar: Encodable {

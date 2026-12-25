@@ -10,7 +10,7 @@ enum SettingsCopy {
         "at_on", "at_only", "at_wide", "ap_on", "ap_source", "ap_per_tf", "ap_days", "ap_min_n", "ap_min_tp", "ap_owned", "bt_gate_period_days", "bt_schedule_min", "news_alert_on",
         "max_same_dir_total", "signal_consensus_pct", "pro_rr", "trade_alerts_enabled", "trade_hist_auto", "auto_tf_global", "analyze_hidden_strategies", "fast_layers_count"]
     static let starts = ["rule_", "scalp_", "bounce_", "sniper_", "breakout_", "small_trend_", "level_bounce_", "layers_", "fast_layers_lot", "normal_", "ai_", "gold_strategy_", "be_", "limit_", "max_pos_",
-        "af_", "nw_", "sc_", "at_allow_", "ag_", "ap_allow_", "auto_tf_on_", "bt_gate_", "hours_", "small_sl_", "morning_lot_", "morning_tf_", "morning_trade_on_", "watch_only_on_"]
+        "af_", "nw_", "sc_", "at_allow_", "ag_", "early_lock", "ap_allow_", "auto_tf_on_", "bt_gate_", "hours_", "small_sl_", "morning_lot_", "morning_tf_", "morning_trade_on_", "watch_only_on_"]
     static let never = ["secret", "token", "password", "login", "server", "url", "account_id", "power", "auto_trade", "_log", "_sent", "_status", "signed"]
 
     /// Method cards: <method>_on / _tf / _variant / _be, structure cards: _on / _lot, auto timeframe per method.

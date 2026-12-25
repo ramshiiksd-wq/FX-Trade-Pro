@@ -1679,6 +1679,9 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
             "beAllOn": beAllOn,                                   // bridge v3.60: break-even at +R for app / Analyze trades
             "beAllR": min(max(beAllR, 0.3), 5),
             "nlOn": nearLockOn,
+            "elOn": EarlyLock.on && EarlyLock.percent < 100,      // bridge v3.63: Early lock, every tab
+            "elAt": Double(EarlyLock.percent) / 100,
+            "elRise": EarlyLock.rising,
             "afOn": masterPowerOn && amdFvgOn && !(AutoPick.analyzeOnly || AnalyzeTrade.onlyActive),
             "afRR": min(max(amdFvgRR, 0.5), 6),
             "afMaxSL": min(max(amdFvgMaxSL, 3), 60),
@@ -1781,7 +1784,7 @@ class RealtimeGoldEngine: NSObject, ObservableObject {
         parts.append("SC|\(masterPowerOn && scalperOn ? 1 : 0)|\(scalperMode)|\(scalperTFClamped)|\(scalperLot)|\(scalperMaxPos)|\(scalperEntryR)|\(scalperStopR)|\(scalperTrailR)|\(scalperMinStop)|\(scalperMaxSpread)|\(scalperHoldMin)|\(scalperNews ? 1 : 0)|\(scalperGate ? 1 : 0)|\(scalperGateN)|\(scalperGatePF)|\(scalperAlerts ? 1 : 0)")
         parts.append("NW|\(masterPowerOn && isAutoTradeEnabled && newsOn ? 1 : 0)|\(newsLive ? 1 : 0)|\(newsDist)|\(newsSL)|\(newsRR)|\(newsLot)|\(newsMaxSpread)|"
                      + NewsCalendar.payload(now: Date().timeIntervalSince1970, kinds: newsKinds))      // 4.16.0: a change reaches the EA at once
-        parts.append("AF|\(amdFvgOn ? 1 : 0)|\(amdFvgRR)|\(amdFvgMaxSL)|\(amdFvgLot)|\(amdFvgMaxPos)|\(amdFvgHtf ? 1 : 0)|\(amdFvgTrendTf)|\(amdFvgOnly ? 1 : 0)|\(amdFvgLive ? 1 : 0)|NL|\(nearLockOn ? 1 : 0)|BE|\(beAllOn ? 1 : 0)|\(beAllR)")   // 4.16.0: these waited up to 20 min before
+        parts.append("AF|\(amdFvgOn ? 1 : 0)|\(amdFvgRR)|\(amdFvgMaxSL)|\(amdFvgLot)|\(amdFvgMaxPos)|\(amdFvgHtf ? 1 : 0)|\(amdFvgTrendTf)|\(amdFvgOnly ? 1 : 0)|\(amdFvgLive ? 1 : 0)|NL|\(nearLockOn ? 1 : 0)|EL|\(EarlyLock.on ? 1 : 0)|\(EarlyLock.percent)|\(EarlyLock.rising ? 1 : 0)|BE|\(beAllOn ? 1 : 0)|\(beAllR)")   // 4.16.0: these waited up to 20 min before
         parts.append("SD|\(maxSameDirClamped)|ONLY|\(AnalyzeTrade.onlyActive ? 1 : 0)|\(AgainstTrade.anyOn ? 1 : 0)")      // 4.19.0: "only this tab trades" reaches the EA at once
         parts.append("BT|\(BacktestGate.gateOn(.levelBounce) ? 1 : 0)|\(BacktestGate.lookback(.levelBounce))|\(BacktestGate.gateOn(.aiWatcher) ? 1 : 0)|\(BacktestGate.lookback(.aiWatcher))|\(BTConfig.scheduleMinutes())")
         parts.append("ST|\(smallTrendLimitEntry ? 1 : 0)|\(smallTrendLimitATRClamped)|\(smallTrendLimitBarsClamped)|\(smallTrendBE ? 1 : 0)|\(smallTrendTrend ? 1 : 0)|\(levelBounceLimitEntry ? 1 : 0)")
@@ -8027,6 +8030,7 @@ struct RealtimeSignalsTab: View {
                         .background(RoundedRectangle(cornerRadius: 12).fill(Color.yellow.opacity(0.14)))
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.yellow.opacity(0.5), lineWidth: 1))
                     }
+                    EarlyLockSwitch(engine: engine).padding().frame(maxWidth: .infinity, alignment: .leading).glassCard()      // 4.20.0
                     Text("TRADING MODE")
                         .font(.caption.bold())
                         .foregroundColor(.gray)

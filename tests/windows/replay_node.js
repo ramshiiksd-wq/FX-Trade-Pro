@@ -29,6 +29,7 @@ const TF = [5, 15, 30, 60, 240];
   if (process.env.NOW) { D.ag_now_on = { b: true }; for (const k of Object.keys(D)) if (k.startsWith('at_allow_')) D[k.replace('at_allow_', 'ag_now_')] = { b: true }; }      // Same time against: every method + timeframe
   if (process.env.AGAINST) { delete D.at_on; D.ag_on = { b: true }; D.ag_mirror = { b: process.env.AGAINST === 'mirror' }; } if (process.env.WIDE) D.at_wide = { b: true }; if (process.env.NOGUARD) D.guard_h4_on = { b: false };
   if (process.env.CARDS) { delete D.at_on; for (const m of ['ns_move', 'ns_hllh', 'ns_engulf', 'ns_pullscalp', 'ns_thrust', 'ns_inside', 'ns_srbounce']) { D[m + '_on'] = { b: true }; D[m + '_tf'] = { i: 5 }; D['auto_tf_on_' + m] = { b: false }; } D.auto_tf_global = { b: false }; D.breakout_mode_enabled = { b: true }; D.breakout_tf_min = { i: 5 }; D.small_trend_enabled = { b: true }; for (const m of ['trendMove', 'hlLh', 'engulfing', 'pullScalp', 'momThrust', 'insideBar', 'srBounce', 'breakout', 'smallTrend']) D['bt_gate_' + m] = { b: false }; }
+  D.near_tp_lock = { b: !!process.env.LOCK }; if (process.env.LOCK) Object.assign(D, { early_lock: { b: true }, early_lock_pct: { i: 50 }, early_lock_rise: { b: process.env.LOCK === 'rise' }, early_lock_since: { d: 1 } });      // LOCK=1 / rise: near-TP + Early lock counted in the results
   r.call({ op: 'boot', defaults: D, files: {} }); r.call({ op: 'start' });
   const t0 = realNow(); let nextBar = Math.ceil(now / 300e3) * 300e3 + 3000;
   while (now < end && !crash) {
@@ -38,6 +39,7 @@ const TF = [5, 15, 30, 60, 240];
     else { timers.shift(); t.f(); }
     for (let i = 0; i < 12; i++) await null; await new Promise(f => setImmediate(f));
   }
+  console.log('longest settings message', Math.max(0, ...cfg.map(c => JSON.stringify(c).length)));
   const by = {}; let badSig = 0, badLv = 0;
   for (const o of orders) { const can = [o.id, o.action, o.symbol, o.volume.toFixed(2), o.entry.toFixed(2), o.stopLoss.toFixed(2), o.takeProfit.toFixed(2), o.accountType, o.ts].join('|') + (o.entryType === 'LIMIT' ? '|ELIMIT' : ''); if (crypto.createHmac('sha256', 'sec').update(can).digest('hex') !== o.sig) badSig++; const b = o.action === 'BUY' ? 1 : -1; if (b * (o.entry - o.stopLoss) <= 0 || b * (o.takeProfit - o.entry) <= 0 || o.volume !== 0.01) badLv++; by[o.tag + ' ' + o.timeframe] = (by[o.tag + ' ' + o.timeframe] || 0) + 1; }
   console.log(`${HOURS} h in ${((realNow() - t0) / 1000).toFixed(0)} s · orders ${orders.length} · wrong signature ${badSig} · wrong levels ${badLv} · config ${cfg.length} · live bars asked ${lease}`); console.log(by); console.log(orders[0]);
